@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T07:54:49Z",
-  "totalGeolocated": 404623,
-  "totalLocations": 135489,
+  "generatedAt": "2026-12-01T18:04:12Z",
+  "totalGeolocated": 667212,
+  "totalLocations": 299625,
   "archives": [
     {
       "slug": "oldsf",
@@ -182,6 +182,78 @@
       "geolocatedCount": 1788,
       "uniqueLocationCount": 754,
       "sizeBytes": 697573
+    },
+    {
+      "slug": "pastvu",
+      "file": "data/archives/pastvu.json",
+      "title": "PastVu \u2014 World Historical Cities",
+      "shortTitle": "PastVu (World Cities)",
+      "badge": "PVU",
+      "city": "London, Paris, Berlin, Prague, Rome, Chicago, LA & 20+ Cities",
+      "sourceUrl": "https://pastvu.com/",
+      "center": [
+        48.8566,
+        2.3522
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 125029,
+      "geolocatedCount": 125029,
+      "uniqueLocationCount": 123147,
+      "sizeBytes": 18996577
+    },
+    {
+      "slug": "photogrammar",
+      "file": "data/archives/photogrammar.json",
+      "title": "Photogrammar \u2014 US FSA/OWI Archive (1935\u20131944)",
+      "shortTitle": "Photogrammar (LOC FSA-OWI)",
+      "badge": "FSA",
+      "city": "United States (All 50 States, DC & Puerto Rico)",
+      "sourceUrl": "https://photogrammar.org/",
+      "center": [
+        39.5,
+        -98.35
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 176212,
+      "geolocatedCount": 83608,
+      "uniqueLocationCount": 2778,
+      "sizeBytes": 17690113
+    },
+    {
+      "slug": "fortepan",
+      "file": "data/archives/fortepan.json",
+      "title": "Fortepan \u2014 Budapest & Hungary Historical Photo Map",
+      "shortTitle": "Fortepan (Budapest & Hungary)",
+      "badge": "HU",
+      "city": "Budapest & Hungary",
+      "sourceUrl": "https://fortepan.hu/en/map/",
+      "center": [
+        47.4979,
+        19.0402
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 45748,
+      "geolocatedCount": 45748,
+      "uniqueLocationCount": 30261,
+      "sizeBytes": 10079296
+    },
+    {
+      "slug": "curatescape",
+      "file": "data/archives/curatescape.json",
+      "title": "Curatescape \u2014 Historic Cities Preservation Network",
+      "shortTitle": "Curatescape (15 Historic Cities)",
+      "badge": "CITY",
+      "city": "Washington D.C., Cleveland, New Orleans, Baltimore, Spokane, Munich & 9 More",
+      "sourceUrl": "https://curatescape.org/",
+      "center": [
+        38.9072,
+        -77.0369
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 8269,
+      "geolocatedCount": 8204,
+      "uniqueLocationCount": 7950,
+      "sizeBytes": 1842904
     }
   ]
 }

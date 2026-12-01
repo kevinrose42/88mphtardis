@@ -11,8 +11,12 @@ compact, self-describing location-grouped JSON files under data/archives/:
   6. oldphilly  — OldPhilly.org (Philadelphia City Archives / PhillyHistory.org, ~128,812 photos)
   7. smapshot   — sMapshot (ETH Library, swisstopo, Zurich/Bern/Fribourg Archives, Germany, Austria, Luxembourg, ~112,200 photos)
   8. oldperth   — OldPerth.org.au (State Library of Western Australia & Curtin HIVE, ~8,948 photos)
-  9. imaginerio — imagineRio (Rice University & Instituto Moreira Salles, Rio de Janeiro, ~4,551 views)
- 10. smvk       — Swedish National Museums of World Culture (via K-samsök / Kringla, ~1,788 photos)
+  9. imaginerio   — imagineRio (Rice University & Instituto Moreira Salles, Rio de Janeiro, ~4,549 views)
+ 10. smvk         — Swedish National Museums of World Culture (via K-samsök / Kringla, ~1,788 photos)
+ 11. pastvu       — PastVu World Cities (27 iconic cities across 6 continents, ~125,000 photos)
+ 12. photogrammar — Photogrammar / Library of Congress FSA-OWI (1935–1944 US nationwide, ~83,600 photos)
+ 13. fortepan     — Fortepan Hungary & Budapest (CC-BY-SA 1900–1990, ~45,700 photos)
+ 14. curatescape  — Curatescape Historic Cities Network (15 preservation city maps, ~8,200 landmarks)
 
 Usage:
   python3 scripts/fetch_archives.py [--archives oldsf oldnyc ...]
@@ -55,6 +59,9 @@ SMAPSHOT_API_URL = "https://smapshot.heig-vd.ch/api/v1"
 OLDPERTH_BASE_URL = "https://www.oldperth.org.au"
 IMAGINERIO_DOCS_URL = "https://search.imaginerio.org/documents"
 KSAMSOK_API_URL = "https://kulturarvsdata.se/ksamsok/api"
+PASTVU_API_URL = "https://api.pastvu.com/api2"
+PHOTOGRAMMAR_SQL_URL = "https://digitalscholarshiplab.cartodb.com/api/v2/sql"
+FORTEPAN_ELASTIC_URL = "https://fortepan.hu/api/elastic/prod/media/_search"
 
 
 def fetch_bytes(url: str, cache_file: Path | None = None, timeout: int = 90) -> bytes:
@@ -1640,6 +1647,669 @@ def build_smvk(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 11. PastVu — World Historical Cities (https://pastvu.com/)
+# ---------------------------------------------------------------------------
+PASTVU_CITIES = [
+    # (label, lat, lng, half_dlat, half_dlng)
+    ("London", 51.5074, -0.1278, 0.14, 0.22),
+    ("Paris", 48.8566, 2.3522, 0.08, 0.12),
+    ("Berlin", 52.5200, 13.4050, 0.10, 0.18),
+    ("Prague", 50.0755, 14.4378, 0.08, 0.12),
+    ("Rome", 41.9028, 12.4964, 0.08, 0.12),
+    ("Vienna", 48.2082, 16.3738, 0.08, 0.12),
+    ("Venice", 45.4408, 12.3155, 0.05, 0.08),
+    ("Madrid", 40.4168, -3.7038, 0.08, 0.12),
+    ("Barcelona", 41.3874, 2.1686, 0.08, 0.12),
+    ("Dublin", 53.3498, -6.2603, 0.08, 0.12),
+    ("Edinburgh", 55.9533, -3.1883, 0.06, 0.10),
+    ("Athens", 37.9838, 23.7275, 0.07, 0.10),
+    ("Istanbul", 41.0082, 28.9784, 0.10, 0.14),
+    ("Jerusalem", 31.7683, 35.2137, 0.06, 0.08),
+    ("Cairo", 30.0444, 31.2357, 0.10, 0.14),
+    ("Chicago", 41.8781, -87.6298, 0.14, 0.14),
+    ("Los Angeles", 34.0522, -118.2437, 0.16, 0.22),
+    ("Boston", 42.3601, -71.0589, 0.09, 0.12),
+    ("Seattle", 47.6062, -122.3321, 0.10, 0.10),
+    ("Montreal", 45.5017, -73.5673, 0.10, 0.14),
+    ("Mexico City", 19.4326, -99.1332, 0.10, 0.12),
+    ("Buenos Aires", -34.6037, -58.3816, 0.10, 0.12),
+    ("Tokyo", 35.6762, 139.6503, 0.12, 0.16),
+    ("Kyoto", 35.0116, 135.7681, 0.08, 0.10),
+    ("Hong Kong", 22.3193, 114.1694, 0.08, 0.12),
+    ("Sydney", -33.8688, 151.2093, 0.10, 0.14),
+    ("Melbourne", -37.8136, 144.9631, 0.10, 0.14),
+]
+
+PASTVU_DIR_MAP = {
+    "n": "N",
+    "ne": "NE",
+    "e": "E",
+    "se": "SE",
+    "s": "S",
+    "sw": "SW",
+    "w": "W",
+    "nw": "NW",
+}
+
+
+def build_pastvu(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[11/15] Building PastVu (27 World Historical Cities)...")
+    cache_file = raw_cache / "pastvu_cities.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        raw_items = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_items = []
+        seen_cids = set()
+
+        def fetch_tile(city_name: str, lat0: float, lat1: float, lon0: float, lon1: float) -> list[dict]:
+            ring = [[[lon0, lat0], [lon1, lat0], [lon1, lat1], [lon0, lat1], [lon0, lat0]]]
+            params = json.dumps(
+                {"z": 17, "localWork": True, "geometry": {"type": "Polygon", "coordinates": ring}},
+                separators=(",", ":"),
+            )
+            url = f"{PASTVU_API_URL}?method=photo.getByBounds&params={urllib.parse.quote(params)}"
+            last_err = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        d = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if d.get("error"):
+                        raise RuntimeError(str(d["error"]))
+                    photos = d.get("result", {}).get("photos") or []
+                    for ph in photos:
+                        ph["_city"] = city_name
+                    return photos
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            print(f"    WARN: PastVu tile failed for {city_name} ({lat0:.3f},{lon0:.3f}): {last_err}")
+            return []
+
+        tiles = []
+        max_step_lat = 0.08
+        max_step_lon = 0.12
+        for city_name, clat, clon, dlat, dlng in PASTVU_CITIES:
+            lat_s, lat_n = clat - dlat, clat + dlat
+            lon_w, lon_e = clon - dlng, clon + dlng
+            nx = max(1, math.ceil((lon_e - lon_w) / max_step_lon))
+            ny = max(1, math.ceil((lat_n - lat_s) / max_step_lat))
+            for ix in range(nx):
+                x0 = round(lon_w + ix * (lon_e - lon_w) / nx, 5)
+                x1 = round(lon_w + (ix + 1) * (lon_e - lon_w) / nx, 5)
+                for iy in range(ny):
+                    y0 = round(lat_s + iy * (lat_n - lat_s) / ny, 5)
+                    y1 = round(lat_s + (iy + 1) * (lat_n - lat_s) / ny, 5)
+                    tiles.append((city_name, y0, y1, x0, x1))
+
+        print(f"  Fetching {len(tiles)} PastVu tiles across {len(PASTVU_CITIES)} world cities (polite 3 workers)...")
+        done_tiles = 0
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futs = [pool.submit(fetch_tile, *t) for t in tiles]
+            for fut in as_completed(futs):
+                done_tiles += 1
+                for ph in fut.result():
+                    cid = ph.get("cid")
+                    if cid is None or cid in seen_cids:
+                        continue
+                    seen_cids.add(cid)
+                    raw_items.append(ph)
+                if done_tiles % 25 == 0 or done_tiles == len(tiles):
+                    print(f"    PastVu progress: {done_tiles}/{len(tiles)} tiles ({len(raw_items):,} photos)")
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_items, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for ph in raw_items:
+        cid = ph.get("cid")
+        if cid is None:
+            continue
+        pid = str(cid)
+        if pid in seen:
+            continue
+        geo = ph.get("geo")
+        if not isinstance(geo, list) or len(geo) < 2:
+            continue
+        try:
+            lat = round(float(geo[0]), 6)
+            lng = round(float(geo[1]), 6)
+        except Exception:
+            continue
+        if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0) or (lat == 0.0 and lng == 0.0):
+            continue
+        file_rel = str(ph.get("file") or "").strip().lstrip("/")
+        if not file_rel:
+            continue
+
+        seen.add(pid)
+        city_name = clean_str(ph.get("_city"))
+        title = clean_str(ph.get("title"), max_len=150) or (f"{city_name} #{pid}" if city_name else f"PastVu #{pid}")
+
+        y1 = ph.get("year")
+        y2 = ph.get("year2")
+        year = y1 if isinstance(y1, int) and 1820 <= y1 <= 2026 else None
+        year2 = y2 if isinstance(y2, int) and 1820 <= y2 <= 2026 else None
+        if year and year2 and year2 > year:
+            year_label = f"{year}–{year2}"
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "Undated"
+
+        notes_parts = []
+        if city_name:
+            notes_parts.append(city_name)
+        cdir = PASTVU_DIR_MAP.get(str(ph.get("dir") or "").lower())
+        if cdir:
+            notes_parts.append(f"Facing {cdir}")
+        notes = clean_str(" · ".join(notes_parts), max_len=120)
+
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 720, 540, file_rel, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "pastvu",
+        "title": "PastVu — World Historical Cities",
+        "shortTitle": "PastVu (World Cities)",
+        "badge": "PVU",
+        "city": "London, Paris, Berlin, Prague, Rome, Chicago, LA & 20+ Cities",
+        "sourceUrl": "https://pastvu.com/",
+        "publisher": "PastVu Community Historical Photo Map (Open-Source AGPLv3)",
+        "rights": (
+            "Crowdsourced geolocated historical photographs via PastVu (pastvu.com). "
+            "All image copyrights remain with the original photographers, estates, and archives credited on each PastVu photo page."
+        ),
+        "center": [48.8566, 2.3522],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_items), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://img.pastvu.com/h/{v}",
+                "preview": "https://img.pastvu.com/d/{v}",
+                "full": "https://img.pastvu.com/a/{v}",
+                "page": "https://pastvu.com/p/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 12. Photogrammar — US FSA-OWI 1935–1944 Archive (Yale / Univ. of Richmond / LOC)
+# ---------------------------------------------------------------------------
+MONTH_ABBR = [
+    "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+]
+
+
+def build_photogrammar(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[12/15] Building Photogrammar (Library of Congress FSA-OWI 1935–1944)...")
+    cache_file = raw_cache / "photogrammar_rows.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        raw_rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_rows = []
+        last_id = 0
+        batch_size = 10000
+        where_clause = (
+            "the_geom IS NOT NULL AND img_thumb_img IS NOT NULL AND img_thumb_img <> 'NA' "
+            "AND caption IS NOT NULL AND caption <> '' "
+            "AND photographer_name IS NOT NULL AND photographer_name <> ''"
+        )
+        while True:
+            sql = (
+                "SELECT cartodb_id, loc_item_link, photographer_name, caption, "
+                "year, month, city, county, state, img_thumb_img, img_medium_path, img_large_path, "
+                "ST_Y(the_geom) AS lat, ST_X(the_geom) AS lng "
+                f"FROM photogrammar_photos WHERE cartodb_id > {last_id} AND {where_clause} "
+                f"ORDER BY cartodb_id ASC LIMIT {batch_size}"
+            )
+            url = f"{PHOTOGRAMMAR_SQL_URL}?format=JSON&q={urllib.parse.quote(sql)}"
+            last_err = None
+            rows = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        rows = json.loads(resp.read().decode("utf-8", errors="replace")).get("rows", [])
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.0 * (2**attempt))
+            if rows is None:
+                raise RuntimeError(f"Photogrammar SQL failed at cartodb_id>{last_id}: {last_err}")
+            if not rows:
+                break
+            raw_rows.extend(rows)
+            last_id = rows[-1]["cartodb_id"]
+            print(f"    Photogrammar fetched {len(raw_rows):,} rows (last cartodb_id={last_id})")
+            if len(rows) < batch_size:
+                break
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for r in raw_rows:
+        loc_link = str(r.get("loc_item_link") or "").strip()
+        if not loc_link.endswith("/PP"):
+            continue
+        pid = loc_link[:-3]
+        if not pid or pid in seen:
+            continue
+        thumb = str(r.get("img_thumb_img") or "").strip()
+        if not thumb.endswith("_150px.jpg"):
+            continue
+        stem = thumb[:-10]
+        med = str(r.get("img_medium_path") or "").strip()
+        lrg = str(r.get("img_large_path") or "").strip()
+        if not lrg or lrg != f"{stem}v.jpg":
+            continue
+        rule_key = None if med == f"{stem}r.jpg" else "large"
+
+        try:
+            lat = round(float(r["lat"]), 5)
+            lng = round(float(r["lng"]), 5)
+        except Exception:
+            continue
+        if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0) or (lat == 0.0 and lng == 0.0):
+            continue
+
+        seen.add(pid)
+        title = clean_str(r.get("caption"), max_len=145)
+        if not title:
+            continue
+
+        yr_raw = r.get("year")
+        year = yr_raw if isinstance(yr_raw, int) and 1930 <= yr_raw <= 1950 else None
+        mo_raw = r.get("month")
+        if year and isinstance(mo_raw, int) and 1 <= mo_raw <= 12:
+            year_label = f"{MONTH_ABBR[mo_raw]} {year}"
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "1935–1944"
+
+        photog = clean_str(r.get("photographer_name"), max_len=50)
+        city = clean_str(r.get("city"), max_len=40)
+        county = clean_str(r.get("county"), max_len=40)
+        state = clean_str(r.get("state"), max_len=30)
+        place = ", ".join(p for p in [city or (f"{county} County" if county else ""), state] if p)
+        notes = clean_str(" · ".join(p for p in [photog, place] if p), max_len=115)
+
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1024, 768, stem, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "photogrammar",
+        "title": "Photogrammar — US FSA/OWI Archive (1935–1944)",
+        "shortTitle": "Photogrammar (LOC FSA-OWI)",
+        "badge": "FSA",
+        "city": "United States (All 50 States, DC & Puerto Rico)",
+        "sourceUrl": "https://photogrammar.org/",
+        "publisher": "Library of Congress Prints & Photographs Division via Photogrammar (University of Richmond DSL / Yale)",
+        "rights": (
+            "Public Domain U.S. Federal Government photographs created by the Farm Security Administration and "
+            "Office of War Information (1935–1944). Digitized by the Library of Congress; geocoded and curated by Photogrammar."
+        ),
+        "center": [39.5, -98.35],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 176212,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://s3.amazonaws.com/dsl-general/photogrammar/{v}_150px.jpg",
+                "preview": "https://tile.loc.gov/storage-services/service/pnp/{v}r.jpg",
+                "full": "https://tile.loc.gov/storage-services/service/pnp/{v}v.jpg",
+                "page": "https://www.loc.gov/pictures/item/{id}/PP/",
+            },
+            "large": {
+                "thumb": "https://s3.amazonaws.com/dsl-general/photogrammar/{v}_150px.jpg",
+                "preview": "https://tile.loc.gov/storage-services/service/pnp/{v}v.jpg",
+                "full": "https://tile.loc.gov/storage-services/service/pnp/{v}v.jpg",
+                "page": "https://www.loc.gov/pictures/item/{id}/PP/",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 13. Fortepan — Budapest & Hungary Historical Photo Map (https://fortepan.hu/en/map/)
+# ---------------------------------------------------------------------------
+def build_fortepan(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[13/14] Building Fortepan (Budapest & Hungary CC-BY-SA Photo Map)...")
+    cache_file = raw_cache / "fortepan_geo.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        raw_docs = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_docs = []
+        search_after = None
+        source_fields = [
+            "mid", "year", "description", "varos_en", "varos_name",
+            "helyszin_en", "helyszin_name", "orszag_en", "cimke_en",
+            "adomanyozo_en", "adomanyozo_name", "latlon", "shooting_location",
+        ]
+        while True:
+            body = {
+                "size": 1000,
+                "track_total_hits": True,
+                "sort": [{"mid": "asc"}],
+                "query": {"exists": {"field": "latlon"}},
+                "_source": source_fields,
+            }
+            if search_after is not None:
+                body["search_after"] = search_after
+            data = json.dumps(body).encode("utf-8")
+            last_err = None
+            resp_json = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(
+                        FORTEPAN_ELASTIC_URL,
+                        data=data,
+                        headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
+                    )
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        resp_json = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            if resp_json is None:
+                raise RuntimeError(f"Fortepan search failed at search_after={search_after}: {last_err}")
+            hits = resp_json.get("hits", {}).get("hits") or []
+            if not hits:
+                break
+            for h in hits:
+                raw_docs.append(h["_source"])
+            search_after = hits[-1].get("sort")
+            if len(raw_docs) % 10000 == 0 or len(hits) < 1000:
+                print(f"    Fortepan fetched {len(raw_docs):,} geolocated photos...")
+            if len(hits) < 1000 or not search_after:
+                break
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_docs, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    def first_val(v):
+        if isinstance(v, list):
+            return v[0] if v else ""
+        return v or ""
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for doc in raw_docs:
+        mid_val = first_val(doc.get("mid"))
+        if mid_val == "" or mid_val is None:
+            continue
+        pid = str(mid_val).strip()
+        if not pid.isdigit() or pid in seen:
+            continue
+
+        latlons = doc.get("latlon") or []
+        if isinstance(latlons, str):
+            latlons = [latlons]
+        if not latlons:
+            continue
+        shoot_flags = doc.get("shooting_location") or []
+        chosen = latlons[0]
+        if len(latlons) > 1 and len(latlons) == len(shoot_flags):
+            for ll, flag in zip(latlons, shoot_flags):
+                if flag is True or flag == 1:
+                    chosen = ll
+                    break
+        try:
+            lat_s, lng_s = str(chosen).split(",", 1)
+            lat = round(float(lat_s.strip()), 6)
+            lng = round(float(lng_s.strip()), 6)
+        except Exception:
+            continue
+        if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0) or (lat == 0.0 and lng == 0.0):
+            continue
+
+        seen.add(pid)
+        desc = clean_str(first_val(doc.get("description")), max_len=150)
+        city = clean_str(first_val(doc.get("varos_en")) or first_val(doc.get("varos_name")), max_len=50)
+        place = clean_str(first_val(doc.get("helyszin_en")) or first_val(doc.get("helyszin_name")), max_len=60)
+        tags_en = [clean_str(t, max_len=30) for t in (doc.get("cimke_en") or []) if t]
+        donor = clean_str(first_val(doc.get("adomanyozo_en")) or first_val(doc.get("adomanyozo_name")), max_len=55)
+
+        if desc:
+            title = desc
+        elif place or city:
+            title = ", ".join(p for p in [place, city] if p)
+            if tags_en:
+                title = clean_str(f"{title} — {', '.join(tags_en[:3])}", max_len=150)
+        elif tags_en:
+            title = clean_str(", ".join(tags_en[:4]), max_len=150)
+        else:
+            title = f"Fortepan #{pid}"
+
+        yr_val = first_val(doc.get("year"))
+        year = int(yr_val) if isinstance(yr_val, int) and 1850 <= yr_val <= 2026 else None
+        year_label = str(year) if year else "Undated"
+
+        notes_parts = []
+        loc_str = ", ".join(p for p in [place, city] if p and p.lower() not in title.lower())
+        if loc_str:
+            notes_parts.append(loc_str)
+        top_tags = [t for t in tags_en if t.lower() not in ("budapest", "hungary")][:3]
+        if top_tags:
+            notes_parts.append(", ".join(top_tags))
+        if donor:
+            notes_parts.append(f"FOTO: FORTEPAN / {donor}")
+        else:
+            notes_parts.append("FOTO: FORTEPAN")
+        notes = clean_str(" · ".join(notes_parts), max_len=150)
+
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1600, 1067, "", None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "fortepan",
+        "title": "Fortepan — Budapest & Hungary Historical Photo Map",
+        "shortTitle": "Fortepan (Budapest & Hungary)",
+        "badge": "HU",
+        "city": "Budapest & Hungary",
+        "sourceUrl": "https://fortepan.hu/en/map/",
+        "publisher": "Fortepan Community Photo Archive (CC-BY-SA 3.0)",
+        "rights": (
+            "Free community-curated historical photographs (1900–1990) published under Creative Commons Attribution-ShareAlike 3.0 "
+            "(CC-BY-SA 3.0) via Fortepan (fortepan.hu). Required credit: FOTO: FORTEPAN / donor name."
+        ),
+        "center": [47.4979, 19.0402],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_docs), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://fortepan.download/_photo/480/fortepan_{id}.jpg",
+                "preview": "https://fortepan.download/_photo/1600/fortepan_{id}.jpg",
+                "full": "https://fortepan.download/_photo/1600/fortepan_{id}.jpg",
+                "page": "https://fortepan.hu/en/photos/?id={id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 15. Curatescape — Historic Cities Network (15 Preservation City Maps)
+# ---------------------------------------------------------------------------
+CURATESCAPE_SITES = [
+    ("dc", "historicsites.dcpreservation.org", "DC Historic Sites (Washington, D.C.)"),
+    ("intermtn", "intermountainhistories.org", "Intermountain Histories (UT/CO/NV/ID/WY)"),
+    ("kentucky", "explorekyhistory.ky.gov", "Explore Kentucky History"),
+    ("cleveland", "clevelandhistorical.org", "Cleveland Historical (OH)"),
+    ("spokane", "spokanehistorical.org", "Spokane Historical (WA)"),
+    ("nola", "neworleanshistorical.org", "New Orleans Historical (LA)"),
+    ("baltimore", "explore.baltimoreheritage.org", "Explore Baltimore Heritage (MD)"),
+    ("nebraska", "mynehistory.com", "Explore Nebraska History"),
+    ("arlington", "arlingtonhistorical.com", "Arlington Historical (VA)"),
+    ("easttexas", "easttexashistory.org", "East Texas History"),
+    ("stpaul", "saintpaulhistorical.com", "Saint Paul Historical (MN)"),
+    ("munich", "municharttogo.zikg.eu", "Munich Art To Go (Germany)"),
+    ("raleigh", "raleighhistoric.org", "Raleigh Historic (NC)"),
+    ("saltriver", "saltriverstories.org", "Salt River Stories (Phoenix, AZ)"),
+    ("tampa", "tampahistorical.org", "Tampa Historical (FL)"),
+]
+
+
+def build_curatescape(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[15/15] Building Curatescape Historic Cities Network (15 Preservation Maps)...")
+    cache_file = raw_cache / "curatescape_sites.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        site_data = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        site_data = {}
+
+        def fetch_site(rule_key: str, host: str):
+            url = f"https://{host}/items/browse?output=mobile-json"
+            last_err = None
+            for attempt in range(3):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=25) as resp:
+                        d = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    return rule_key, d.get("items") or []
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            print(f"    WARN: Curatescape site {rule_key} ({host}) failed: {last_err}")
+            return rule_key, []
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(fetch_site, rk, host) for rk, host, _ in CURATESCAPE_SITES]
+            for fut in as_completed(futs):
+                rk, items = fut.result()
+                site_data[rk] = items
+                print(f"    Curatescape {rk:10s}: {len(items):,} items")
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(site_data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    url_rules = {}
+    label_by_key = {}
+    for rk, host, label in CURATESCAPE_SITES:
+        label_by_key[rk] = label
+        url_rules[rk] = {
+            "thumb": f"https://{host}/files/thumbnails/{{v1}}",
+            "preview": f"https://{host}/files/fullsize/{{v1}}",
+            "full": f"https://{host}/files/fullsize/{{v1}}",
+            "page": f"https://{host}/items/show/{{v0}}",
+        }
+    url_rules["default"] = url_rules["dc"]
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_raw = 0
+
+    for rk, host, label in CURATESCAPE_SITES:
+        items = site_data.get(rk) or []
+        total_raw += len(items)
+        for it in items:
+            raw_id = it.get("id")
+            if raw_id is None:
+                continue
+            item_id = str(raw_id).strip()
+            pid = f"{rk}_{item_id}"
+            if pid in seen:
+                continue
+            try:
+                lat = round(float(it.get("latitude")), 6)
+                lng = round(float(it.get("longitude")), 6)
+            except Exception:
+                continue
+            if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0) or (lat == 0.0 and lng == 0.0):
+                continue
+
+            full_url = str(it.get("fullsize") or it.get("thumbnail") or "").strip()
+            img_file = ""
+            for marker in ("/files/fullsize/", "/files/thumbnails/", "/files/square_thumbnails/"):
+                if marker in full_url:
+                    img_file = full_url.split(marker, 1)[1].strip()
+                    break
+            if not img_file or "/" in img_file:
+                continue
+
+            seen.add(pid)
+            title = clean_str(it.get("title"), max_len=155) or f"{label} #{item_id}"
+            subtitle = clean_str(it.get("subtitle"), max_len=140)
+            address = clean_str(it.get("address"), max_len=70)
+
+            year = extract_year_from_title(title) or extract_year_from_title(subtitle)
+            year_label = str(year) if year else "Undated"
+
+            notes_parts = [label]
+            if address:
+                notes_parts.append(address)
+            if subtitle and subtitle.lower() != title.lower():
+                notes_parts.append(subtitle)
+            notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+            img_key = f"{item_id}|{img_file}"
+            buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1000, 720, img_key, rk, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "curatescape",
+        "title": "Curatescape — Historic Cities Preservation Network",
+        "shortTitle": "Curatescape (15 Historic Cities)",
+        "badge": "CITY",
+        "city": "Washington D.C., Cleveland, New Orleans, Baltimore, Spokane, Munich & 9 More",
+        "sourceUrl": "https://curatescape.org/",
+        "publisher": "Curatescape Partner Preservation Organizations & Historical Societies (CSU Center for Public History)",
+        "rights": (
+            "Geolocated historical landmark entries and photographs published by 15 local preservation societies and university "
+            "public history projects via Curatescape (curatescape.org). Rights remain with each partner institution credited on the linked story page."
+        ),
+        "center": [38.9072, -77.0369],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_raw, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -1651,6 +2321,10 @@ BUILDERS = {
     "oldperth": build_oldperth,
     "imaginerio": build_imaginerio,
     "smvk": build_smvk,
+    "pastvu": build_pastvu,
+    "photogrammar": build_photogrammar,
+    "fortepan": build_fortepan,
+    "curatescape": build_curatescape,
 }
 
 

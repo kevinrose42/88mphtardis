@@ -12,18 +12,23 @@
     "Courtesy of a Private Collector / Western Neighborhoods Project. Watermarked web copies via OpenSFHistory.org. Responsibility for observance of copyright protections rests exclusively with the user.";
 
   const externalArchiveMeta = new Map();
+  const loadedArchiveSlugs = new Set();
 
   const COLLECTION_META = {
     all: { label: "All Archives", center: { lat: 22.0, lng: 5.0 }, zoom: 2 },
+    pastvu: { label: "PastVu — 27 World Historical Cities", center: { lat: 48.8566, lng: 2.3522 }, zoom: 5 },
     opensfhistory: { label: "OpenSFHistory — San Francisco", center: { lat: 37.768, lng: -122.435 }, zoom: 12 },
     oldsf: { label: "OldSF — SF Public Library", center: { lat: 37.768, lng: -122.435 }, zoom: 12 },
     "menlo-park": { label: "Menlo Park Historical Archive", center: { lat: 37.4529, lng: -122.1842 }, zoom: 14 },
     "santa-cruz": { label: "Santa Cruz Public Libraries", center: { lat: 37.015, lng: -122.055 }, zoom: 11 },
     oldphilly: { label: "OldPhilly — Philadelphia City Archives", center: { lat: 39.9526, lng: -75.1652 }, zoom: 12 },
+    photogrammar: { label: "Photogrammar — US FSA/OWI (1935–1944)", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
     oldnyc: { label: "OldNYC — New York Public Library", center: { lat: 40.7306, lng: -73.9866 }, zoom: 12 },
     oldto: { label: "OldTO — City of Toronto Archives", center: { lat: 43.6532, lng: -79.3832 }, zoom: 12 },
     yesterdays: { label: "Yesterdays — VA & Inland Empire", center: { lat: 37.5407, lng: -77.4360 }, zoom: 12 },
+    curatescape: { label: "Curatescape — 15 Historic Cities", center: { lat: 38.9072, lng: -77.0369 }, zoom: 5 },
     smapshot: { label: "sMapshot — Switzerland & Central Europe", center: { lat: 46.8182, lng: 8.2275 }, zoom: 8 },
+    fortepan: { label: "Fortepan — Budapest & Hungary", center: { lat: 47.4979, lng: 19.0402 }, zoom: 12 },
     oldams: { label: "OldAMS — Stadsarchief Amsterdam", center: { lat: 52.3676, lng: 4.9041 }, zoom: 13 },
     imaginerio: { label: "imagineRio — Rio de Janeiro", center: { lat: -22.9122, lng: -43.1800 }, zoom: 13 },
     smvk: { label: "K-samsök — World Culture Museums (Sweden & Asia)", center: { lat: 39.92, lng: 116.39 }, zoom: 4 },
@@ -31,14 +36,18 @@
   };
 
   const PIN_COLORS = {
+    pastvu: { background: "#6d28d9", borderColor: "#4c1d95", glyphColor: "#fff" },
     opensfhistory: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
     oldsf: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
     oldphilly: { background: "#4338ca", borderColor: "#312e81", glyphColor: "#fff" },
+    photogrammar: { background: "#92400e", borderColor: "#78350f", glyphColor: "#fff" },
     oldnyc: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
     oldto: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
     oldams: { background: "#ea580c", borderColor: "#9a3412", glyphColor: "#fff" },
     yesterdays: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
+    curatescape: { background: "#1e40af", borderColor: "#1e3a8a", glyphColor: "#fff" },
     smapshot: { background: "#0d9488", borderColor: "#115e59", glyphColor: "#fff" },
+    fortepan: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
     oldperth: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
     imaginerio: { background: "#be185d", borderColor: "#831843", glyphColor: "#fff" },
     smvk: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
@@ -57,8 +66,7 @@
   }
 
   class ExternalMapPhoto {
-    constructor(id, col, filename, catalogId, width, height, lat, lng, title, description, date, locationName, ruleKey, pageToken) {
-      this.id = id;
+    constructor(col, filename, catalogId, width, height, lat, lng, title, description, date, ruleKey, pageToken) {
       this._col = col;
       this._ext = true;
       this.filename = filename;
@@ -70,15 +78,35 @@
       this.title = title;
       this.description = description;
       this.date = date;
-      this.locationName = locationName;
       this._r = ruleKey;
       this._pt = pageToken;
       this._alignment = null;
     }
 
+    get id() {
+      return this._col === "opensfhistory" ? `osfh:${this.filename}` : `${this._col}:${this.catalogId}`;
+    }
+
     get album() {
       const a = externalArchiveMeta.get(this._col);
       return (a && a.shortTitle) || this._col;
+    }
+
+    get locationName() {
+      if (this._col === "pastvu" && this.description) {
+        const city = this.description.split(" · ")[0].trim();
+        if (city) return `${city} (PastVu)`;
+      }
+      if (this._col === "curatescape" && this.description) {
+        const site = this.description.split(" · ")[0].trim();
+        if (site) return site;
+      }
+      if (this._col === "photogrammar" && this.description) {
+        const parts = this.description.split(" · ");
+        if (parts.length > 1 && parts[1].trim()) return parts[1].trim();
+      }
+      const a = externalArchiveMeta.get(this._col);
+      return getLocationLabel(this._col, this.lat, this.lng, a && a.city);
     }
 
     _rule() {
@@ -126,6 +154,10 @@
       case "oldperth": return "OldPerth / SLWA Page";
       case "imaginerio": return "imagineRio Atlas";
       case "smvk": return "Kringla / SMVK Record";
+      case "pastvu": return "PastVu Photo Page";
+      case "photogrammar": return "Library of Congress Record";
+      case "fortepan": return "Fortepan Photo Page";
+      case "curatescape": return "Curatescape Story Page";
       default: return "Library Record";
     }
   }
@@ -155,6 +187,22 @@
       if (lat >= -35.0 && lat <= 37.0 && lng >= -18.0 && lng <= 52.0) return "Africa (SMVK)";
       return fallbackCity || "World Culture Museums (SMVK)";
     }
+    if (slug === "pastvu") {
+      if (lat >= 51.2 && lat <= 51.8 && lng >= -0.6 && lng <= 0.3) return "London, UK (PastVu)";
+      if (lat >= 48.6 && lat <= 49.1 && lng >= 2.0 && lng <= 2.7) return "Paris, France (PastVu)";
+      if (lat >= 52.3 && lat <= 52.7 && lng >= 13.0 && lng <= 13.8) return "Berlin, Germany (PastVu)";
+      if (lat >= 49.9 && lat <= 50.3 && lng >= 14.2 && lng <= 14.7) return "Prague, Czechia (PastVu)";
+      if (lat >= 41.7 && lat <= 42.1 && lng >= 12.2 && lng <= 12.7) return "Rome, Italy (PastVu)";
+      if (lat >= 48.0 && lat <= 48.4 && lng >= 16.1 && lng <= 16.6) return "Vienna, Austria (PastVu)";
+      if (lat >= 41.6 && lat <= 42.1 && lng >= -88.0 && lng <= -87.4) return "Chicago, IL (PastVu)";
+      if (lat >= 33.7 && lat <= 34.4 && lng >= -118.7 && lng <= -117.9) return "Los Angeles, CA (PastVu)";
+      if (lat >= 35.4 && lat <= 35.9 && lng >= 139.3 && lng <= 140.0) return "Tokyo, Japan (PastVu)";
+      return fallbackCity || "World Cities (PastVu)";
+    }
+    if (slug === "fortepan") {
+      if (lat >= 47.34 && lat <= 47.62 && lng >= 18.9 && lng <= 19.34) return "Budapest, Hungary (Fortepan)";
+      return "Hungary (Fortepan)";
+    }
     return fallbackCity || "Historical Archive";
   }
 
@@ -170,6 +218,23 @@
   let totalCatalogCount = Number(data.total || allPhotos.length);
 
   if (sfData && Array.isArray(sfData.locations)) {
+    externalArchiveMeta.set("opensfhistory", {
+      slug: "opensfhistory",
+      title: "OpenSFHistory — Western Neighborhoods Project",
+      shortTitle: "OpenSFHistory",
+      city: "San Francisco, CA",
+      sourceUrl: `${SF_BASE_URL}/`,
+      publisher: "Western Neighborhoods Project (501(c)(3) Nonprofit)",
+      rights: SF_RIGHTS,
+      urlRules: {
+        default: {
+          thumb: `${SF_BASE_URL}/Image/400/{v}`,
+          preview: `${SF_BASE_URL}/Image/800/{v}`,
+          full: `${SF_BASE_URL}/Download/{v}`,
+          page: `${SF_BASE_URL}/Display/{v}`,
+        },
+      },
+    });
     totalCatalogCount += Number(sfData.totalCatalogPhotos || sfData.geolocatedCount || 0);
     for (let li = 0; li < sfData.locations.length; li++) {
       const loc = sfData.locations[li];
@@ -177,7 +242,6 @@
       const lng = loc[1];
       const items = loc[2];
       if (!Array.isArray(items) || items.length === 0) continue;
-      const locLabel = getLocationLabel("opensfhistory", lat, lng, "San Francisco, CA");
 
       for (let i = 0; i < items.length; i++) {
         const row = items[i];
@@ -196,32 +260,32 @@
         const catalogId = baseName.replace(/\.(jpg|jpeg|png|gif)$/i, "");
         const estFullH = Math.round((thumbH * 1000) / Math.max(thumbW, 1));
 
-        allPhotos.push({
-          id,
-          album: "OpenSFHistory",
-          _col: "opensfhistory",
-          _ext: true,
-          filename,
-          catalogId,
-          url: `${SF_BASE_URL}/Image/800/${filename}`,
-          fullUrl: `${SF_BASE_URL}/Download/${filename}`,
-          pageUrl: `${SF_BASE_URL}/Display/${filename}`,
-          width: 1000,
-          height: estFullH,
-          lat,
-          lng,
-          title,
-          description: notes,
-          date: yearLabel,
-          locationName: locLabel,
-        });
+        allPhotos.push(
+          new ExternalMapPhoto(
+            "opensfhistory",
+            filename,
+            catalogId,
+            1000,
+            estFullH,
+            lat,
+            lng,
+            title,
+            notes,
+            yearLabel,
+            null,
+            null
+          )
+        );
       }
     }
+    sfData.locations = null;
   }
 
   function hydrateExternalArchive(arc) {
     if (!arc || !arc.slug || !Array.isArray(arc.locations)) return 0;
     const slug = arc.slug;
+    if (loadedArchiveSlugs.has(slug)) return 0;
+    loadedArchiveSlugs.add(slug);
     const rawLocations = arc.locations;
     const { locations: _dropLocations, ...arcMeta } = arc;
     externalArchiveMeta.set(slug, arcMeta);
@@ -236,20 +300,19 @@
     totalCatalogCount += Number(arcMeta.totalCatalogPhotos || arcMeta.geolocatedCount || 0);
 
     let added = 0;
+    const seenInArchive = new Set();
     for (let li = 0; li < rawLocations.length; li++) {
       const loc = rawLocations[li];
       const lat = loc[0];
       const lng = loc[1];
       const items = loc[2];
       if (!Array.isArray(items) || items.length === 0) continue;
-      const locLabel = getLocationLabel(slug, lat, lng, arcMeta.city);
 
       for (let i = 0; i < items.length; i++) {
         const row = items[i];
         const pid = String(row[0]);
-        const id = `${slug}:${pid}`;
-        if (seenIds.has(id)) continue;
-        seenIds.add(id);
+        if (seenInArchive.has(pid)) continue;
+        seenInArchive.add(pid);
 
         const title = row[1] || pid;
         const yearLabel = row[2] || "Undated";
@@ -262,7 +325,6 @@
 
         allPhotos.push(
           new ExternalMapPhoto(
-            id,
             slug,
             imgKey,
             pid,
@@ -273,7 +335,6 @@
             title,
             notes,
             yearLabel,
-            locLabel,
             ruleKey,
             pageToken
           )
@@ -291,6 +352,7 @@
       .filter((a) => a && a.catalogId && (!a.photoId || !seenIds.has(a.photoId)))
       .map((a) => [String(a.catalogId), a])
   );
+  seenIds.clear();
 
   for (const p of allPhotos) {
     const ident = (p.info && p.info.identifier ? String(p.info.identifier) : null) || p.catalogId || null;

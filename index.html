@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta
     name="description"
-    content="Interactive Google Maps explorer combining 460,000+ geolocated historical photographs across 5 continents from OpenSFHistory, OldSF (SFPL), OldPhilly, OldNYC (NYPL), OldTO (Toronto), Yesterdays (VA &amp; CA), sMapshot (Switzerland &amp; Europe), OldAMS (Amsterdam), imagineRio (Rio de Janeiro), Swedish World Culture Museums (K-samsök), OldPerth (Western Australia), Menlo Park, and Santa Cruz Public Libraries."
+    content="Interactive Google Maps explorer combining 715,000+ geolocated historical photographs across 6 continents from PastVu World Cities, OldPhilly, sMapshot (Switzerland &amp; Europe), Photogrammar (LOC FSA-OWI), OldNYC (NYPL), OpenSFHistory, Fortepan (Budapest &amp; Hungary), OldAMS (Amsterdam), OldTO (Toronto), Yesterdays, OldSF, OldPerth, Curatescape (15 Historic Cities), imagineRio, K-samsök (SMVK), Menlo Park, and Santa Cruz Public Libraries."
   />
   <title>Historical Photo Map — Global Archival Explorer</title>
-  <link rel="stylesheet" href="style.css?v=20261130c" />
+  <link rel="stylesheet" href="style.css?v=20261201a" />
 </head>
 <body>
   <header>
@@ -19,6 +19,9 @@
     <div class="hdr-actions">
       <select id="collection-select" class="hdr-select" aria-label="Filter historical photo archive">
         <option value="all">All Archives (loading…)</option>
+        <optgroup label="Global World Cities">
+          <option value="pastvu">PastVu — 27 World Historical Cities</option>
+        </optgroup>
         <optgroup label="San Francisco &amp; Bay Area">
           <option value="opensfhistory">OpenSFHistory — San Francisco</option>
           <option value="oldsf">OldSF — SF Public Library</option>
@@ -27,12 +30,15 @@
         </optgroup>
         <optgroup label="North America">
           <option value="oldphilly">OldPhilly — Philadelphia City Archives</option>
+          <option value="photogrammar">Photogrammar — US FSA/OWI (1935–1944)</option>
           <option value="oldnyc">OldNYC — New York Public Library</option>
           <option value="oldto">OldTO — City of Toronto Archives</option>
           <option value="yesterdays">Yesterdays — VA &amp; Inland Empire</option>
+          <option value="curatescape">Curatescape — 15 Historic Cities</option>
         </optgroup>
         <optgroup label="Europe">
           <option value="smapshot">sMapshot — Switzerland &amp; Central Europe</option>
+          <option value="fortepan">Fortepan — Budapest &amp; Hungary</option>
           <option value="oldams">OldAMS — Stadsarchief Amsterdam</option>
         </optgroup>
         <optgroup label="South America">
@@ -128,6 +134,6 @@
 
   <script src="config.js"></script>
   <script src="data/alignments.js?v=20261114v40650"></script>
-  <script src="app.js?v=20261130c"></script>
+  <script src="app.js?v=20261201a"></script>
 </body>
 </html>
