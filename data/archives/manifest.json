@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T06:05:12Z",
-  "totalGeolocated": 151840,
-  "totalLocations": 47646,
+  "generatedAt": "2026-12-01T07:54:49Z",
+  "totalGeolocated": 404623,
+  "totalLocations": 135489,
   "archives": [
     {
       "slug": "oldsf",
@@ -92,6 +92,96 @@
       "geolocatedCount": 17797,
       "uniqueLocationCount": 17781,
       "sizeBytes": 3525821
+    },
+    {
+      "slug": "oldphilly",
+      "file": "data/archives/oldphilly.json",
+      "title": "OldPhilly \u2014 Philadelphia City Archives",
+      "shortTitle": "OldPhilly (PhillyHistory)",
+      "badge": "PHL",
+      "city": "Philadelphia, PA",
+      "sourceUrl": "https://oldphilly.org/",
+      "center": [
+        39.9526,
+        -75.1652
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 128812,
+      "geolocatedCount": 128812,
+      "uniqueLocationCount": 10284,
+      "sizeBytes": 25406513
+    },
+    {
+      "slug": "smapshot",
+      "file": "data/archives/smapshot.json",
+      "title": "sMapshot \u2014 Swiss, Alpine & European 3D Photo Archive",
+      "shortTitle": "sMapshot (Switzerland & Europe)",
+      "badge": "ALPS",
+      "city": "Switzerland & Central Europe",
+      "sourceUrl": "https://smapshot.heig-vd.ch/",
+      "center": [
+        46.8182,
+        8.2275
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 111130,
+      "geolocatedCount": 108686,
+      "uniqueLocationCount": 71271,
+      "sizeBytes": 17387195
+    },
+    {
+      "slug": "oldperth",
+      "file": "data/archives/oldperth.json",
+      "title": "OldPerth \u2014 State Library of Western Australia",
+      "shortTitle": "OldPerth (SLWA)",
+      "badge": "PER",
+      "city": "Perth, Western Australia",
+      "sourceUrl": "https://www.oldperth.org.au/",
+      "center": [
+        -31.9523,
+        115.8613
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 8948,
+      "geolocatedCount": 8948,
+      "uniqueLocationCount": 1204,
+      "sizeBytes": 1528778
+    },
+    {
+      "slug": "imaginerio",
+      "file": "data/archives/imaginerio.json",
+      "title": "imagineRio \u2014 Rio de Janeiro Historical Views",
+      "shortTitle": "imagineRio (Rio de Janeiro)",
+      "badge": "RIO",
+      "city": "Rio de Janeiro, Brazil",
+      "sourceUrl": "https://www.imaginerio.org/",
+      "center": [
+        -22.9122,
+        -43.18
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 4549,
+      "geolocatedCount": 4549,
+      "uniqueLocationCount": 4330,
+      "sizeBytes": 928308
+    },
+    {
+      "slug": "smvk",
+      "file": "data/archives/smvk.json",
+      "title": "K-sams\u00f6k \u2014 Swedish National Museums of World Culture",
+      "shortTitle": "World Culture Museums (Sweden & Asia)",
+      "badge": "SMVK",
+      "city": "Sweden, China & World Expeditions",
+      "sourceUrl": "https://www.kringla.nu/",
+      "center": [
+        39.92,
+        116.39
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 1788,
+      "geolocatedCount": 1788,
+      "uniqueLocationCount": 754,
+      "sizeBytes": 697573
     }
   ]
 }

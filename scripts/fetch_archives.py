@@ -3,14 +3,19 @@
 Fetches and compiles open-data geolocated historical photograph archives into
 compact, self-describing location-grouped JSON files under data/archives/:
 
-  1. oldsf      — OldSF.org (San Francisco Public Library, ~13,256 photos)
+  1. oldsf      — OldSF.org (San Francisco Public Library, ~13,162 photos)
   2. oldnyc     — OldNYC.org (New York Public Library Milstein Collection, ~49,101 photos)
-  3. oldto      — OldTO.org (City of Toronto Archives, ~33,225 live GCS photos)
+  3. oldto      — OldTO.org (City of Toronto Archives, ~33,212 live GCS photos)
   4. oldams     — OldAMS (Stadsarchief Amsterdam, ~38,568 photos)
-  5. yesterdays — Yesterdays.today (Richmond & Charlottesville VA + Inland Empire CA, ~17,800 photos)
+  5. yesterdays — Yesterdays.today (Richmond & Charlottesville VA + Inland Empire CA, ~17,797 photos)
+  6. oldphilly  — OldPhilly.org (Philadelphia City Archives / PhillyHistory.org, ~128,812 photos)
+  7. smapshot   — sMapshot (ETH Library, swisstopo, Zurich/Bern/Fribourg Archives, Germany, Austria, Luxembourg, ~112,200 photos)
+  8. oldperth   — OldPerth.org.au (State Library of Western Australia & Curtin HIVE, ~8,948 photos)
+  9. imaginerio — imagineRio (Rice University & Instituto Moreira Salles, Rio de Janeiro, ~4,551 views)
+ 10. smvk       — Swedish National Museums of World Culture (via K-samsök / Kringla, ~1,788 photos)
 
 Usage:
-  python3 scripts/fetch_archives.py [--archives oldsf oldnyc oldto oldams yesterdays]
+  python3 scripts/fetch_archives.py [--archives oldsf oldnyc ...]
                                     [--out-dir data/archives]
                                     [--raw-cache /path/to/raw]
 """
@@ -20,16 +25,22 @@ import datetime
 import html as html_lib
 import io
 import json
+import math
 import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-USER_AGENT = "Mozilla/5.0"
+USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 
 OLDSF_LATLONS_URL = "https://raw.githubusercontent.com/danvk/oldsf.github.io/master/lat-lons.js"
 OLDSF_RECORDS_URL = "https://raw.githubusercontent.com/danvk/oldsf.github.io/master/records.js.zip"
@@ -39,6 +50,11 @@ OLDAMS_PLACES_URL = "https://raw.githubusercontent.com/oldams-nl/oldams/main/dat
 OLDAMS_PHOTOS_URL = "https://raw.githubusercontent.com/oldams-nl/oldams/main/data/photos.ndjson"
 YESTERDAYS_GEOREFS_URL = "https://yesterdays.today/api/v2/georeferences/?page_size=100"
 YESTERDAYS_IMAGES_URL = "https://yesterdays.today/api/v2/images/?georeferenced=true&page_size=100"
+OLDPHILLY_BASE_URL = "https://oldphilly.org"
+SMAPSHOT_API_URL = "https://smapshot.heig-vd.ch/api/v1"
+OLDPERTH_BASE_URL = "https://www.oldperth.org.au"
+IMAGINERIO_DOCS_URL = "https://search.imaginerio.org/documents"
+KSAMSOK_API_URL = "https://kulturarvsdata.se/ksamsok/api"
 
 
 def fetch_bytes(url: str, cache_file: Path | None = None, timeout: int = 90) -> bytes:
@@ -709,12 +725,932 @@ def build_yesterdays(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 6. OldPhilly (Philadelphia City Archives / PhillyHistory.org via OldPhilly.org)
+# ---------------------------------------------------------------------------
+def build_oldphilly(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[6/10] Building OldPhilly (Philadelphia City Archives / PhillyHistory.org)...")
+    markers_bytes = fetch_bytes(
+        f"{OLDPHILLY_BASE_URL}/markers.json",
+        raw_cache / "oldphilly_markers.json" if raw_cache else None,
+    )
+    markers = json.loads(markers_bytes.decode("utf-8"))
+
+    # Collect all unique chunk IDs (chunkId = int(id) // 500)
+    chunk_ids = sorted(
+        {
+            int(pid) // 500
+            for m in markers
+            if isinstance(m, list) and len(m) >= 3 and isinstance(m[2], list)
+            for pid in m[2]
+            if str(pid).isdigit()
+        }
+    )
+
+    chunks_cache = raw_cache / "oldphilly_chunks.json" if raw_cache else None
+    if chunks_cache and chunks_cache.exists():
+        print(f"  Using cached {chunks_cache.name} ({chunks_cache.stat().st_size / (1024*1024):.2f} MB)")
+        meta_by_id = json.loads(chunks_cache.read_text(encoding="utf-8"))
+    else:
+        meta_by_id = {}
+        t0 = time.time()
+
+        def fetch_chunk(cid: int) -> dict:
+            url = f"{OLDPHILLY_BASE_URL}/chunks/{cid}.json"
+            last_err = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        return json.loads(resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404:
+                        return {}
+                    last_err = exc
+                    time.sleep(0.5 * (2**attempt))
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.5 * (2**attempt))
+            raise RuntimeError(f"Failed fetching OldPhilly chunk {cid}: {last_err}")
+
+        done = 0
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            futs = {pool.submit(fetch_chunk, cid): cid for cid in chunk_ids}
+            for fut in as_completed(futs):
+                chunk_data = fut.result()
+                if isinstance(chunk_data, dict):
+                    meta_by_id.update(chunk_data)
+                done += 1
+                if done % 60 == 0 or done == len(chunk_ids):
+                    print(
+                        f"  [oldphilly] {done}/{len(chunk_ids)} chunks: "
+                        f"{len(meta_by_id):,} records ({time.time() - t0:.1f}s)",
+                        flush=True,
+                    )
+        if chunks_cache:
+            chunks_cache.parent.mkdir(parents=True, exist_ok=True)
+            chunks_cache.write_text(
+                json.dumps(meta_by_id, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    buckets = defaultdict(list)
+    seen = set()
+    skipped_no_img = 0
+
+    for entry in markers:
+        if not isinstance(entry, list) or len(entry) < 3:
+            continue
+        try:
+            lat, lng = round(float(entry[0]), 6), round(float(entry[1]), 6)
+        except Exception:
+            continue
+        if not (39.70 <= lat <= 40.30 and -75.50 <= lng <= -74.80):
+            continue
+        id_list = entry[2]
+        if not isinstance(id_list, list):
+            continue
+
+        for raw_pid in id_list:
+            pid = str(raw_pid).strip()
+            if not pid or pid in seen:
+                continue
+            rec = meta_by_id.get(pid)
+            if not isinstance(rec, dict):
+                continue
+            thumb_u = str(rec.get("thumb") or "")
+            prev_u = str(rec.get("preview") or "")
+            mt = re.search(r"mediaId=(\d+)", thumb_u)
+            mp = re.search(r"mediaId=(\d+)", prev_u)
+            if not mt and not mp:
+                skipped_no_img += 1
+                continue
+            t_id = mt.group(1) if mt else mp.group(1)
+            p_id = mp.group(1) if mp else t_id
+            img_key = f"{t_id}|{p_id}" if t_id != p_id else t_id
+
+            seen.add(pid)
+            title = clean_str(rec.get("title"), max_len=180)
+            addr = clean_str(rec.get("address"), max_len=100)
+            if addr.lower() in ("search this location", "unknown", "none"):
+                addr = ""
+            if not title:
+                title = addr or f"Philadelphia (#{pid})"
+
+            raw_date = clean_str(rec.get("date"), max_len=40)
+            year = extract_year(raw_date) or extract_year_from_title(title)
+            year_label = raw_date or (str(year) if year else "Undated")
+
+            desc = clean_str(rec.get("description"), max_len=200)
+            col = clean_str(rec.get("collection"), max_len=80)
+            notes_parts = []
+            if addr and addr.lower() not in title.lower():
+                notes_parts.append(addr)
+            if col:
+                notes_parts.append(col)
+            if desc and desc.rstrip(". ").lower() != title.rstrip(". ").lower():
+                notes_parts.append(desc)
+            notes = clean_str(" · ".join(notes_parts), max_len=220)
+
+            buckets[(lat, lng)].append(
+                [pid, title, year_label, year, notes, 600, 450, img_key]
+            )
+
+    if skipped_no_img:
+        print(f"  [oldphilly] skipped {skipped_no_img:,} records without mediaId")
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "oldphilly",
+        "title": "OldPhilly — Philadelphia City Archives",
+        "shortTitle": "OldPhilly (PhillyHistory)",
+        "badge": "PHL",
+        "city": "Philadelphia, PA",
+        "sourceUrl": "https://oldphilly.org/",
+        "publisher": "Philadelphia Department of Records / PhillyHistory.org (via OldPhilly.org)",
+        "rights": (
+            "Historical photographs from the Philadelphia City Archives and partner collections via "
+            "PhillyHistory.org, geocoded by OldPhilly.org. Images link directly to PhillyHistory.org; "
+            "respect archive terms of use for any reuse."
+        ),
+        "center": [39.9526, -75.1652],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(meta_by_id), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://www.phillyhistory.org/PhotoArchive/MediaStream.ashx?mediaId={v0}",
+                "preview": "https://www.phillyhistory.org/PhotoArchive/MediaStream.ashx?mediaId={v1}",
+                "full": "https://www.phillyhistory.org/PhotoArchive/MediaStream.ashx?mediaId={v1}",
+                "page": "https://www.phillyhistory.org/PhotoArchive/detail.aspx?ImageId={id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 7. sMapshot (Swiss, Alpine & European 3D-Georeferenced Historical Photos)
+# ---------------------------------------------------------------------------
+SMAPSHOT_EXTRA_COLLECTIONS = (
+    4,   # Swiss aerial images by Walter Mittelholzer (1919–1937)
+    50,  # Esslingen District Archive (Germany)
+    67,  # Grand Duchy of Luxembourg
+    53,  # Historical image of the city of Linz (Austria)
+)
+
+
+def fetch_smapshot_query(query_params: str, label: str, page_size: int = 2000, workers: int = 5) -> list:
+    def fetch_page(offset: int) -> dict:
+        url = f"{SMAPSHOT_API_URL}/images?{query_params}&limit={page_size}&offset={offset}"
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        raise RuntimeError(f"Failed fetching sMapshot {label} offset={offset}: {last_err}")
+
+    t0 = time.time()
+    first = fetch_page(0)
+    total = int(first.get("count") or 0)
+    rows_by_off = {0: first.get("rows", [])}
+    offsets = list(range(page_size, total, page_size))
+    print(
+        f"  [smapshot/{label}] page 1/{len(offsets)+1}: {len(rows_by_off[0]):,} / {total:,} "
+        f"({time.time() - t0:.1f}s)",
+        flush=True,
+    )
+
+    if offsets:
+        done = 1
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = {pool.submit(fetch_page, off): off for off in offsets}
+            for fut in as_completed(futs):
+                off = futs[fut]
+                rows_by_off[off] = fut.result().get("rows", [])
+                done += 1
+                if done % 10 == 0 or done == len(offsets) + 1:
+                    fetched = sum(len(v) for v in rows_by_off.values())
+                    print(
+                        f"  [smapshot/{label}] {done}/{len(offsets)+1} pages: "
+                        f"{fetched:,} / {total:,} ({time.time() - t0:.1f}s)",
+                        flush=True,
+                    )
+
+    out = []
+    for off in sorted(rows_by_off):
+        out.extend(rows_by_off[off])
+    return out
+
+
+def build_smapshot(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[7/10] Building sMapshot (Switzerland, Alps, Germany, Austria & Luxembourg)...")
+    owners_raw = json.loads(
+        fetch_bytes(
+            f"{SMAPSHOT_API_URL}/owners",
+            raw_cache / "smapshot_owners.json" if raw_cache else None,
+        ).decode("utf-8")
+    )
+    cols_raw = json.loads(
+        fetch_bytes(
+            f"{SMAPSHOT_API_URL}/collections?lang=en",
+            raw_cache / "smapshot_collections.json" if raw_cache else None,
+        ).decode("utf-8")
+    )
+    owner_name = {o["id"]: clean_str(o.get("name") or o.get("slug")) for o in owners_raw if isinstance(o, dict)}
+    col_name = {c["id"]: clean_str(c.get("name")) for c in cols_raw if isinstance(c, dict)}
+
+    rows_cache = raw_cache / "smapshot_rows.json" if raw_cache else None
+    if rows_cache and rows_cache.exists():
+        print(f"  Using cached {rows_cache.name} ({rows_cache.stat().st_size / (1024*1024):.2f} MB)")
+        all_rows = json.loads(rows_cache.read_text(encoding="utf-8"))
+    else:
+        all_rows = fetch_smapshot_query("state[]=validated&view_type[]=terrestrial", "terrestrial")
+        for cid in SMAPSHOT_EXTRA_COLLECTIONS:
+            all_rows.extend(
+                fetch_smapshot_query(f"state[]=validated&collection_id={cid}", f"col-{cid}")
+            )
+        if rows_cache:
+            rows_cache.parent.mkdir(parents=True, exist_ok=True)
+            rows_cache.write_text(
+                json.dumps(all_rows, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    buckets = defaultdict(list)
+    seen = set()
+    raw_fallback_cnt = 0
+
+    for rec in all_rows:
+        if not isinstance(rec, dict):
+            continue
+        # Skip imagineRio owner_id=11 (all 4,551 Rio views are included in the dedicated imaginerio archive)
+        if rec.get("owner_id") == 11:
+            continue
+        img_id = rec.get("id")
+        if img_id is None or img_id in seen:
+            continue
+        lat_v = rec.get("latitude")
+        lng_v = rec.get("longitude")
+        if lat_v is None or lng_v is None:
+            continue
+        try:
+            lat, lng = round(float(lat_v), 5), round(float(lng_v), 5)
+        except Exception:
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+            continue
+
+        media_url = str((rec.get("media") or {}).get("image_url") or "")
+        cid = rec.get("collection_id")
+        img_key = None
+        rule_key = None
+
+        # Skip e-rara.ch records whose IIIF endpoint returns HTTP 403 Forbidden
+        if "e-rara.ch/" in media_url:
+            continue
+
+        m_sm = re.search(r"smapshot\.heig-vd\.ch/api/v1/data/collections/(\d+)/images/", media_url)
+        m_em = re.search(r"e-manuscripta\.ch/zuzneb/i3f/v20/([^/]+)/", media_url)
+        m_eth = re.search(r"iiif\.library\.ethz\.ch/iiif/2/([^/]+)/", media_url)
+        m_bso = re.search(r"bso-iiif\.swissartresearch\.net/iiif/2/([^/]+)/", media_url)
+        m_unil = re.search(r"iiif\.vherens50\.unil\.ch/iiif/3/([^/]+)/", media_url)
+        if m_sm:
+            img_key = m_sm.group(1)
+            rule_key = None
+        elif m_em:
+            img_key = m_em.group(1)
+            rule_key = "emanu"
+        elif m_eth:
+            img_key = m_eth.group(1)
+            rule_key = "ethz"
+        elif m_bso:
+            img_key = m_bso.group(1)
+            rule_key = "bso"
+        elif m_unil:
+            img_key = m_unil.group(1)
+            rule_key = "unil"
+        elif media_url.startswith("https://"):
+            img_key = media_url
+            rule_key = "raw"
+            raw_fallback_cnt += 1
+        elif cid is not None:
+            img_key = str(cid)
+            rule_key = None
+        else:
+            continue
+
+        seen.add(img_id)
+        title = clean_str(rec.get("title"), max_len=160)
+        if not title:
+            orig_id = clean_str(rec.get("original_id"))
+            title = f"{col_name.get(cid, 'sMapshot')} ({orig_id or img_id})"
+
+        dmin = str(rec.get("date_shot_min") or "")
+        dmax = str(rec.get("date_shot_max") or "")
+        y_min = extract_year(dmin[:10]) if dmin else None
+        y_max = extract_year(dmax[:10]) if dmax else None
+        year = y_min or y_max or extract_year_from_title(title)
+        if y_min and y_max and y_min != y_max:
+            year_label = f"{y_min}–{y_max}"
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "Undated"
+
+        oname = owner_name.get(rec.get("owner_id"), "")
+        cname = col_name.get(cid, "")
+        notes_parts = [p for p in (oname, cname if cname.lower() != oname.lower() else "") if p]
+        notes = clean_str(" · ".join(notes_parts), max_len=150)
+
+        w = int(rec.get("width") or 1024)
+        h = int(rec.get("height") or 768)
+        if w > 1200:
+            h = max(1, round(h * 1024 / w))
+            w = 1024
+
+        buckets[(lat, lng)].append(
+            [str(img_id), title, year_label, year, notes, w, h, img_key, rule_key]
+        )
+
+    if raw_fallback_cnt:
+        print(f"  [smapshot] {raw_fallback_cnt:,} records using raw external image_url fallback")
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "smapshot",
+        "title": "sMapshot — Swiss, Alpine & European 3D Photo Archive",
+        "shortTitle": "sMapshot (Switzerland & Europe)",
+        "badge": "ALPS",
+        "city": "Switzerland & Central Europe",
+        "sourceUrl": "https://smapshot.heig-vd.ch/",
+        "publisher": "HEIG-VD sMapshot with swisstopo, ETH Library, ZBZ, Zurich/Bern/Fribourg Archives & Partners",
+        "rights": (
+            "Community 3D-georeferenced historical photographs via sMapshot (HEIG-VD open API). "
+            "Copyright and reuse licenses belong to the respective archival institutions credited on each record."
+        ),
+        "center": [46.8182, 8.2275],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(all_rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://smapshot.heig-vd.ch/api/v1/data/collections/{v}/images/thumbnails/{id}.jpg",
+                "preview": "https://smapshot.heig-vd.ch/api/v1/data/collections/{v}/images/500/{id}.jpg",
+                "full": "https://smapshot.heig-vd.ch/api/v1/data/collections/{v}/images/1024/{id}.jpg",
+                "page": "https://smapshot.heig-vd.ch/visit/{id}",
+            },
+            "emanu": {
+                "thumb": "https://www.e-manuscripta.ch/zuzneb/i3f/v20/{v}/full/200,/0/default.jpg",
+                "preview": "https://www.e-manuscripta.ch/zuzneb/i3f/v20/{v}/full/600,/0/default.jpg",
+                "full": "https://www.e-manuscripta.ch/zuzneb/i3f/v20/{v}/full/1200,/0/default.jpg",
+                "page": "https://smapshot.heig-vd.ch/visit/{id}",
+            },
+            "ethz": {
+                "thumb": "https://iiif.library.ethz.ch/iiif/2/{v}/full/200,/0/default.jpg",
+                "preview": "https://iiif.library.ethz.ch/iiif/2/{v}/full/600,/0/default.jpg",
+                "full": "https://iiif.library.ethz.ch/iiif/2/{v}/full/1200,/0/default.jpg",
+                "page": "https://smapshot.heig-vd.ch/visit/{id}",
+            },
+            "bso": {
+                "thumb": "https://bso-iiif.swissartresearch.net/iiif/2/{v}/full/200,/0/default.jpg",
+                "preview": "https://bso-iiif.swissartresearch.net/iiif/2/{v}/full/600,/0/default.jpg",
+                "full": "https://bso-iiif.swissartresearch.net/iiif/2/{v}/full/1200,/0/default.jpg",
+                "page": "https://smapshot.heig-vd.ch/visit/{id}",
+            },
+            "unil": {
+                "thumb": "https://iiif.vherens50.unil.ch/iiif/3/{v}/full/200,/0/default.jpg",
+                "preview": "https://iiif.vherens50.unil.ch/iiif/3/{v}/full/600,/0/default.jpg",
+                "full": "https://iiif.vherens50.unil.ch/iiif/3/{v}/full/1200,/0/default.jpg",
+                "page": "https://smapshot.heig-vd.ch/visit/{id}",
+            },
+            "raw": {
+                "thumb": "{v}",
+                "preview": "{v}",
+                "full": "{v}",
+                "page": "https://smapshot.heig-vd.ch/visit/{id}",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 8. OldPerth (State Library of Western Australia & Curtin HIVE)
+# ---------------------------------------------------------------------------
+def build_oldperth(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[8/10] Building OldPerth (State Library of Western Australia)...")
+    ll_bytes = fetch_bytes(
+        f"{OLDPERTH_BASE_URL}/lat-lon-counts.js",
+        raw_cache / "oldperth_latlon_counts.js" if raw_cache else None,
+    )
+    pop_bytes = fetch_bytes(
+        f"{OLDPERTH_BASE_URL}/ll_to_popups.js",
+        raw_cache / "oldperth_popups.js" if raw_cache else None,
+    )
+    m_ll = re.search(r"var\s+lat_lons\s*=\s*(\{.*\})", ll_bytes.decode("utf-8", errors="replace"), re.S)
+    lat_lons = json.loads(m_ll.group(1).rstrip("; \n\r"))
+    m_pop = re.search(r"var\s+ll_to_popups\s*=\s*(\{.*\})", pop_bytes.decode("utf-8", errors="replace"), re.S)
+    popups = json.loads(m_pop.group(1).rstrip("; \n\r")) if m_pop else {}
+
+    loc_cache = raw_cache / "oldperth_locations.json" if raw_cache else None
+    if loc_cache and loc_cache.exists():
+        print(f"  Using cached {loc_cache.name} ({loc_cache.stat().st_size / (1024*1024):.2f} MB)")
+        loc_data = json.loads(loc_cache.read_text(encoding="utf-8"))
+    else:
+        keys = list(lat_lons.keys())
+        loc_data = {}
+        t0 = time.time()
+
+        def fetch_loc(coord_key: str):
+            slug = coord_key.replace(",", "")
+            url = f"{OLDPERTH_BASE_URL}/by-location/{slug}.json"
+            last_err = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=25) as resp:
+                        return coord_key, json.loads(resp.read().decode("utf-8", errors="replace"))
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404:
+                        return coord_key, {}
+                    last_err = exc
+                    time.sleep(0.5 * (2**attempt))
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.5 * (2**attempt))
+            raise RuntimeError(f"Failed fetching OldPerth {coord_key}: {last_err}")
+
+        done = 0
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            futs = [pool.submit(fetch_loc, k) for k in keys]
+            for fut in as_completed(futs):
+                ck, data = fut.result()
+                if data:
+                    loc_data[ck] = data
+                done += 1
+                if done % 250 == 0 or done == len(keys):
+                    print(
+                        f"  [oldperth] {done}/{len(keys)} locations ({time.time() - t0:.1f}s)",
+                        flush=True,
+                    )
+        if loc_cache:
+            loc_cache.parent.mkdir(parents=True, exist_ok=True)
+            loc_cache.write_text(
+                json.dumps(loc_data, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for coord_key, photos_map in loc_data.items():
+        try:
+            lat_s, lng_s = coord_key.split(",", 1)
+            lat, lng = round(float(lat_s), 6), round(float(lng_s), 6)
+        except Exception:
+            continue
+        if not (-36.0 <= lat <= -13.0 and 112.0 <= lng <= 130.0):
+            continue
+        popup_addr = clean_str(popups.get(coord_key), max_len=120)
+        if not isinstance(photos_map, dict):
+            continue
+
+        for pid, rec in photos_map.items():
+            if not isinstance(rec, dict):
+                continue
+            pid_s = str(pid).strip()
+            if not pid_s or pid_s in seen:
+                continue
+            img_u = str(rec.get("image_url") or "").strip()
+            thumb_u = str(rec.get("thumb_url") or "").strip()
+            if not img_u and not thumb_u:
+                continue
+            if img_u.startswith("http://"):
+                img_u = "https://" + img_u[len("http://"):]
+            if thumb_u.startswith("http://"):
+                thumb_u = "https://" + thumb_u[len("http://"):]
+
+            m_slwa = re.match(r"^https://purl\.slwa\.wa\.gov\.au/([^/?#]+)\.jpg$", img_u, re.I)
+            if m_slwa:
+                stem = m_slwa.group(1)
+                img_key = stem
+                rule_key = None if thumb_u.lower().endswith(f"/{stem.lower()}.png") else "jpg"
+            else:
+                img_key = img_u or thumb_u
+                rule_key = "raw"
+
+            seen.add(pid_s)
+            raw_title = str(rec.get("title") or rec.get("original_title") or "")
+            raw_title = re.sub(r"<font\b.*$", "", raw_title, flags=re.I | re.S)
+            raw_title = re.sub(r"<[^>]+>", " ", raw_title)
+            title = clean_str(raw_title, max_len=200) or popup_addr or f"Perth ({pid_s})"
+
+            raw_date = clean_str(rec.get("date"), max_len=40)
+            year = extract_year(raw_date)
+            if year is None and isinstance(rec.get("years"), list) and rec["years"]:
+                year = extract_year(rec["years"][0])
+            if year is None:
+                year = extract_year_from_title(title)
+            year_label = raw_date or (str(year) if year else "Undated")
+
+            notes_parts = []
+            if popup_addr and popup_addr.lower() not in title.lower():
+                notes_parts.append(popup_addr.title())
+            txt = clean_str(rec.get("text"), max_len=160)
+            if txt:
+                notes_parts.append(txt)
+            notes = clean_str(" · ".join(notes_parts), max_len=200)
+
+            buckets[(lat, lng)].append(
+                [pid_s, title, year_label, year, notes, 600, 450, img_key, rule_key]
+            )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "oldperth",
+        "title": "OldPerth — State Library of Western Australia",
+        "shortTitle": "OldPerth (SLWA)",
+        "badge": "PER",
+        "city": "Perth, Western Australia",
+        "sourceUrl": "https://www.oldperth.org.au/",
+        "publisher": "State Library of Western Australia & Curtin University HIVE (via OldPerth.org.au)",
+        "rights": (
+            "Historical photographs from the State Library of Western Australia, geocoded by "
+            "Curtin University HIVE / OldPerth.org.au. Images link directly to SLWA persistent URLs."
+        ),
+        "center": [-31.9523, 115.8613],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://purl.slwa.wa.gov.au/{v}.png",
+                "preview": "https://purl.slwa.wa.gov.au/{v}.jpg",
+                "full": "https://purl.slwa.wa.gov.au/{v}.jpg",
+                "page": "https://www.oldperth.org.au/#g:{id}",
+            },
+            "jpg": {
+                "thumb": "https://purl.slwa.wa.gov.au/{v}.jpg",
+                "preview": "https://purl.slwa.wa.gov.au/{v}.jpg",
+                "full": "https://purl.slwa.wa.gov.au/{v}.jpg",
+                "page": "https://www.oldperth.org.au/#g:{id}",
+            },
+            "raw": {
+                "thumb": "{v}",
+                "preview": "{v}",
+                "full": "{v}",
+                "page": "https://www.oldperth.org.au/#g:{id}",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 9. imagineRio (Rice University & Instituto Moreira Salles — Rio de Janeiro)
+# ---------------------------------------------------------------------------
+def build_imaginerio(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[9/10] Building imagineRio (Rio de Janeiro Historical Atlas)...")
+    docs_bytes = fetch_bytes(
+        IMAGINERIO_DOCS_URL,
+        raw_cache / "imaginerio_docs.json" if raw_cache else None,
+    )
+    groups = json.loads(docs_bytes.decode("utf-8"))
+
+    def val_str(field) -> str:
+        if not field:
+            return ""
+        if isinstance(field, list):
+            parts = [val_str(x) for x in field]
+            return ", ".join(p for p in parts if p)
+        if isinstance(field, dict):
+            return val_str(field.get("value"))
+        return clean_str(field)
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for grp in groups:
+        if not isinstance(grp, dict) or grp.get("title") not in ("Views", "Aerials"):
+            continue
+        for doc in grp.get("Documents") or []:
+            if not isinstance(doc, dict):
+                continue
+            ssid = str(doc.get("ssid") or "").strip()
+            if not ssid or ssid in seen:
+                continue
+            lat_v = doc.get("latitude")
+            lng_v = doc.get("longitude")
+            if lat_v is None or lng_v is None:
+                continue
+            try:
+                lat, lng = round(float(lat_v), 6), round(float(lng_v), 6)
+            except Exception:
+                continue
+            if not (-24.0 <= lat <= -21.5 and -44.5 <= lng <= -42.0):
+                continue
+
+            thumb = str(doc.get("thumbnail") or "").strip()
+            m_iiif = re.match(r"^https://iiif\.imaginerio\.org/iiif/(.+)/0/default\.jpg$", thumb)
+            if not m_iiif:
+                continue
+            img_key = m_iiif.group(1)
+
+            w, h = 600, 450
+            m_dim = re.search(r"/full/(\d+),(\d+)$", img_key)
+            if m_dim:
+                w, h = int(m_dim.group(1)), int(m_dim.group(2))
+
+            seen.add(ssid)
+            title = clean_str(doc.get("title"), max_len=200) or f"Rio de Janeiro ({ssid})"
+            raw_date = clean_str(doc.get("date"), max_len=40)
+            y1 = extract_year(doc.get("firstyear"))
+            y2 = extract_year(doc.get("lastyear"))
+            year = extract_year(raw_date) or y1 or y2 or extract_year_from_title(title)
+            if raw_date:
+                year_label = raw_date
+            elif y1 and y2 and y1 != y2:
+                year_label = f"{y1}–{y2}"
+            elif year:
+                year_label = str(year)
+            else:
+                year_label = "Undated"
+
+            creator = val_str(doc.get("creator"))
+            source = val_str(doc.get("source"))
+            fab = val_str(doc.get("fabrication"))
+            notes = clean_str(" · ".join(p for p in (creator, source, fab) if p), max_len=200)
+
+            page_token = None
+            see = doc.get("see")
+            if isinstance(see, dict):
+                links = see.get("link")
+                if isinstance(links, str):
+                    links = [links]
+                for lk in links or []:
+                    m_map = re.match(r"^https?://(?:www\.)?imaginerio\.org/map#(.+)$", str(lk))
+                    if m_map:
+                        page_token = m_map.group(1)
+                        break
+
+            buckets[(lat, lng)].append(
+                [ssid, title, year_label, year, notes, w, h, img_key, None, page_token]
+            )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "imaginerio",
+        "title": "imagineRio — Rio de Janeiro Historical Views",
+        "shortTitle": "imagineRio (Rio de Janeiro)",
+        "badge": "RIO",
+        "city": "Rio de Janeiro, Brazil",
+        "sourceUrl": "https://www.imaginerio.org/",
+        "publisher": "Rice University Humanities Research Center & Instituto Moreira Salles (imagineRio)",
+        "rights": (
+            "Geolocated historical photographs and views of Rio de Janeiro curated by imagineRio "
+            "(Rice University) with Instituto Moreira Salles and partner Brazilian archives. "
+            "Images link directly to iiif.imaginerio.org."
+        ),
+        "center": [-22.9122, -43.1800],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "pageTemplate": "https://www.imaginerio.org/map#{p}",
+        "urlRules": {
+            "default": {
+                "thumb": "https://iiif.imaginerio.org/iiif/{v}/0/default.jpg",
+                "preview": "https://iiif.imaginerio.org/iiif/{v}/0/default.jpg",
+                "full": "https://iiif.imaginerio.org/iiif/{v}/0/default.jpg",
+                "page": "https://www.imaginerio.org/map",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 10. Swedish National Museums of World Culture (via K-samsök / Kringla)
+# ---------------------------------------------------------------------------
+def build_smvk(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[10/10] Building Swedish National Museums of World Culture (K-samsök / Kringla)...")
+    raw_file = raw_cache / "smvk_records.json" if raw_cache else None
+    if raw_file and raw_file.exists():
+        print(f"  Using cached {raw_file.name} ({raw_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(raw_file.read_text(encoding="utf-8"))
+    else:
+        records = []
+        start = 1
+        page_size = 500
+        total = None
+        while total is None or start <= total:
+            url = KSAMSOK_API_URL + "?" + urllib.parse.urlencode(
+                {
+                    "method": "search",
+                    "hitsPerPage": page_size,
+                    "startRecord": start,
+                    "recordSchema": "presentation",
+                    "query": "serviceOrganization=smvk* AND itemType=Foto AND thumbnailExists=j AND geoDataExists=j",
+                    "x-api": "test",
+                }
+            )
+            req = urllib.request.Request(
+                url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            res = data.get("result") or {}
+            if total is None:
+                total = int(res.get("totalHits") or 0)
+            batch = (res.get("records") or {}).get("record") or []
+            if isinstance(batch, dict):
+                batch = [batch]
+            if not batch:
+                break
+            records.extend(batch)
+            print(f"  [smvk] fetched {len(records):,} / {total:,}", flush=True)
+            start += page_size
+        if raw_file:
+            raw_file.parent.mkdir(parents=True, exist_ok=True)
+            raw_file.write_text(
+                json.dumps(records, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    def text_of(v) -> str:
+        if not v:
+            return ""
+        if isinstance(v, list):
+            return clean_str(" ".join(text_of(x) for x in v if x))
+        if isinstance(v, dict):
+            return clean_str(v.get("content") or "")
+        return clean_str(v)
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for rec in records:
+        it = rec.get("pres:item") if isinstance(rec, dict) else None
+        if not isinstance(it, dict):
+            continue
+        uri = str(it.get("pres:entityUri") or "").strip()
+        ref = re.sub(r"^https?://kulturarvsdata\.se/", "", uri)
+        pid = str(it.get("pres:id") or ref).strip()
+        if not pid or pid in seen:
+            continue
+
+        # Coordinates in K-samsök GML are lon,lat
+        where = it.get("georss:where")
+        if not isinstance(where, dict):
+            continue
+        pt = where.get("gml:Point")
+        if isinstance(pt, list):
+            pt = pt[0]
+        coords_raw = (pt.get("gml:coordinates") if isinstance(pt, dict) else None)
+        c_str = text_of(coords_raw)
+        if "," not in c_str:
+            continue
+        try:
+            lon_s, lat_s = c_str.split(",", 1)
+            lng, lat = round(float(lon_s.strip()), 6), round(float(lat_s.strip()), 6)
+        except Exception:
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+            continue
+
+        im = it.get("pres:image")
+        if isinstance(im, list):
+            im = im[0]
+        if not isinstance(im, dict):
+            continue
+        srcs = im.get("pres:src") or []
+        if isinstance(srcs, dict):
+            srcs = [srcs]
+        src_map = {s.get("type"): str(s.get("content") or "") for s in srcs if isinstance(s, dict)}
+        thumb_u = src_map.get("thumbnail") or src_map.get("lowres") or ""
+        prev_u = src_map.get("lowres") or src_map.get("highres") or thumb_u
+        prefix = "https://collections.smvk.se/"
+        if not (thumb_u.startswith(prefix) and prev_u.startswith(prefix)):
+            continue
+        t_rel = thumb_u[len(prefix):]
+        p_rel = prev_u[len(prefix):]
+        img_key = f"{t_rel}|{p_rel}" if t_rel != p_rel else t_rel
+
+        seen.add(pid)
+        desc = text_of(it.get("pres:description"))
+        label = text_of(it.get("pres:itemLabel"))
+        ctx = it.get("pres:context")
+        if isinstance(ctx, dict):
+            ctx = [ctx]
+        places = []
+        times = []
+        names = []
+        for c in ctx or []:
+            if not isinstance(c, dict):
+                continue
+            pl = text_of(c.get("pres:placeLabel"))
+            if pl and pl not in places:
+                places.append(pl)
+            tm = text_of(c.get("pres:timeLabel"))
+            if tm and tm not in times:
+                times.append(tm)
+            nm = text_of(c.get("pres:nameLabel"))
+            if nm and nm not in names:
+                names.append(nm)
+
+        first_line = desc.split("\n")[0].strip() if desc else ""
+        if len(first_line) > 150:
+            first_line = first_line[:149].rstrip() + "…"
+        title = first_line or (f"{label} — {places[0]}" if label and places else label) or (places[0] if places else f"SMVK #{pid}")
+        title = clean_str(title, max_len=180)
+
+        raw_time = times[0] if times else ""
+        year = extract_year(raw_time) or extract_year_from_title(title) or extract_year_from_title(desc[:200])
+        year_label = clean_str(raw_time, max_len=36) or (str(year) if year else "Undated")
+
+        org = text_of(it.get("pres:organization"))
+        byline = text_of(im.get("pres:byline"))
+        notes_parts = []
+        if places:
+            notes_parts.append(places[0])
+        if byline:
+            notes_parts.append(byline)
+        elif names:
+            notes_parts.append(names[0])
+        if org:
+            notes_parts.append(org)
+        notes = clean_str(" · ".join(notes_parts), max_len=200)
+
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, 900, 650, img_key, None, ref or None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "smvk",
+        "title": "K-samsök — Swedish National Museums of World Culture",
+        "shortTitle": "World Culture Museums (Sweden & Asia)",
+        "badge": "SMVK",
+        "city": "Sweden, China & World Expeditions",
+        "sourceUrl": "https://www.kringla.nu/",
+        "publisher": "National Museums of World Culture (Statens museer för världskultur) via Swedish National Heritage Board K-samsök",
+        "rights": (
+            "Open cultural heritage photographs aggregated via Riksantikvarieämbetet K-samsök / Kringla "
+            "from Statens museer för världskultur (Museum of Far Eastern Antiquities, Museum of Ethnography, "
+            "Museum of World Culture). Individual image licenses (CC0 / CC-BY / Public Domain) are credited on Kringla."
+        ),
+        "center": [39.92, 116.39],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "pageTemplate": "https://www.kringla.nu/kringla/objekt?referens={p}",
+        "urlRules": {
+            "default": {
+                "thumb": "https://collections.smvk.se/{v0}",
+                "preview": "https://collections.smvk.se/{v1}",
+                "full": "https://collections.smvk.se/{v1}",
+                "page": "https://www.kringla.nu/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
     "oldto": build_oldto,
     "oldams": build_oldams,
     "yesterdays": build_yesterdays,
+    "oldphilly": build_oldphilly,
+    "smapshot": build_smapshot,
+    "oldperth": build_oldperth,
+    "imaginerio": build_imaginerio,
+    "smvk": build_smvk,
 }
 
 

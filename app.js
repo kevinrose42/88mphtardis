@@ -14,34 +14,118 @@
   const externalArchiveMeta = new Map();
 
   const COLLECTION_META = {
-    all: { label: "All Archives", center: { lat: 42.0, lng: -58.0 }, zoom: 3 },
+    all: { label: "All Archives", center: { lat: 22.0, lng: 5.0 }, zoom: 2 },
     opensfhistory: { label: "OpenSFHistory — San Francisco", center: { lat: 37.768, lng: -122.435 }, zoom: 12 },
     oldsf: { label: "OldSF — SF Public Library", center: { lat: 37.768, lng: -122.435 }, zoom: 12 },
     "menlo-park": { label: "Menlo Park Historical Archive", center: { lat: 37.4529, lng: -122.1842 }, zoom: 14 },
     "santa-cruz": { label: "Santa Cruz Public Libraries", center: { lat: 37.015, lng: -122.055 }, zoom: 11 },
+    oldphilly: { label: "OldPhilly — Philadelphia City Archives", center: { lat: 39.9526, lng: -75.1652 }, zoom: 12 },
     oldnyc: { label: "OldNYC — New York Public Library", center: { lat: 40.7306, lng: -73.9866 }, zoom: 12 },
     oldto: { label: "OldTO — City of Toronto Archives", center: { lat: 43.6532, lng: -79.3832 }, zoom: 12 },
     yesterdays: { label: "Yesterdays — VA & Inland Empire", center: { lat: 37.5407, lng: -77.4360 }, zoom: 12 },
+    smapshot: { label: "sMapshot — Switzerland & Central Europe", center: { lat: 46.8182, lng: 8.2275 }, zoom: 8 },
     oldams: { label: "OldAMS — Stadsarchief Amsterdam", center: { lat: 52.3676, lng: 4.9041 }, zoom: 13 },
+    imaginerio: { label: "imagineRio — Rio de Janeiro", center: { lat: -22.9122, lng: -43.1800 }, zoom: 13 },
+    smvk: { label: "K-samsök — World Culture Museums (Sweden & Asia)", center: { lat: 39.92, lng: 116.39 }, zoom: 4 },
+    oldperth: { label: "OldPerth — State Library of Western Australia", center: { lat: -31.9523, lng: 115.8613 }, zoom: 13 },
   };
 
   const PIN_COLORS = {
     opensfhistory: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
     oldsf: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
+    oldphilly: { background: "#4338ca", borderColor: "#312e81", glyphColor: "#fff" },
     oldnyc: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
     oldto: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
     oldams: { background: "#ea580c", borderColor: "#9a3412", glyphColor: "#fff" },
     yesterdays: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
+    smapshot: { background: "#0d9488", borderColor: "#115e59", glyphColor: "#fff" },
+    oldperth: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
+    imaginerio: { background: "#be185d", borderColor: "#831843", glyphColor: "#fff" },
+    smvk: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
   };
+
+  function fillArchiveTemplate(tpl, imgKey, pid) {
+    if (!tpl) return "";
+    let out = tpl;
+    if (out.includes("{v0}") || out.includes("{v1}")) {
+      const sep = imgKey.indexOf("|");
+      const v0 = sep >= 0 ? imgKey.slice(0, sep) : imgKey;
+      const v1 = sep >= 0 ? imgKey.slice(sep + 1) : imgKey;
+      out = out.replace(/\{v0\}/g, v0).replace(/\{v1\}/g, v1);
+    }
+    return out.replace(/\{v\}/g, imgKey).replace(/\{id\}/g, pid);
+  }
+
+  class ExternalMapPhoto {
+    constructor(id, col, filename, catalogId, width, height, lat, lng, title, description, date, locationName, ruleKey, pageToken) {
+      this.id = id;
+      this._col = col;
+      this._ext = true;
+      this.filename = filename;
+      this.catalogId = catalogId;
+      this.width = width;
+      this.height = height;
+      this.lat = lat;
+      this.lng = lng;
+      this.title = title;
+      this.description = description;
+      this.date = date;
+      this.locationName = locationName;
+      this._r = ruleKey;
+      this._pt = pageToken;
+      this._alignment = null;
+    }
+
+    get album() {
+      const a = externalArchiveMeta.get(this._col);
+      return (a && a.shortTitle) || this._col;
+    }
+
+    _rule() {
+      const a = externalArchiveMeta.get(this._col);
+      const rules = (a && a.urlRules) || {};
+      return rules[this._r || "default"] || rules.default || {};
+    }
+
+    get url() {
+      const r = this._rule();
+      return fillArchiveTemplate(r.preview || r.thumb, this.filename, this.catalogId);
+    }
+
+    get fullUrl() {
+      const r = this._rule();
+      return fillArchiveTemplate(r.full || r.preview || r.thumb, this.filename, this.catalogId);
+    }
+
+    get pageUrl() {
+      const a = externalArchiveMeta.get(this._col);
+      if (this._pt) {
+        if (/^https?:\/\//i.test(this._pt)) return this._pt;
+        if (a && a.pageTemplate) {
+          return a.pageTemplate.replace(/\{p\}/g, this._pt).replace(/\{id\}/g, this.catalogId);
+        }
+      }
+      return (
+        fillArchiveTemplate(this._rule().page, this.filename, this.catalogId) ||
+        (a && a.sourceUrl) ||
+        ""
+      );
+    }
+  }
 
   function getArchivePageLabel(col) {
     switch (col) {
       case "opensfhistory": return "OpenSFHistory Page";
       case "oldsf": return "OldSF Page";
+      case "oldphilly": return "PhillyHistory Record";
       case "oldnyc": return "NYPL / OldNYC Record";
       case "oldto": return "Toronto Archives Record";
       case "oldams": return "Stadsarchief Record";
       case "yesterdays": return "Yesterdays.today Page";
+      case "smapshot": return "sMapshot 3D View";
+      case "oldperth": return "OldPerth / SLWA Page";
+      case "imaginerio": return "imagineRio Atlas";
+      case "smvk": return "Kringla / SMVK Record";
       default: return "Library Record";
     }
   }
@@ -56,6 +140,20 @@
       if (lat >= 37.85 && lat <= 38.25 && lng >= -78.75 && lng <= -78.25) return "Charlottesville, VA";
       if (lat >= 37.2 && lat <= 37.85 && lng >= -77.9 && lng <= -77.1) return "Richmond, VA";
       return fallbackCity || "Virginia & California (Yesterdays)";
+    }
+    if (slug === "smapshot") {
+      if (lat >= 49.4 && lat <= 50.2 && lng >= 5.7 && lng <= 6.6) return "Luxembourg";
+      if (lat >= 48.0 && lng >= 7.5 && lng <= 11.5) return "Germany (sMapshot)";
+      if (lat >= 47.0 && lng >= 10.6 && lng <= 17.2) return "Austria (sMapshot)";
+      if (lat >= 45.8 && lat <= 47.9 && lng >= 5.9 && lng <= 10.6) return "Switzerland & Alps";
+      return fallbackCity || "Europe (sMapshot)";
+    }
+    if (slug === "smvk") {
+      if (lat >= 55.0 && lat <= 69.5 && lng >= 10.5 && lng <= 24.5) return "Sweden (SMVK)";
+      if (lat >= 18.0 && lat <= 54.0 && lng >= 73.0 && lng <= 135.0) return "China & East Asia (SMVK)";
+      if (lat >= 24.0 && lat <= 46.0 && lng >= 122.0 && lng <= 146.0) return "Japan (SMVK)";
+      if (lat >= -35.0 && lat <= 37.0 && lng >= -18.0 && lng <= 52.0) return "Africa (SMVK)";
+      return fallbackCity || "World Culture Museums (SMVK)";
     }
     return fallbackCity || "Historical Archive";
   }
@@ -124,30 +222,27 @@
   function hydrateExternalArchive(arc) {
     if (!arc || !arc.slug || !Array.isArray(arc.locations)) return 0;
     const slug = arc.slug;
-    externalArchiveMeta.set(slug, arc);
+    const rawLocations = arc.locations;
+    const { locations: _dropLocations, ...arcMeta } = arc;
+    externalArchiveMeta.set(slug, arcMeta);
     if (!COLLECTION_META[slug]) {
       COLLECTION_META[slug] = {
-        label: arc.title || arc.shortTitle || slug,
-        center: arc.center ? { lat: arc.center[0], lng: arc.center[1] } : { lat: 42.0, lng: -58.0 },
-        zoom: arc.zoom || 12,
+        label: arcMeta.title || arcMeta.shortTitle || slug,
+        center: arcMeta.center ? { lat: arcMeta.center[0], lng: arcMeta.center[1] } : { lat: 22.0, lng: 5.0 },
+        zoom: arcMeta.zoom || 12,
       };
     }
 
-    totalCatalogCount += Number(arc.totalCatalogPhotos || arc.geolocatedCount || 0);
-    const urlRules = arc.urlRules || {};
-    const defaultRule = urlRules.default || {};
-    const pageTemplate = arc.pageTemplate || "";
-    const shortTitle = arc.shortTitle || slug;
-    const fallbackUrl = arc.sourceUrl || "";
+    totalCatalogCount += Number(arcMeta.totalCatalogPhotos || arcMeta.geolocatedCount || 0);
 
     let added = 0;
-    for (let li = 0; li < arc.locations.length; li++) {
-      const loc = arc.locations[li];
+    for (let li = 0; li < rawLocations.length; li++) {
+      const loc = rawLocations[li];
       const lat = loc[0];
       const lng = loc[1];
       const items = loc[2];
       if (!Array.isArray(items) || items.length === 0) continue;
-      const locLabel = getLocationLabel(slug, lat, lng, arc.city);
+      const locLabel = getLocationLabel(slug, lat, lng, arcMeta.city);
 
       for (let i = 0; i < items.length; i++) {
         const row = items[i];
@@ -162,43 +257,27 @@
         const w = row[5] || 600;
         const h = row[6] || 450;
         const imgKey = row[7] != null && row[7] !== "" ? String(row[7]) : pid;
-        const ruleKey = row[8] || "default";
+        const ruleKey = row[8] || null;
         const pageToken = row[9] || null;
-        const rule = urlRules[ruleKey] || defaultRule;
 
-        const fillTpl = (tpl) =>
-          tpl ? tpl.replace(/\{v\}/g, imgKey).replace(/\{id\}/g, pid) : "";
-
-        const previewUrl = fillTpl(rule.preview) || fillTpl(rule.thumb);
-        const fullUrl = fillTpl(rule.full) || previewUrl;
-
-        let pageUrl = "";
-        if (pageToken) {
-          if (/^https?:\/\//i.test(pageToken)) pageUrl = pageToken;
-          else if (pageTemplate) pageUrl = pageTemplate.replace(/\{p\}/g, pageToken).replace(/\{id\}/g, pid);
-        }
-        if (!pageUrl) pageUrl = fillTpl(rule.page) || fallbackUrl;
-
-        allPhotos.push({
-          id,
-          album: shortTitle,
-          _col: slug,
-          _ext: true,
-          filename: imgKey,
-          catalogId: pid,
-          url: previewUrl,
-          fullUrl,
-          pageUrl,
-          width: w,
-          height: h,
-          lat,
-          lng,
-          title,
-          description: notes,
-          date: yearLabel,
-          locationName: locLabel,
-          _alignment: null,
-        });
+        allPhotos.push(
+          new ExternalMapPhoto(
+            id,
+            slug,
+            imgKey,
+            pid,
+            w,
+            h,
+            lat,
+            lng,
+            title,
+            notes,
+            yearLabel,
+            locLabel,
+            ruleKey,
+            pageToken
+          )
+        );
         added++;
       }
     }
@@ -679,8 +758,8 @@
 
   const map = new GoogleMap(document.getElementById("map"), {
     mapId: "DEMO_MAP_ID",
-    center: { lat: 42.0, lng: -58.0 },
-    zoom: window.innerWidth <= 768 ? 2 : 3,
+    center: { lat: 22.0, lng: 5.0 },
+    zoom: 2,
     gestureHandling: "greedy",
   });
   const info = new InfoWindow();
@@ -907,10 +986,19 @@
     });
   }
 
-  // Progressively load external historical photo archives (OldSF, OldNYC, OldTO, OldAMS, Yesterdays)
+  // Progressively load external historical photo archives across 5 continents
   async function loadExternalArchives() {
+    let refreshTimer = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        applyCollectionAndFilters(false, false);
+      }, 180);
+    };
+
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261130b");
+      const resp = await fetch("data/archives/manifest.json?v=20261130c");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -926,7 +1014,7 @@
       await Promise.allSettled(
         entries.map(async (entry) => {
           try {
-            const r = await fetch(`${entry.file}?v=20261130b`);
+            const r = await fetch(`${entry.file}?v=20261130c`);
             if (!r.ok) return;
             const arc = await r.json();
             if (hydrateExternalArchive(arc) > 0) {
@@ -936,10 +1024,18 @@
             console.warn(`Archive ${entry.slug} failed to load:`, err);
           } finally {
             archivesStillLoading = Math.max(0, archivesStillLoading - 1);
-            applyCollectionAndFilters(false, false);
+            if (archivesStillLoading > 0) {
+              scheduleRefresh();
+            }
           }
         })
       );
+
+      if (refreshTimer !== null) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+      applyCollectionAndFilters(false, false);
     } catch (err) {
       archivesStillLoading = 0;
       console.warn("External archives manifest unavailable:", err);
