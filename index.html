@@ -5,18 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta
     name="description"
-    content="Interactive Google Maps explorer for Menlo Park and Santa Cruz Public Libraries historical photographs with Past-in-Present Google Street View alignment."
+    content="Interactive Google Maps explorer for OpenSFHistory (San Francisco), Menlo Park, and Santa Cruz Public Libraries historical photographs with Past-in-Present Google Street View alignment."
   />
-  <title>Photo Map</title>
-  <link rel="stylesheet" href="style.css?v=20261113c" />
+  <title>Historical Photo Map — San Francisco, Menlo Park &amp; Santa Cruz</title>
+  <link rel="stylesheet" href="style.css?v=20261130a" />
 </head>
 <body>
   <header>
     <div class="hdr-brand">
-      <h1 id="title">Photo Map</h1>
+      <h1 id="title">Historical Photo Map</h1>
       <span id="stats"></span>
     </div>
     <div class="hdr-actions">
+      <div id="collection-filter" class="hdr-seg" role="group" aria-label="Filter collection">
+        <button class="hdr-seg-btn active" data-col="all" type="button">All</button>
+        <button class="hdr-seg-btn" data-col="opensfhistory" type="button" title="OpenSFHistory (Western Neighborhoods Project)">OpenSFHistory</button>
+        <button class="hdr-seg-btn" data-col="menlo-park" type="button">Menlo Park</button>
+        <button class="hdr-seg-btn" data-col="santa-cruz" type="button">Santa Cruz</button>
+      </div>
       <button id="filter-aligned-btn" class="hdr-btn" type="button" aria-pressed="false" title="Filter map pins to Street View aligned landmarks">
         Then &amp; Now Pins (<span id="aligned-count">116</span>)
       </button>
@@ -99,8 +105,7 @@
   </div>
 
   <script src="config.js"></script>
-  <script src="https://unpkg.com/@googlemaps/markerclusterer@2.5.3/dist/index.min.js"></script>
   <script src="data/alignments.js?v=20261114v40650"></script>
-  <script src="app.js?v=20261113c"></script>
+  <script src="app.js?v=20261130a"></script>
 </body>
 </html>

@@ -1,0 +1,37 @@
+name: Update OpenSFHistory Data
+
+on:
+  schedule:
+    # Runs once a week on Mondays at 10:00 UTC (OpenSFHistory updates cpclocs.js weekly)
+    - cron: "0 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-opensfhistory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch incremental OpenSFHistory updates
+        run: python3 scripts/fetch_opensfhistory.py --format json
+
+      - name: Commit and push if data changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet data/opensfhistory.json; then
+            git add data/opensfhistory.json
+            git commit -m "Update OpenSFHistory photo data"
+            git push
+          else
+            echo "No changes to data/opensfhistory.json"
+          fi

@@ -25,6 +25,18 @@ header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 .hdr-btn-accent:hover {
   background: #d97706; border-color: #f59e0b;
 }
+.hdr-seg {
+  display: inline-flex; align-items: center; background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 2px; gap: 2px;
+}
+.hdr-seg-btn {
+  appearance: none; border: 0; background: transparent; color: rgba(255,255,255,.78);
+  font: 600 .76rem/1.2 system-ui, -apple-system, sans-serif;
+  padding: .34rem .68rem; border-radius: 999px; cursor: pointer; transition: all .15s ease;
+  white-space: nowrap;
+}
+.hdr-seg-btn:hover { color: #fff; background: rgba(255,255,255,.1); }
+.hdr-seg-btn.active { background: #fff; color: #1f2328; }
 
 #map { flex: 1; }
 
@@ -193,9 +205,31 @@ header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
   background: #b45309;
 }
 
+/* Spatial cluster bubbles for 50,000+ photos */
+.cluster-pin {
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; color: #fff; font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 2.5px solid #fff; cursor: pointer; user-select: none;
+  box-shadow: 0 3px 10px rgba(0,0,0,.34), 0 0 0 3px rgba(194,65,12,.24);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.cluster-pin:hover {
+  transform: scale(1.12);
+  box-shadow: 0 6px 14px rgba(0,0,0,.42), 0 0 0 5px rgba(194,65,12,.3);
+}
+.cluster-pin.size-sm { width: 34px; height: 34px; background: linear-gradient(135deg, #ea580c, #c2410c); }
+.cluster-pin.size-md { width: 40px; height: 40px; background: linear-gradient(135deg, #dc2626, #b91c1c); }
+.cluster-pin.size-lg { width: 46px; height: 46px; font-size: 13px; background: linear-gradient(135deg, #b91c1c, #991b1b); }
+.cluster-pin.size-xl { width: 54px; height: 54px; font-size: 13px; background: linear-gradient(135deg, #991b1b, #7f1d1d); }
+.cluster-pin.has-aligned {
+  box-shadow: 0 3px 10px rgba(0,0,0,.35), 0 0 0 3.5px #f59e0b;
+}
+
 @media (max-width: 640px) {
   #lightbox { padding: 4.2rem .6rem .8rem; }
   .lb-sv-img { max-width: 96vw; max-height: 56vh; }
   .lb-pip-slider { width: 92px; }
   .lb-nav { font-size: 2.6rem; padding: 0 .35rem; }
+  .hdr-seg { max-width: 100%; overflow-x: auto; }
 }
+

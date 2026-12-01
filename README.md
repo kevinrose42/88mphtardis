@@ -1,10 +1,8 @@
-# 88mphtardis – Photo Map
+# 88mphtardis – Historical Photo Map
 
-A static website that shows every geotagged photo from the public Google Photos
-album [MenloPark](https://photos.app.goo.gl/jRkKPneBYiDHSSpYA) as a pin on a
-Google Map. Click a pin to see the photo and its caption. Click the photo to open
-it full size. Pins that share a location show a count badge and have Prev/Next
-buttons. Nearby pins are grouped into clusters when you zoom out.
+A static website that shows geotagged historical photographs across **San Francisco** ([OpenSFHistory / Western Neighborhoods Project](https://www.opensfhistory.org/) — 47,880 mapped photos), **Menlo Park**, and **Santa Cruz Public Libraries** (4,128 mapped photos) — **52,008 geolocated photos across 9,060 unique locations** — on a Google Map with Past-in-Present Street View alignments.
+
+Click a cluster to zoom in, or click any pin to see the photo, archival metadata, attribution, and Prev/Next navigation for co-located photos. Click a photo to open it full size.
 
 ## Setup
 
@@ -20,12 +18,12 @@ buttons. Nearby pins are grouped into clusters when you zoom out.
 
 ## Refreshing the photo data
 
-`data/photos.json` is created by a script that reads the shared album and parses
-the EXIF GPS coordinates and description from each original photo:
-
-```sh
-pip install exifread
-python3 scripts/fetch_album.py            # or pass a different album URL
-```
-
-Run the script again after you add photos to the album.
+- **Google Photos albums** (`data/photos.json`):
+  ```sh
+  pip install exifread
+  python3 scripts/fetch_album.py
+  ```
+- **OpenSFHistory** (`data/opensfhistory.json` — incrementally reuses cached metadata):
+  ```sh
+  python3 scripts/fetch_opensfhistory.py --format json
+  ```
