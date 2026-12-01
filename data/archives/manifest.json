@@ -1,0 +1,97 @@
+{
+  "generatedAt": "2026-12-01T06:05:12Z",
+  "totalGeolocated": 151840,
+  "totalLocations": 47646,
+  "archives": [
+    {
+      "slug": "oldsf",
+      "file": "data/archives/oldsf.json",
+      "title": "OldSF \u2014 San Francisco Public Library",
+      "shortTitle": "OldSF (SFPL)",
+      "badge": "SFPL",
+      "city": "San Francisco, CA",
+      "sourceUrl": "https://www.oldsf.org/",
+      "center": [
+        37.768,
+        -122.435
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 38637,
+      "geolocatedCount": 13162,
+      "uniqueLocationCount": 2131,
+      "sizeBytes": 3336161
+    },
+    {
+      "slug": "oldnyc",
+      "file": "data/archives/oldnyc.json",
+      "title": "OldNYC \u2014 New York Public Library",
+      "shortTitle": "OldNYC (NYPL)",
+      "badge": "NYC",
+      "city": "New York City, NY",
+      "sourceUrl": "https://www.oldnyc.org/",
+      "center": [
+        40.7306,
+        -73.9866
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 49101,
+      "geolocatedCount": 49101,
+      "uniqueLocationCount": 9007,
+      "sizeBytes": 17967796
+    },
+    {
+      "slug": "oldto",
+      "file": "data/archives/oldto.json",
+      "title": "OldTO \u2014 City of Toronto Archives",
+      "shortTitle": "OldTO (Toronto)",
+      "badge": "TO",
+      "city": "Toronto, ON",
+      "sourceUrl": "https://www.oldto.org/",
+      "center": [
+        43.6532,
+        -79.3832
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 106663,
+      "geolocatedCount": 33212,
+      "uniqueLocationCount": 5267,
+      "sizeBytes": 6080586
+    },
+    {
+      "slug": "oldams",
+      "file": "data/archives/oldams.json",
+      "title": "OldAMS \u2014 Stadsarchief Amsterdam",
+      "shortTitle": "OldAMS (Amsterdam)",
+      "badge": "AMS",
+      "city": "Amsterdam, NL",
+      "sourceUrl": "https://github.com/oldams-nl/oldams",
+      "center": [
+        52.3676,
+        4.9041
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 38570,
+      "geolocatedCount": 38568,
+      "uniqueLocationCount": 13460,
+      "sizeBytes": 9161303
+    },
+    {
+      "slug": "yesterdays",
+      "file": "data/archives/yesterdays.json",
+      "title": "Yesterdays \u2014 Richmond, Charlottesville & Inland Empire",
+      "shortTitle": "Yesterdays (VA & CA)",
+      "badge": "YEST",
+      "city": "Richmond, VA & Inland Empire, CA",
+      "sourceUrl": "https://yesterdays.today/",
+      "center": [
+        37.5407,
+        -77.436
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 17913,
+      "geolocatedCount": 17797,
+      "uniqueLocationCount": 17781,
+      "sizeBytes": 3525821
+    }
+  ]
+}

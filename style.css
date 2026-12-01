@@ -37,6 +37,22 @@ header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 }
 .hdr-seg-btn:hover { color: #fff; background: rgba(255,255,255,.1); }
 .hdr-seg-btn.active { background: #fff; color: #1f2328; }
+.hdr-select {
+  appearance: auto;
+  border: 1px solid rgba(255,255,255,.24);
+  background: #2b3137;
+  color: #f0f3f6;
+  font: 600 .8rem/1.2 system-ui, -apple-system, sans-serif;
+  padding: .4rem .72rem;
+  border-radius: 999px;
+  cursor: pointer;
+  max-width: 280px;
+  outline: none;
+  transition: border-color .15s ease, background .15s ease;
+}
+.hdr-select:hover { background: #343b43; border-color: rgba(255,255,255,.4); }
+.hdr-select:focus { border-color: #f59e0b; }
+.hdr-select optgroup, .hdr-select option { background: #1f2328; color: #f0f3f6; }
 
 #map { flex: 1; }
 

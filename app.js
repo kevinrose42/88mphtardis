@@ -11,8 +11,59 @@
     (sfData && sfData.rights) ||
     "Courtesy of a Private Collector / Western Neighborhoods Project. Watermarked web copies via OpenSFHistory.org. Responsibility for observance of copyright protections rests exclusively with the user.";
 
+  const externalArchiveMeta = new Map();
+
+  const COLLECTION_META = {
+    all: { label: "All Archives", center: { lat: 42.0, lng: -58.0 }, zoom: 3 },
+    opensfhistory: { label: "OpenSFHistory — San Francisco", center: { lat: 37.768, lng: -122.435 }, zoom: 12 },
+    oldsf: { label: "OldSF — SF Public Library", center: { lat: 37.768, lng: -122.435 }, zoom: 12 },
+    "menlo-park": { label: "Menlo Park Historical Archive", center: { lat: 37.4529, lng: -122.1842 }, zoom: 14 },
+    "santa-cruz": { label: "Santa Cruz Public Libraries", center: { lat: 37.015, lng: -122.055 }, zoom: 11 },
+    oldnyc: { label: "OldNYC — New York Public Library", center: { lat: 40.7306, lng: -73.9866 }, zoom: 12 },
+    oldto: { label: "OldTO — City of Toronto Archives", center: { lat: 43.6532, lng: -79.3832 }, zoom: 12 },
+    yesterdays: { label: "Yesterdays — VA & Inland Empire", center: { lat: 37.5407, lng: -77.4360 }, zoom: 12 },
+    oldams: { label: "OldAMS — Stadsarchief Amsterdam", center: { lat: 52.3676, lng: 4.9041 }, zoom: 13 },
+  };
+
+  const PIN_COLORS = {
+    opensfhistory: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
+    oldsf: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
+    oldnyc: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
+    oldto: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
+    oldams: { background: "#ea580c", borderColor: "#9a3412", glyphColor: "#fff" },
+    yesterdays: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
+  };
+
+  function getArchivePageLabel(col) {
+    switch (col) {
+      case "opensfhistory": return "OpenSFHistory Page";
+      case "oldsf": return "OldSF Page";
+      case "oldnyc": return "NYPL / OldNYC Record";
+      case "oldto": return "Toronto Archives Record";
+      case "oldams": return "Stadsarchief Record";
+      case "yesterdays": return "Yesterdays.today Page";
+      default: return "Library Record";
+    }
+  }
+
+  function getLocationLabel(slug, lat, lng, fallbackCity) {
+    if (slug === "opensfhistory") {
+      const inSf = lat >= 37.65 && lat <= 37.85 && lng >= -122.55 && lng <= -122.35;
+      return inSf ? "San Francisco, CA" : "California (OpenSFHistory)";
+    }
+    if (slug === "yesterdays") {
+      if (lat >= 33.0 && lat <= 35.0 && lng >= -118.5 && lng <= -116.0) return "Inland Empire, CA";
+      if (lat >= 37.85 && lat <= 38.25 && lng >= -78.75 && lng <= -78.25) return "Charlottesville, VA";
+      if (lat >= 37.2 && lat <= 37.85 && lng >= -77.9 && lng <= -77.1) return "Richmond, VA";
+      return fallbackCity || "Virginia & California (Yesterdays)";
+    }
+    return fallbackCity || "Historical Archive";
+  }
+
   const allPhotos = (data.photos || []).slice();
+  const seenIds = new Set();
   for (const p of allPhotos) {
+    seenIds.add(p.id);
     const alb = String(p.album || "");
     if (alb.toLowerCase().includes("menlo")) p._col = "menlo-park";
     else p._col = "santa-cruz";
@@ -28,12 +79,15 @@
       const lng = loc[1];
       const items = loc[2];
       if (!Array.isArray(items) || items.length === 0) continue;
-      const inSf = lat >= 37.65 && lat <= 37.85 && lng >= -122.55 && lng <= -122.35;
-      const locLabel = inSf ? "San Francisco, CA" : "California (OpenSFHistory)";
+      const locLabel = getLocationLabel("opensfhistory", lat, lng, "San Francisco, CA");
 
       for (let i = 0; i < items.length; i++) {
         const row = items[i];
         const filename = row[0];
+        const id = `osfh:${filename}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+
         const title = row[1] || filename;
         const yearLabel = row[2] || "Undated";
         const notes = row[4] || "";
@@ -45,9 +99,10 @@
         const estFullH = Math.round((thumbH * 1000) / Math.max(thumbW, 1));
 
         allPhotos.push({
-          id: `osfh:${filename}`,
+          id,
           album: "OpenSFHistory",
           _col: "opensfhistory",
+          _ext: true,
           filename,
           catalogId,
           url: `${SF_BASE_URL}/Image/800/${filename}`,
@@ -66,12 +121,95 @@
     }
   }
 
+  function hydrateExternalArchive(arc) {
+    if (!arc || !arc.slug || !Array.isArray(arc.locations)) return 0;
+    const slug = arc.slug;
+    externalArchiveMeta.set(slug, arc);
+    if (!COLLECTION_META[slug]) {
+      COLLECTION_META[slug] = {
+        label: arc.title || arc.shortTitle || slug,
+        center: arc.center ? { lat: arc.center[0], lng: arc.center[1] } : { lat: 42.0, lng: -58.0 },
+        zoom: arc.zoom || 12,
+      };
+    }
+
+    totalCatalogCount += Number(arc.totalCatalogPhotos || arc.geolocatedCount || 0);
+    const urlRules = arc.urlRules || {};
+    const defaultRule = urlRules.default || {};
+    const pageTemplate = arc.pageTemplate || "";
+    const shortTitle = arc.shortTitle || slug;
+    const fallbackUrl = arc.sourceUrl || "";
+
+    let added = 0;
+    for (let li = 0; li < arc.locations.length; li++) {
+      const loc = arc.locations[li];
+      const lat = loc[0];
+      const lng = loc[1];
+      const items = loc[2];
+      if (!Array.isArray(items) || items.length === 0) continue;
+      const locLabel = getLocationLabel(slug, lat, lng, arc.city);
+
+      for (let i = 0; i < items.length; i++) {
+        const row = items[i];
+        const pid = String(row[0]);
+        const id = `${slug}:${pid}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+
+        const title = row[1] || pid;
+        const yearLabel = row[2] || "Undated";
+        const notes = row[4] || "";
+        const w = row[5] || 600;
+        const h = row[6] || 450;
+        const imgKey = row[7] != null && row[7] !== "" ? String(row[7]) : pid;
+        const ruleKey = row[8] || "default";
+        const pageToken = row[9] || null;
+        const rule = urlRules[ruleKey] || defaultRule;
+
+        const fillTpl = (tpl) =>
+          tpl ? tpl.replace(/\{v\}/g, imgKey).replace(/\{id\}/g, pid) : "";
+
+        const previewUrl = fillTpl(rule.preview) || fillTpl(rule.thumb);
+        const fullUrl = fillTpl(rule.full) || previewUrl;
+
+        let pageUrl = "";
+        if (pageToken) {
+          if (/^https?:\/\//i.test(pageToken)) pageUrl = pageToken;
+          else if (pageTemplate) pageUrl = pageTemplate.replace(/\{p\}/g, pageToken).replace(/\{id\}/g, pid);
+        }
+        if (!pageUrl) pageUrl = fillTpl(rule.page) || fallbackUrl;
+
+        allPhotos.push({
+          id,
+          album: shortTitle,
+          _col: slug,
+          _ext: true,
+          filename: imgKey,
+          catalogId: pid,
+          url: previewUrl,
+          fullUrl,
+          pageUrl,
+          width: w,
+          height: h,
+          lat,
+          lng,
+          title,
+          description: notes,
+          date: yearLabel,
+          locationName: locLabel,
+          _alignment: null,
+        });
+        added++;
+      }
+    }
+    return added;
+  }
+
   const rawAlignments = (window.STREETVIEW_ALIGNMENTS && window.STREETVIEW_ALIGNMENTS.byPhotoId) || {};
   const alignmentByPhotoId = new Map(Object.entries(rawAlignments));
-  const photoIdSet = new Set(allPhotos.map((p) => p.id));
   const alignmentByCatalogId = new Map(
     Object.values(rawAlignments)
-      .filter((a) => a && a.catalogId && (!a.photoId || !photoIdSet.has(a.photoId)))
+      .filter((a) => a && a.catalogId && (!a.photoId || !seenIds.has(a.photoId)))
       .map((a) => [String(a.catalogId), a])
   );
 
@@ -89,7 +227,7 @@
   if (alignedCountEl) alignedCountEl.textContent = String(alignedPhotos.length);
 
   document.getElementById("title").textContent = "Historical Photo Map";
-  document.title = "Historical Photo Map — San Francisco, Menlo Park & Santa Cruz";
+  document.title = "Historical Photo Map — Global Archival Explorer";
 
   function getInfo(p) {
     if (p.info && typeof p.info === "object") return p.info;
@@ -109,12 +247,28 @@
         original_image_url: p.fullUrl,
       };
     }
+    const arc = externalArchiveMeta.get(p._col);
+    if (arc) {
+      return {
+        title: p.title,
+        description: p.description,
+        date: p.date,
+        coverage: p.locationName,
+        identifier: p.catalogId,
+        collection: arc.title,
+        publisher: arc.publisher,
+        citation: `${arc.shortTitle} / ${p.catalogId}`,
+        rights: arc.rights,
+        item_page_url: p.pageUrl,
+        original_image_url: p.fullUrl,
+      };
+    }
     return null;
   }
 
-  // Image URL helpers (Google Photos accepts =wN; OpenSFHistory uses /Image/800/ and /Download/)
-  const sized = (p, w) => (p._col === "opensfhistory" ? p.url : `${p.url}=w${w}`);
-  const fullImg = (p) => (p._col === "opensfhistory" ? p.fullUrl : `${p.url}=w2048-h2048`);
+  // Image URL helpers (Google Photos accepts =wN; external archives supply direct CDN URLs)
+  const sized = (p, w) => (p._ext ? p.url : `${p.url}=w${w}`);
+  const fullImg = (p) => (p._ext ? p.fullUrl : `${p.url}=w2048-h2048`);
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const caption = (p) => (p.info && p.info.title) || p.title || p.description || "";
@@ -212,7 +366,7 @@
       links.push(`<a href="${esc(p._alignment.streetViewPanoUrl)}" target="_blank" rel="noopener">Matched 360&deg; Street View &#8599;</a>`);
     }
     if (info.item_page_url) {
-      links.push(`<a href="${esc(info.item_page_url)}" target="_blank" rel="noopener">${isOsfh ? "OpenSFHistory Page" : "Library Record"} &#8599;</a>`);
+      links.push(`<a href="${esc(info.item_page_url)}" target="_blank" rel="noopener">${esc(getArchivePageLabel(p._col))} &#8599;</a>`);
     }
     if (info.original_image_url) {
       links.push(`<a href="${esc(info.original_image_url)}" target="_blank" rel="noopener">${isOsfh ? "Watermarked Copy" : "Original Image"} &#8599;</a>`);
@@ -242,7 +396,7 @@
           wy,
           photos: [],
           hasAligned: false,
-          isOsfh: p._col === "opensfhistory",
+          col: p._col,
         };
         mapByCoord.set(k, g);
       }
@@ -375,12 +529,12 @@
     const info = getInfo(p);
     let baseCap =
       info && (info.title || info.description)
-        ? [info.title, info.date && p._col === "opensfhistory" ? `(${info.date})` : "", info.description]
+        ? [info.title, info.date && p._ext ? `(${info.date})` : "", info.description]
             .filter(Boolean)
             .join(" — ")
         : caption(p);
-    if (p._col === "opensfhistory") {
-      baseCap = `${baseCap}  [OpenSFHistory / ${p.catalogId} · Western Neighborhoods Project]`;
+    if (p._ext && info && info.citation) {
+      baseCap = `${baseCap}  [${info.citation}]`;
     }
     lbCap.textContent = al
       ? `${baseCap}  [${al.inliers} LoFTR inliers · ${al.reprojErrorPx} px Street View registration]`
@@ -467,19 +621,56 @@
   }
 
   // Filter state
-  let selectedCol = "all"; // 'all' | 'opensfhistory' | 'menlo-park' | 'santa-cruz'
+  let selectedCol = "all";
   let showingAlignedOnly = false;
-  let activeGroups = buildGroups(allPhotos);
+  let archivesStillLoading = 0;
+  let unfilteredGroupsCache = buildGroups(allPhotos);
+  let activeGroups = unfilteredGroupsCache;
 
   const statsEl = document.getElementById("stats");
-  function updateStats(photoCount, locCount) {
-    if (!statsEl) return;
-    if (selectedCol === "all" && !showingAlignedOnly) {
-      statsEl.textContent = `${photoCount.toLocaleString()} geolocated photos across ${locCount.toLocaleString()} locations (of ${totalCatalogCount.toLocaleString()} cataloged)`;
-    } else {
-      statsEl.textContent = `Showing ${photoCount.toLocaleString()} photos across ${locCount.toLocaleString()} locations`;
+  const colSelectEl = document.getElementById("collection-select");
+  const filterAlignedBtn = document.getElementById("filter-aligned-btn");
+
+  function updateDropdownCounts() {
+    if (!colSelectEl) return;
+    const pool = showingAlignedOnly ? alignedPhotos : allPhotos;
+    const counts = new Map();
+    for (let i = 0; i < pool.length; i++) {
+      const c = pool[i]._col;
+      counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    for (let i = 0; i < colSelectEl.options.length; i++) {
+      const opt = colSelectEl.options[i];
+      const slug = opt.value;
+      const meta = COLLECTION_META[slug];
+      const base = (meta && meta.label) || slug;
+      if (slug === "all") {
+        const suffix = archivesStillLoading > 0 ? "…" : "";
+        opt.textContent = `${base} (${pool.length.toLocaleString()}${suffix})`;
+      } else {
+        const n = counts.get(slug) || 0;
+        if (n === 0 && archivesStillLoading > 0 && !showingAlignedOnly && slug !== "menlo-park" && slug !== "santa-cruz" && slug !== "opensfhistory") {
+          opt.textContent = `${base} (loading…)`;
+        } else {
+          opt.textContent = `${base} (${n.toLocaleString()})`;
+        }
+      }
     }
   }
+
+  function updateStats(photoCount, locCount) {
+    if (!statsEl) return;
+    const loadingNote =
+      archivesStillLoading > 0
+        ? ` · loading ${archivesStillLoading} more archive${archivesStillLoading === 1 ? "" : "s"}…`
+        : "";
+    if (selectedCol === "all" && !showingAlignedOnly) {
+      statsEl.textContent = `${photoCount.toLocaleString()} geolocated photos across ${locCount.toLocaleString()} locations (of ${totalCatalogCount.toLocaleString()} cataloged)${loadingNote}`;
+    } else {
+      statsEl.textContent = `Showing ${photoCount.toLocaleString()} photos across ${locCount.toLocaleString()} locations${loadingNote}`;
+    }
+  }
+  updateDropdownCounts();
   updateStats(allPhotos.length, activeGroups.length);
 
   await loadMaps(window.GOOGLE_MAPS_API_KEY);
@@ -488,8 +679,8 @@
 
   const map = new GoogleMap(document.getElementById("map"), {
     mapId: "DEMO_MAP_ID",
-    center: { lat: 37.38, lng: -122.24 },
-    zoom: 9,
+    center: { lat: 42.0, lng: -58.0 },
+    zoom: window.innerWidth <= 768 ? 2 : 3,
     gestureHandling: "greedy",
   });
   const info = new InfoWindow();
@@ -514,9 +705,7 @@
     el.className = g.hasAligned ? "pin pin-aligned" : "pin";
     const pinStyle = g.hasAligned
       ? { background: "#d97706", borderColor: "#92400e", glyphColor: "#fff" }
-      : g.isOsfh
-        ? { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" }
-        : { background: "#d93025", borderColor: "#a50e0e", glyphColor: "#fff" };
+      : PIN_COLORS[g.col] || { background: "#d93025", borderColor: "#a50e0e", glyphColor: "#fff" };
     el.appendChild(new PinElement(pinStyle).element);
     if (photos.length > 1) {
       const b = document.createElement("span");
@@ -577,17 +766,23 @@
     const ne = mapBounds.getNorthEast();
     const sw = mapBounds.getSouthWest();
     const latPad = Math.max((ne.lat() - sw.lat()) * 0.2, 0.002);
-    const lngPad = Math.max((ne.lng() - sw.lng()) * 0.2, 0.002);
     const south = sw.lat() - latPad;
     const north = ne.lat() + latPad;
+    const rawLngSpan = ne.lng() - sw.lng();
+    const spansWorld = sw.lng() > ne.lng() || rawLngSpan >= 340;
+    const lngPad = Math.max(Math.abs(rawLngSpan) * 0.2, 0.002);
     const west = sw.lng() - lngPad;
     const east = ne.lng() + lngPad;
-    const zoom = map.getZoom() || 10;
+    const zoom = map.getZoom() || 3;
 
     const visible = [];
     for (let i = 0; i < activeGroups.length; i++) {
       const g = activeGroups[i];
-      if (g.lat >= south && g.lat <= north && g.lng >= west && g.lng <= east) {
+      if (
+        g.lat >= south &&
+        g.lat <= north &&
+        (spansWorld || (g.lng >= west && g.lng <= east))
+      ) {
         visible.push(g);
       }
     }
@@ -647,48 +842,48 @@
 
   map.addListener("idle", renderViewportMarkers);
 
-  function applyCollectionAndFilters(flyToRegion = false) {
-    info.close();
-    const filtered = allPhotos.filter((p) => {
-      if (showingAlignedOnly && !p._alignment) return false;
-      if (selectedCol !== "all" && p._col !== selectedCol) return false;
-      return true;
-    });
-    activeGroups = buildGroups(filtered);
-    updateStats(filtered.length, activeGroups.length);
+  function applyCollectionAndFilters(flyToRegion = false, closePopup = true) {
+    if (closePopup) info.close();
+    let filteredCount;
+    if (selectedCol === "all" && !showingAlignedOnly) {
+      if (!unfilteredGroupsCache) unfilteredGroupsCache = buildGroups(allPhotos);
+      activeGroups = unfilteredGroupsCache;
+      filteredCount = allPhotos.length;
+    } else {
+      const filtered = allPhotos.filter((p) => {
+        if (showingAlignedOnly && !p._alignment) return false;
+        if (selectedCol !== "all" && p._col !== selectedCol) return false;
+        return true;
+      });
+      activeGroups = buildGroups(filtered);
+      filteredCount = filtered.length;
+    }
+
+    updateDropdownCounts();
+    updateStats(filteredCount, activeGroups.length);
 
     if (flyToRegion) {
       if (showingAlignedOnly && activeGroups.length > 0) {
         const ab = new google.maps.LatLngBounds();
         for (const g of activeGroups) ab.extend({ lat: g.lat, lng: g.lng });
         map.fitBounds(ab, 60);
-      } else if (selectedCol === "opensfhistory") {
-        map.panTo({ lat: 37.768, lng: -122.435 });
-        map.setZoom(12);
-      } else if (selectedCol === "menlo-park") {
-        map.panTo({ lat: 37.4529, lng: -122.1842 });
-        map.setZoom(14);
-      } else if (selectedCol === "santa-cruz") {
-        map.panTo({ lat: 37.015, lng: -122.055 });
-        map.setZoom(11);
       } else {
-        map.panTo({ lat: 37.38, lng: -122.24 });
-        map.setZoom(9);
+        const meta = COLLECTION_META[selectedCol] || COLLECTION_META.all;
+        map.panTo(meta.center);
+        map.setZoom(selectedCol === "all" && window.innerWidth <= 768 ? 2 : meta.zoom);
       }
     }
     renderViewportMarkers();
   }
 
-  const colFilterEl = document.getElementById("collection-filter");
-  if (colFilterEl) {
-    colFilterEl.addEventListener("click", (e) => {
-      const btn = e.target.closest(".hdr-seg-btn");
-      if (!btn || !btn.dataset.col) return;
-      selectedCol = btn.dataset.col;
-      colFilterEl.querySelectorAll(".hdr-seg-btn").forEach((b) => {
-        b.classList.toggle("active", b === btn);
-      });
-      if (showingAlignedOnly && selectedCol === "opensfhistory" && !alignedPhotos.some((p) => p._col === "opensfhistory")) {
+  if (colSelectEl) {
+    colSelectEl.addEventListener("change", (e) => {
+      selectedCol = e.target.value || "all";
+      if (
+        showingAlignedOnly &&
+        selectedCol !== "all" &&
+        !alignedPhotos.some((p) => p._col === selectedCol)
+      ) {
         showingAlignedOnly = false;
         if (filterAlignedBtn) filterAlignedBtn.setAttribute("aria-pressed", "false");
       }
@@ -696,22 +891,61 @@
     });
   }
 
-  const filterAlignedBtn = document.getElementById("filter-aligned-btn");
   if (filterAlignedBtn) {
     filterAlignedBtn.addEventListener("click", () => {
       showingAlignedOnly = !showingAlignedOnly;
       filterAlignedBtn.setAttribute("aria-pressed", showingAlignedOnly ? "true" : "false");
-      if (showingAlignedOnly && selectedCol === "opensfhistory" && !alignedPhotos.some((p) => p._col === "opensfhistory")) {
+      if (
+        showingAlignedOnly &&
+        selectedCol !== "all" &&
+        !alignedPhotos.some((p) => p._col === selectedCol)
+      ) {
         selectedCol = "all";
-        if (colFilterEl) {
-          colFilterEl.querySelectorAll(".hdr-seg-btn").forEach((b) => {
-            b.classList.toggle("active", b.dataset.col === "all");
-          });
-        }
+        if (colSelectEl) colSelectEl.value = "all";
       }
       applyCollectionAndFilters(true);
     });
   }
+
+  // Progressively load external historical photo archives (OldSF, OldNYC, OldTO, OldAMS, Yesterdays)
+  async function loadExternalArchives() {
+    try {
+      const resp = await fetch("data/archives/manifest.json?v=20261130b");
+      if (!resp.ok) return;
+      const manifest = await resp.json();
+      const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
+      if (entries.length === 0) return;
+
+      archivesStillLoading = entries.length;
+      updateDropdownCounts();
+      updateStats(
+        selectedCol === "all" && !showingAlignedOnly ? allPhotos.length : activeGroups.reduce((s, g) => s + g.photos.length, 0),
+        activeGroups.length
+      );
+
+      await Promise.allSettled(
+        entries.map(async (entry) => {
+          try {
+            const r = await fetch(`${entry.file}?v=20261130b`);
+            if (!r.ok) return;
+            const arc = await r.json();
+            if (hydrateExternalArchive(arc) > 0) {
+              unfilteredGroupsCache = null;
+            }
+          } catch (err) {
+            console.warn(`Archive ${entry.slug} failed to load:`, err);
+          } finally {
+            archivesStillLoading = Math.max(0, archivesStillLoading - 1);
+            applyCollectionAndFilters(false, false);
+          }
+        })
+      );
+    } catch (err) {
+      archivesStillLoading = 0;
+      console.warn("External archives manifest unavailable:", err);
+    }
+  }
+  loadExternalArchives();
 
   function openInfo(marker, photos, i) {
     const p = photos[i];

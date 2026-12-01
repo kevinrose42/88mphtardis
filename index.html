@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta
     name="description"
-    content="Interactive Google Maps explorer for OpenSFHistory (San Francisco), Menlo Park, and Santa Cruz Public Libraries historical photographs with Past-in-Present Google Street View alignment."
+    content="Interactive Google Maps explorer combining 200,000+ geolocated historical photographs from OpenSFHistory, OldSF (SFPL), OldNYC (NYPL), OldTO (City of Toronto Archives), OldAMS (Stadsarchief Amsterdam), Yesterdays (Richmond, Charlottesville &amp; Inland Empire), Menlo Park, and Santa Cruz Public Libraries."
   />
-  <title>Historical Photo Map — San Francisco, Menlo Park &amp; Santa Cruz</title>
-  <link rel="stylesheet" href="style.css?v=20261130a" />
+  <title>Historical Photo Map — Global Archival Explorer</title>
+  <link rel="stylesheet" href="style.css?v=20261130b" />
 </head>
 <body>
   <header>
@@ -17,12 +17,23 @@
       <span id="stats"></span>
     </div>
     <div class="hdr-actions">
-      <div id="collection-filter" class="hdr-seg" role="group" aria-label="Filter collection">
-        <button class="hdr-seg-btn active" data-col="all" type="button">All</button>
-        <button class="hdr-seg-btn" data-col="opensfhistory" type="button" title="OpenSFHistory (Western Neighborhoods Project)">OpenSFHistory</button>
-        <button class="hdr-seg-btn" data-col="menlo-park" type="button">Menlo Park</button>
-        <button class="hdr-seg-btn" data-col="santa-cruz" type="button">Santa Cruz</button>
-      </div>
+      <select id="collection-select" class="hdr-select" aria-label="Filter historical photo archive">
+        <option value="all">All Archives (loading…)</option>
+        <optgroup label="San Francisco &amp; Bay Area">
+          <option value="opensfhistory">OpenSFHistory — San Francisco</option>
+          <option value="oldsf">OldSF — SF Public Library</option>
+          <option value="menlo-park">Menlo Park Historical Archive</option>
+          <option value="santa-cruz">Santa Cruz Public Libraries</option>
+        </optgroup>
+        <optgroup label="North America">
+          <option value="oldnyc">OldNYC — New York Public Library</option>
+          <option value="oldto">OldTO — City of Toronto Archives</option>
+          <option value="yesterdays">Yesterdays — VA &amp; Inland Empire</option>
+        </optgroup>
+        <optgroup label="Europe">
+          <option value="oldams">OldAMS — Stadsarchief Amsterdam</option>
+        </optgroup>
+      </select>
       <button id="filter-aligned-btn" class="hdr-btn" type="button" aria-pressed="false" title="Filter map pins to Street View aligned landmarks">
         Then &amp; Now Pins (<span id="aligned-count">116</span>)
       </button>
@@ -106,6 +117,6 @@
 
   <script src="config.js"></script>
   <script src="data/alignments.js?v=20261114v40650"></script>
-  <script src="app.js?v=20261130a"></script>
+  <script src="app.js?v=20261130b"></script>
 </body>
 </html>
