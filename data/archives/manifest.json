@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T20:17:18Z",
-  "totalGeolocated": 815994,
-  "totalLocations": 315208,
+  "generatedAt": "2026-12-01T22:15:15Z",
+  "totalGeolocated": 907174,
+  "totalLocations": 375921,
   "archives": [
     {
       "slug": "oldsf",
@@ -416,6 +416,96 @@
       "geolocatedCount": 1166,
       "uniqueLocationCount": 567,
       "sizeBytes": 410314
+    },
+    {
+      "slug": "digitalcommonwealth",
+      "file": "data/archives/digitalcommonwealth.json",
+      "title": "Digital Commonwealth \u2014 Boston Public Library & Massachusetts Archives",
+      "shortTitle": "Digital Commonwealth (Boston & MA)",
+      "badge": "BOS",
+      "city": "Boston & Massachusetts, USA",
+      "sourceUrl": "https://www.digitalcommonwealth.org/",
+      "center": [
+        42.3555,
+        -71.0655
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 30735,
+      "geolocatedCount": 30734,
+      "uniqueLocationCount": 11021,
+      "sizeBytes": 7447336
+    },
+    {
+      "slug": "ajapaik",
+      "file": "data/archives/ajapaik.json",
+      "title": "Ajapaik \u2014 Estonia, Finland & Baltics Historical Rephotography",
+      "shortTitle": "Ajapaik (Estonia, Finland & Baltics)",
+      "badge": "EE",
+      "city": "Estonia, Finland & Baltics",
+      "sourceUrl": "https://ajapaik.ee/",
+      "center": [
+        59.437,
+        24.7536
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 30312,
+      "geolocatedCount": 29742,
+      "uniqueLocationCount": 26525,
+      "sizeBytes": 5530253
+    },
+    {
+      "slug": "kypbristol",
+      "file": "data/archives/kypbristol.json",
+      "title": "Know Your Place \u2014 Bristol Historic Archives",
+      "shortTitle": "Know Your Place (Bristol, UK)",
+      "badge": "BRS",
+      "city": "Bristol, United Kingdom",
+      "sourceUrl": "https://maps.bristol.gov.uk/kyp/",
+      "center": [
+        51.4545,
+        -2.5879
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 16438,
+      "geolocatedCount": 16117,
+      "uniqueLocationCount": 14423,
+      "sizeBytes": 4599212
+    },
+    {
+      "slug": "layersoflondon",
+      "file": "data/archives/layersoflondon.json",
+      "title": "Layers of London \u2014 Greater London Historical Archive",
+      "shortTitle": "Layers of London (UK)",
+      "badge": "LON",
+      "city": "London, United Kingdom",
+      "sourceUrl": "https://www.layersoflondon.org/",
+      "center": [
+        51.5099,
+        -0.1181
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 8552,
+      "geolocatedCount": 7315,
+      "uniqueLocationCount": 7009,
+      "sizeBytes": 2324138
+    },
+    {
+      "slug": "stockholmskallan",
+      "file": "data/archives/stockholmskallan.json",
+      "title": "Stockholmsk\u00e4llan \u2014 Stockholm City Museum & Archives",
+      "shortTitle": "Stockholmsk\u00e4llan (Stockholm)",
+      "badge": "STO",
+      "city": "Stockholm, Sweden",
+      "sourceUrl": "https://stockholmskallan.stockholm.se/",
+      "center": [
+        59.3293,
+        18.0686
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 7351,
+      "geolocatedCount": 7272,
+      "uniqueLocationCount": 1735,
+      "sizeBytes": 1682582
     }
   ]
 }

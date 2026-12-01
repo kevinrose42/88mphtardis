@@ -115,6 +115,51 @@
       "url": "https://services3.arcgis.com/8mRVhBBtAu5eqZUu/arcgis/rest/services/Route_66_Postcards_view/FeatureServer/0",
       "status": "rejected",
       "reason": "3,229 of 3,263 records carry Copyright_Not_Evaluated and terms place copyright liability on downstream users (only 23 marked Public Domain; fails Gate 3)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Digital Commonwealth — Boston Public Library & Massachusetts Archives",
+      "slug": "digitalcommonwealth",
+      "url": "https://www.digitalcommonwealth.org/",
+      "status": "added",
+      "count": 30734,
+      "reason": "Public Domain / no-restrictions geolocated photographs via BPL IIIF (5 high-precision Massachusetts collections)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Ajapaik — Estonia, Finland & Baltics Historical Rephotography",
+      "slug": "ajapaik",
+      "url": "https://ajapaik.ee/",
+      "status": "added",
+      "count": 29742,
+      "reason": "Volunteer-geolocated museum photographs across 16 Nordic/Baltic cities (Tallinn, Tartu, Helsinki City Museum, Turku, Riga, Vilnius)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Know Your Place — Bristol Historic Archives",
+      "slug": "kypbristol",
+      "url": "https://maps.bristol.gov.uk/kyp/",
+      "status": "added",
+      "count": 16117,
+      "reason": "Bristol City Council / Bristol Archives ArcGIS MapServer across 17 curated historical photo, postcard & drawing layers."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Layers of London — Greater London Historical Archive",
+      "slug": "layersoflondon",
+      "url": "https://www.layersoflondon.org/",
+      "status": "added",
+      "count": 7315,
+      "reason": "Institute of Historical Research (University of London) geolocated Greater London historical records via public Humap GraphQL."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Stockholmskällan — Stockholm City Museum & Archives",
+      "slug": "stockholmskallan",
+      "url": "https://stockholmskallan.stockholm.se/",
+      "status": "added",
+      "count": 7272,
+      "reason": "Stockholm City Museum & Archives geolocated photographs (SWEREF 99 18 00 to WGS84) joined with batch search catalog."
     }
   ]
 }

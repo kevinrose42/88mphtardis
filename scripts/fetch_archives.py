@@ -74,6 +74,12 @@ ECAN_OBLIQUE_URL = "https://gis.ecan.govt.nz/arcgis/rest/services/Public/Flood_P
 OTS_BASE_URL = "https://www.ourtownstories.co.uk"
 SAINTMAUR_ODS_URL = "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/photos-archives-municipales-regule@saint-maur/records"
 
+DIGITALCOMMONWEALTH_SEARCH_URL = "https://www.digitalcommonwealth.org/search.json"
+AJAPAIK_NEAREST_URL = "https://ajapaik.ee/api/v1/album/nearest/"
+KYPBRISTOL_MAPSERVER_URL = "https://maps2.bristol.gov.uk/server2/rest/services/ext/her_2025/MapServer"
+LAYERSOFLONDON_GQL_URL = "https://api.humap.site/v1/graphql"
+STOCKHOLMSKALLAN_BASE_URL = "https://stockholmskallan.stockholm.se"
+
 
 def fetch_bytes(url: str, cache_file: Path | None = None, timeout: int = 90) -> bytes:
     if cache_file and cache_file.exists():
@@ -3883,6 +3889,1009 @@ def build_archivalidaho(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+
+
+# ---------------------------------------------------------------------------
+# Helper for Turn 6 APIs + Coordinate Transforms
+# ---------------------------------------------------------------------------
+def _fetch_json_app(
+    url: str,
+    *,
+    headers: dict | None = None,
+    data: bytes | None = None,
+    timeout: int = 30,
+    retries: int = 4,
+):
+    hdr = {"User-Agent": APP_USER_AGENT, "Accept": "application/json"}
+    if headers:
+        hdr.update(headers)
+    last_err = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, data=data, headers=hdr)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception as exc:
+            last_err = exc
+            time.sleep(0.8 * (2**attempt))
+    raise RuntimeError(f"Failed JSON request {url}: {last_err}")
+
+
+def _strip_html(val) -> str:
+    if not val:
+        return ""
+    s = html_lib.unescape(str(val))
+    s = re.sub(r"<[^>]+>", " ", s)
+    return clean_str(s)
+
+
+def _sweref99_1800_to_wgs84(northing: float, easting: float) -> tuple[float, float]:
+    """Exact Gauss-Krüger inverse projection from SWEREF 99 18 00 (EPSG:3011) to WGS84 (lat, lng)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e2 = f * (2.0 - f)
+    n = f / (2.0 - f)
+    a_roof = a / (1.0 + n) * (1.0 + n * n / 4.0 + (n**4) / 64.0)
+    delta1 = n / 2.0 - 2.0 * n * n / 3.0 + 37.0 * (n**3) / 96.0 - (n**4) / 360.0
+    delta2 = n * n / 48.0 + (n**3) / 15.0 - 437.0 * (n**4) / 1440.0
+    delta3 = 17.0 * (n**3) / 480.0 - 37.0 * (n**4) / 840.0
+    delta4 = 4397.0 * (n**4) / 161280.0
+    a_star = e2 + e2**2 + e2**3 + e2**4
+    b_star = -(7.0 * e2**2 + 17.0 * e2**3 + 30.0 * e2**4) / 6.0
+    c_star = (224.0 * e2**3 + 889.0 * e2**4) / 120.0
+    d_star = -(4279.0 * e2**4) / 1260.0
+
+    xi = northing / a_roof
+    eta = (easting - 150000.0) / a_roof
+    xi_p = (
+        xi
+        - delta1 * math.sin(2.0 * xi) * math.cosh(2.0 * eta)
+        - delta2 * math.sin(4.0 * xi) * math.cosh(4.0 * eta)
+        - delta3 * math.sin(6.0 * xi) * math.cosh(6.0 * eta)
+        - delta4 * math.sin(8.0 * xi) * math.cosh(8.0 * eta)
+    )
+    eta_p = (
+        eta
+        - delta1 * math.cos(2.0 * xi) * math.sinh(2.0 * eta)
+        - delta2 * math.cos(4.0 * xi) * math.sinh(4.0 * eta)
+        - delta3 * math.cos(6.0 * xi) * math.sinh(6.0 * eta)
+        - delta4 * math.cos(8.0 * xi) * math.sinh(8.0 * eta)
+    )
+    phi_star = math.asin(math.sin(xi_p) / math.cosh(eta_p))
+    d_lam = math.atan(math.sinh(eta_p) / math.cos(xi_p))
+    lon = 18.0 + math.degrees(d_lam)
+    lat = math.degrees(
+        phi_star
+        + math.sin(phi_star)
+        * math.cos(phi_star)
+        * (
+            a_star
+            + b_star * (math.sin(phi_star) ** 2)
+            + c_star * (math.sin(phi_star) ** 4)
+            + d_star * (math.sin(phi_star) ** 6)
+        )
+    )
+    return round(lat, 6), round(lon, 6)
+
+
+# ---------------------------------------------------------------------------
+# 21. Digital Commonwealth (Boston Public Library & Massachusetts Archives)
+# ---------------------------------------------------------------------------
+DIGITALCOMMONWEALTH_COLLECTIONS = [
+    ("Needham Historical House Collection", "Needham Historical Houses"),
+    ("Samuel Chamberlain Photograph Negatives Collection, 1928-1971, undated", "Samuel Chamberlain Negatives"),
+    ("Boston Pictorial Archive", "Boston Pictorial Archive"),
+    ("Stereograph Collection", "BPL Stereograph Collection"),
+    ("Leon Abdalian Collection", "Leon Abdalian Collection"),
+]
+
+
+def _dc_parse_best_geo(attrs: dict) -> tuple[float | None, float | None, str]:
+    """Select the highest-precision WGS84 point and matching placename from Digital Commonwealth attributes."""
+    best_lat = None
+    best_lng = None
+    best_prec = -1
+    best_place = ""
+
+    # Prefer subject_geojson_facet_ssim because each Feature pairs exact coordinates with placename
+    for raw_gj in attrs.get("subject_geojson_facet_ssim") or []:
+        try:
+            feat = json.loads(raw_gj) if isinstance(raw_gj, str) else raw_gj
+            geom = feat.get("geometry") or {}
+            if geom.get("type") != "Point":
+                continue
+            coords = geom.get("coordinates") or []
+            if len(coords) < 2:
+                continue
+            lng_f = float(coords[0])
+            lat_f = float(coords[1])
+            if not (-85.0 <= lat_f <= 85.0 and -180.0 <= lng_f <= 180.0):
+                continue
+            if abs(lat_f) < 0.01 and abs(lng_f) < 0.01:
+                continue
+            prec = len(str(coords[0]).split(".")[-1]) + len(str(coords[1]).split(".")[-1])
+            place = clean_str((feat.get("properties") or {}).get("placename"), max_len=85)
+            # Street/house coords have 6+ decimals; deprioritize coarse 4-decimal town centroids
+            if prec > best_prec or (prec == best_prec and len(place) > len(best_place)):
+                best_prec = prec
+                best_lat = round(lat_f, 6)
+                best_lng = round(lng_f, 6)
+                best_place = place
+        except Exception:
+            continue
+
+    # Also check subject_coordinates_geospatial in case an even higher-precision point is listed
+    for raw_c in attrs.get("subject_coordinates_geospatial") or []:
+        parts = str(raw_c).split(",")
+        if len(parts) != 2:
+            continue
+        try:
+            lat_f = float(parts[0].strip())
+            lng_f = float(parts[1].strip())
+        except Exception:
+            continue
+        if not (-85.0 <= lat_f <= 85.0 and -180.0 <= lng_f <= 180.0):
+            continue
+        if abs(lat_f) < 0.01 and abs(lng_f) < 0.01:
+            continue
+        prec = len(parts[0].strip().split(".")[-1]) + len(parts[1].strip().split(".")[-1])
+        if prec > best_prec:
+            best_prec = prec
+            best_lat = round(lat_f, 6)
+            best_lng = round(lng_f, 6)
+
+    return best_lat, best_lng, best_place
+
+
+def build_digitalcommonwealth(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[21/25] Building Digital Commonwealth (Boston Public Library & Massachusetts Archives) ...")
+    cache_file = raw_cache / "digitalcommonwealth_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        records = []
+
+        def fetch_dc_page(col_name: str, page_num: int):
+            qs = urllib.parse.urlencode(
+                [
+                    ("f[genre_basic_ssim][]", "Photographs"),
+                    ("f[reuse_allowed_ssi][]", "no restrictions"),
+                    ("f[collection_name_ssim][]", col_name),
+                    ("q", "subject_coordinates_geospatial:*"),
+                    ("per_page", "100"),
+                    ("page", str(page_num)),
+                ]
+            )
+            return _fetch_json_app(f"{DIGITALCOMMONWEALTH_SEARCH_URL}?{qs}", timeout=30)
+
+        for col_name, short_col in DIGITALCOMMONWEALTH_COLLECTIONS:
+            first = fetch_dc_page(col_name, 1)
+            pages_info = (first.get("meta") or {}).get("pages") or {}
+            total_pages = min(int(pages_info.get("total_pages") or 1), 150)
+            total_count = int(pages_info.get("total_count") or 0)
+            print(f"  DC '{short_col}': {total_count:,} records across {total_pages} pages")
+
+            def _slim_dc(item: dict) -> dict | None:
+                a = item.get("attributes") or {}
+                eid = str(a.get("exemplary_image_ssi") or "").strip()
+                if not eid:
+                    return None
+                lat, lng, place = _dc_parse_best_geo(a)
+                if lat is None or lng is None:
+                    return None
+                return {
+                    "id": str(item.get("id") or "").strip(),
+                    "eid": eid,
+                    "t": clean_str(a.get("title_info_primary_tsi"), max_len=160),
+                    "d": (a.get("date_tsim") or [None])[0],
+                    "y": (a.get("date_facet_yearly_itim") or [None])[0],
+                    "cr": (a.get("name_tsim") or [None])[0],
+                    "inst": clean_str(a.get("institution_name_ssi"), max_len=65),
+                    "col": short_col,
+                    "pl": place,
+                    "lat": lat,
+                    "lng": lng,
+                }
+
+            for it in first.get("data") or []:
+                s = _slim_dc(it)
+                if s:
+                    records.append(s)
+
+            if total_pages > 1:
+                with ThreadPoolExecutor(max_workers=6) as pool:
+                    futs = {pool.submit(fetch_dc_page, col_name, p): p for p in range(2, total_pages + 1)}
+                    for fut in as_completed(futs):
+                        try:
+                            d = fut.result()
+                            for it in d.get("data") or []:
+                                s = _slim_dc(it)
+                                if s:
+                                    records.append(s)
+                        except Exception as exc:
+                            print(f"    DC page {futs[fut]} warning: {exc}")
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = r.get("id") or ""
+        eid = r.get("eid") or ""
+        if not pid or not eid or pid in seen:
+            continue
+        seen.add(pid)
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None:
+            continue
+
+        year = extract_year(r.get("y")) or extract_year(r.get("d")) or extract_year_from_title(r.get("t") or "")
+        if year and year > 2005:
+            continue
+        year_label = clean_str(r.get("d"), max_len=24) or (str(year) if year else "Undated")
+        title = clean_str(r.get("t"), max_len=155) or f"Digital Commonwealth #{pid}"
+        place = clean_str(r.get("pl"), max_len=80) or "Massachusetts, USA"
+        col = clean_str(r.get("col"), max_len=55)
+        inst = clean_str(r.get("inst"), max_len=60)
+        creator = clean_str(r.get("cr"), max_len=65)
+
+        notes_parts = [place]
+        if col:
+            notes_parts.append(col)
+        if inst and inst.lower() not in col.lower():
+            notes_parts.append(inst)
+        if creator and creator.lower() not in (inst or "").lower():
+            notes_parts.append(creator)
+        notes = clean_str(" · ".join(notes_parts), max_len=180)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 800, 600, eid, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "digitalcommonwealth",
+        "title": "Digital Commonwealth — Boston Public Library & Massachusetts Archives",
+        "shortTitle": "Digital Commonwealth (Boston & MA)",
+        "badge": "BOS",
+        "city": "Boston & Massachusetts, USA",
+        "sourceUrl": "https://www.digitalcommonwealth.org/",
+        "publisher": "Boston Public Library, Peabody Essex Museum, Needham Free Public Library & Digital Commonwealth",
+        "rights": (
+            "Geolocated historical photographs marked 'No known restrictions on use' (Public Domain / open access) "
+            "from Digital Commonwealth member institutions, served via Boston Public Library IIIF."
+        ),
+        "center": [42.3555, -71.0655],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://iiif.digitalcommonwealth.org/iiif/2/{v}/full/,400/0/default.jpg",
+                "preview": "https://iiif.digitalcommonwealth.org/iiif/2/{v}/full/,800/0/default.jpg",
+                "full": "https://iiif.digitalcommonwealth.org/iiif/2/{v}/full/,1400/0/default.jpg",
+                "page": "https://www.digitalcommonwealth.org/search/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 22. Ajapaik (Estonia, Finland & Baltics Crowdsourced Rephotography)
+# ---------------------------------------------------------------------------
+AJAPAIK_SEEDS = [
+    # (label, lat, lon, range_m, dlat, dlon, max_photos)
+    ("Tallinn, Estonia", 59.4370, 24.7536, 18000, 0.16, 0.30, 6000),
+    ("Tartu, Estonia", 58.3780, 26.7290, 20000, 0.18, 0.32, 4000),
+    ("Pärnu, Estonia", 58.3859, 24.4971, 20000, 0.18, 0.32, 2500),
+    ("Narva, Estonia", 59.3772, 28.1903, 20000, 0.18, 0.32, 2500),
+    ("Viljandi, Estonia", 58.3639, 25.5900, 25000, 0.22, 0.38, 1500),
+    ("Haapsalu, Estonia", 58.9431, 23.5414, 25000, 0.22, 0.38, 1500),
+    ("Kuressaare, Estonia", 58.2528, 22.4856, 35000, 0.32, 0.55, 1500),
+    ("Rakvere, Estonia", 59.3464, 26.3558, 25000, 0.22, 0.38, 1500),
+    ("Võru & Valga, Estonia", 57.8440, 26.9930, 35000, 0.32, 0.55, 1000),
+    ("Helsinki, Finland", 60.1699, 24.9384, 20000, 0.18, 0.32, 5000),
+    ("Turku, Finland", 60.4518, 22.2666, 20000, 0.18, 0.32, 2500),
+    ("Tampere, Finland", 61.4978, 23.7610, 25000, 0.22, 0.38, 1000),
+    ("Viipuri / Vyborg", 60.7105, 28.7495, 20000, 0.18, 0.32, 1500),
+    ("Riga, Latvia", 56.9496, 24.1052, 20000, 0.18, 0.32, 2000),
+    ("Vilnius, Lithuania", 54.6872, 25.2797, 20000, 0.18, 0.32, 1500),
+    ("Kaunas, Lithuania", 54.8985, 23.9036, 20000, 0.18, 0.32, 1000),
+]
+
+
+def build_ajapaik(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[22/25] Building Ajapaik (Estonia, Finland & Baltics Historical Rephotography) ...")
+    cache_file = raw_cache / "ajapaik_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        records = []
+
+        def fetch_seed(seed):
+            label, slat, slon, rng, dlat, dlon, cap = seed
+            got = []
+            start = 0
+            page_sz = 1000
+            while len(got) < cap:
+                u = (
+                    f"{AJAPAIK_NEAREST_URL}?latitude={slat}&longitude={slon}"
+                    f"&range={rng}&limit={page_sz}&start={start}"
+                )
+                d = _fetch_json_app(u, timeout=30)
+                batch = d.get("photos") or []
+                if not batch:
+                    break
+                in_box = 0
+                for p in batch:
+                    la = p.get("latitude")
+                    lo = p.get("longitude")
+                    if la is None or lo is None:
+                        continue
+                    if abs(la - slat) <= dlat and abs(lo - slon) <= dlon:
+                        in_box += 1
+                        src = p.get("source") or {}
+                        got.append(
+                            {
+                                "id": p.get("id"),
+                                "t": clean_str(p.get("title"), max_len=155),
+                                "d": clean_str(p.get("date"), max_len=28),
+                                "au": clean_str(p.get("author"), max_len=65),
+                                "sn": clean_str(src.get("name"), max_len=75),
+                                "lat": round(float(la), 6),
+                                "lng": round(float(lo), 6),
+                                "w": int(p.get("width") or 800),
+                                "h": int(p.get("height") or 600),
+                                "reg": label,
+                            }
+                        )
+                        if len(got) >= cap:
+                            break
+                start += len(batch)
+                # Since results are sorted by distance from (slat, slon), stop once a full batch falls outside bbox
+                if in_box == 0 or len(batch) < page_sz:
+                    break
+            print(f"  Ajapaik {label:22s}: {len(got):5,} photos")
+            return got
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(fetch_seed, seed) for seed in AJAPAIK_SEEDS]
+            for fut in as_completed(futs):
+                records.extend(fut.result())
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("id") or "").strip()
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+
+        title = clean_str(r.get("t"), max_len=150) or f"Ajapaik #{pid}"
+        raw_d = clean_str(r.get("d"), max_len=28)
+        m_rng = re.match(r"^\[\s*(\d{4})\s*,\s*(\d{4})\s*\]$", raw_d)
+        if m_rng:
+            raw_d = f"{m_rng.group(1)}–{m_rng.group(2)}" if m_rng.group(1) != m_rng.group(2) else m_rng.group(1)
+        year = extract_year(raw_d) or extract_year_from_title(title)
+        if year and year > 2005:
+            continue
+        year_label = raw_d if (raw_d and raw_d not in ("?", "-", "[]")) else (str(year) if year else "Undated")
+
+        notes_parts = [r.get("reg") or "Baltics & Finland"]
+        if r.get("sn"):
+            notes_parts.append(r["sn"])
+        if r.get("au"):
+            notes_parts.append(r["au"])
+        notes = clean_str(" · ".join(notes_parts), max_len=180)
+        w = int(r.get("w") or 800)
+        h = int(r.get("h") or 600)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, w, h, None, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ajapaik",
+        "title": "Ajapaik — Estonia, Finland & Baltics Historical Rephotography",
+        "shortTitle": "Ajapaik (Estonia, Finland & Baltics)",
+        "badge": "EE",
+        "city": "Estonia, Finland & Baltics",
+        "sourceUrl": "https://ajapaik.ee/",
+        "publisher": "Ajapaik.ee & Partner Museums (Estonian Museums MuIS, National Archives Fotis, Helsinki City Museum)",
+        "rights": (
+            "Crowdsourced volunteer-geolocated historical photographs from Estonian, Finnish, Latvian & Lithuanian "
+            "public museums and archives shared via the open Ajapaik platform."
+        ),
+        "center": [59.437, 24.7536],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://ajapaik.ee/photo-thumb/{id}/400/",
+                "preview": "https://ajapaik.ee/photo-thumb/{id}/800/",
+                "full": "https://ajapaik.ee/photo-thumb/{id}/1600/",
+                "page": "https://ajapaik.ee/photo/{id}/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 23. Know Your Place — Bristol Historic Archives (United Kingdom)
+# ---------------------------------------------------------------------------
+KYPBRISTOL_LAYERS = [
+    (20, "Vaughan Postcards"),
+    (11, "Hartley Photographs"),
+    (16, "Public Relations Photographs"),
+    (19, "Trelawny-Ross Photographs"),
+    (18, "Town Planning Photographs"),
+    (12, "Housing Department Photographs"),
+    (24, "Lewis Collection Photographs"),
+    (15, "Port of Bristol Photographs"),
+    (17, "Tarring Collection"),
+    (13, "Bristol Library Collections"),
+    (9, "British Library Collection"),
+    (8, "Bristol Municipal Charities"),
+    (7, "Bristol From Above"),
+    (52, "Facey Photographs"),
+    (6, "Braikenridge Drawings"),
+    (14, "Loxton Ink Drawings"),
+    (43, "Community Layer"),
+]
+KYPBRISTOL_ATT_PREFIX = (
+    "https://utility.arcgis.com/usrsvcs/servers/4333a8e65abc4468a15494c84992b49e/"
+    "rest/services/ext/kyp_new_contributions_bristol/FeatureServer/0/"
+)
+_BAD_IMG_EXT_RE = re.compile(r"\.(pdf|mp3|mp4|wav|m4a|mov|avi|doc|docx|xls|xlsx|zip|htm|html|txt)$", re.I)
+
+
+def build_kypbristol(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[23/25] Building Know Your Place — Bristol Historic Archives (UK) ...")
+    cache_file = raw_cache / "kypbristol_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        records = []
+
+        def fetch_layer(lid: int, lname: str):
+            out = []
+            offset = 0
+            page_sz = 1000
+            while True:
+                qs = urllib.parse.urlencode(
+                    {
+                        "where": "PICTURE LIKE 'http%'",
+                        "outFields": "*",
+                        "outSR": "4326",
+                        "resultOffset": str(offset),
+                        "resultRecordCount": str(page_sz),
+                        "f": "json",
+                    }
+                )
+                d = _fetch_json_app(f"{KYPBRISTOL_MAPSERVER_URL}/{lid}/query?{qs}", timeout=35, retries=4)
+                feats = d.get("features") or []
+                if not feats:
+                    break
+                for f in feats:
+                    g = f.get("geometry") or {}
+                    a = f.get("attributes") or {}
+                    x = g.get("x")
+                    y = g.get("y")
+                    pic = str(a.get("PICTURE") or "").strip()
+                    if x is None or y is None or not pic:
+                        continue
+                    out.append(
+                        {
+                            "lid": lid,
+                            "ln": lname,
+                            "oid": a.get("OBJECTID"),
+                            "ref": clean_str(a.get("HC_REF") or a.get("ORIG_REF"), max_len=40),
+                            "t": clean_str(a.get("TITLE") or a.get("ORIG_TITLE"), max_len=160),
+                            "desc": clean_str(a.get("DESCRIPTION") or a.get("ORIG_DESC"), max_len=200),
+                            "au": clean_str(a.get("ASSET_AUTHOR") or a.get("SUBMITTER_ORG"), max_len=70),
+                            "dt": clean_str(a.get("ASSET_DATE"), max_len=32),
+                            "pic": pic,
+                            "lat": round(float(y), 6),
+                            "lng": round(float(x), 6),
+                        }
+                    )
+                offset += len(feats)
+                if not d.get("exceededTransferLimit") and len(feats) < page_sz:
+                    break
+            print(f"  KYP Bristol L{lid:2d} ({lname:28s}): {len(out):5,} records")
+            return out
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futs = [pool.submit(fetch_layer, lid, lname) for lid, lname in KYPBRISTOL_LAYERS]
+            for fut in as_completed(futs):
+                records.extend(fut.result())
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen_pics = set()
+    seen_ids = set()
+
+    for r in records:
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None:
+            continue
+        if not (51.30 <= lat <= 51.62 and -2.85 <= lng <= -2.35):
+            continue
+
+        pic = str(r.get("pic") or "").strip()
+        if not pic.lower().startswith("http"):
+            continue
+        if pic.lower().startswith("http://"):
+            pic = "https://" + pic[7:]
+        # Percent-encode spaces cleanly while preserving existing %20
+        pic_enc = urllib.parse.quote(urllib.parse.unquote(pic), safe=":/?#[]@!$&'()*+,;=-._~")
+        if _BAD_IMG_EXT_RE.search(pic_enc.split("?")[0]):
+            continue
+        if pic_enc in seen_pics:
+            continue
+        seen_pics.add(pic_enc)
+
+        # Map URL to compact ruleKey + imgKey
+        if pic_enc.startswith("https://maps.bristol.gov.uk/her_pc/"):
+            rule_key = None
+            img_key = pic_enc[len("https://maps.bristol.gov.uk/her_pc/") :]
+        elif pic_enc.startswith(KYPBRISTOL_ATT_PREFIX):
+            rule_key = "att"
+            img_key = pic_enc[len(KYPBRISTOL_ATT_PREFIX) :]
+        elif pic_enc.startswith("https://maps.bristol.gov.uk/"):
+            rule_key = "bristol"
+            img_key = pic_enc[len("https://maps.bristol.gov.uk/") :]
+        elif pic_enc.startswith("https://"):
+            rule_key = "https"
+            img_key = pic_enc[len("https://") :]
+        else:
+            continue
+
+        raw_t = _strip_html(r.get("t"))
+        desc = _strip_html(r.get("desc"))
+        if raw_t:
+            title = clean_str(raw_t, max_len=150)
+        elif desc:
+            first_sent = re.split(r"(?<=[.!?])\s+|\n", desc, maxsplit=1)[0].strip()
+            title = clean_str(first_sent or desc, max_len=125)
+        else:
+            title = f"Bristol Archive #{r.get('oid')}"
+        raw_dt = clean_str(r.get("dt"), max_len=24)
+        if raw_dt.lower() in ("?", "??", "unknown", "undated", "n/a", "none", "-", "not known"):
+            raw_dt = ""
+        year = extract_year(raw_dt) or extract_year_from_title(title) or extract_year(desc)
+        if year and year > 2005:
+            continue
+        year_label = raw_dt or (str(year) if year else "Historic")
+
+        pid = clean_str(r.get("ref"), max_len=36) or f"kyp{r.get('lid')}_{r.get('oid')}"
+        if pid in seen_ids:
+            pid = f"{pid}_{r.get('lid')}_{r.get('oid')}"
+        if pid in seen_ids:
+            continue
+        seen_ids.add(pid)
+
+        notes_parts = ["Bristol, UK", r.get("ln") or "Know Your Place"]
+        au = _strip_html(r.get("au"))
+        if au and not au.isdigit():
+            notes_parts.append(clean_str(au, max_len=65))
+        desc_short = clean_str(desc, max_len=115)
+        if desc_short and desc_short.lower() != title.lower() and not desc_short.lower().startswith(title.rstrip("…").lower()):
+            notes_parts.append(desc_short)
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1000, 750, img_key, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "kypbristol",
+        "title": "Know Your Place — Bristol Historic Archives",
+        "shortTitle": "Know Your Place (Bristol, UK)",
+        "badge": "BRS",
+        "city": "Bristol, United Kingdom",
+        "sourceUrl": "https://maps.bristol.gov.uk/kyp/",
+        "publisher": "Bristol City Council, Bristol Archives & Know Your Place Contributors",
+        "rights": (
+            "Geolocated historical photographs, postcards, and archival illustrations of Bristol published via "
+            "Bristol City Council's Know Your Place heritage map service."
+        ),
+        "center": [51.4545, -2.5879],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://maps.bristol.gov.uk/her_pc/{v}",
+                "preview": "https://maps.bristol.gov.uk/her_pc/{v}",
+                "full": "https://maps.bristol.gov.uk/her_pc/{v}",
+                "page": "https://maps.bristol.gov.uk/kyp/",
+            },
+            "att": {
+                "thumb": KYPBRISTOL_ATT_PREFIX + "{v}",
+                "preview": KYPBRISTOL_ATT_PREFIX + "{v}",
+                "full": KYPBRISTOL_ATT_PREFIX + "{v}",
+                "page": "https://maps.bristol.gov.uk/kyp/",
+            },
+            "bristol": {
+                "thumb": "https://maps.bristol.gov.uk/{v}",
+                "preview": "https://maps.bristol.gov.uk/{v}",
+                "full": "https://maps.bristol.gov.uk/{v}",
+                "page": "https://maps.bristol.gov.uk/kyp/",
+            },
+            "https": {
+                "thumb": "https://{v}",
+                "preview": "https://{v}",
+                "full": "https://{v}",
+                "page": "https://maps.bristol.gov.uk/kyp/",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 24. Layers of London — University of London IHR (Greater London, UK)
+# ---------------------------------------------------------------------------
+def build_layersoflondon(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[24/25] Building Layers of London — Greater London Historical Archive ...")
+    cache_file = raw_cache / "layersoflondon_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        records = []
+        hdrs = {
+            "Content-Type": "application/json",
+            "x-hasura-tenant-id": "64",
+            "Referer": "https://www.layersoflondon.org/",
+        }
+        gql_query = """
+        query ($limit: Int!, $offset: Int!) {
+          results: card_item_results(
+            args: {}
+            limit: $limit
+            offset: $offset
+            order_by: {id: asc}
+            where: {
+              type: {_eq: "record"}
+              hero_attachment_type: {_eq: "image"}
+              image_url: {_is_null: false}
+              lonlat: {_is_null: false}
+            }
+          ) {
+            id
+            name
+            excerpt
+            slug
+            lonlat
+            date_from
+            date_to
+            image_url
+          }
+        }
+        """
+        offset = 0
+        limit = 500
+        while True:
+            body = json.dumps({"query": gql_query, "variables": {"limit": limit, "offset": offset}}).encode("utf-8")
+            d = _fetch_json_app(LAYERSOFLONDON_GQL_URL, headers=hdrs, data=body, timeout=30)
+            batch = (d.get("data") or {}).get("results") or []
+            if not batch:
+                break
+            records.extend(batch)
+            offset += len(batch)
+            if offset % 2500 == 0:
+                print(f"  Layers of London fetched {offset:,} records ...")
+            if len(batch) < limit:
+                break
+        print(f"  Layers of London fetched {len(records):,} total records")
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    humap_prefix = "https://assets-production.humap.site/"
+
+    for rec in records:
+        pid = str(rec.get("id") or "").strip()
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        ll = rec.get("lonlat") or {}
+        coords = ll.get("coordinates") or []
+        if len(coords) < 2:
+            continue
+        try:
+            lng = round(float(coords[0]), 6)
+            lat = round(float(coords[1]), 6)
+        except Exception:
+            continue
+        if not (51.10 <= lat <= 51.85 and -0.75 <= lng <= 0.50):
+            continue
+
+        img_url = str(rec.get("image_url") or "").strip()
+        if not img_url.startswith("http"):
+            continue
+        if img_url.startswith(humap_prefix):
+            img_key = img_url[len(humap_prefix) :]
+            rule_key = None
+        elif img_url.startswith("https://"):
+            img_key = img_url[len("https://") :]
+            rule_key = "https"
+        else:
+            continue
+
+        title = _strip_html(rec.get("name"))[:155] or f"London Record #{pid}"
+        excerpt = _strip_html(rec.get("excerpt"))
+        date_from = str(rec.get("date_from") or "")
+        date_to = str(rec.get("date_to") or "")
+        yr_from = int(date_from[:4]) if len(date_from) >= 4 and date_from[:4].isdigit() else None
+        yr_to = int(date_to[:4]) if len(date_to) >= 4 and date_to[:4].isdigit() else None
+        year = yr_from if (yr_from and 1600 <= yr_from <= 2026) else extract_year_from_title(title)
+        if year and year > 2005:
+            continue
+        if yr_from and yr_to and yr_to != yr_from and 1600 <= yr_from <= 2005 and 1600 <= yr_to <= 2026:
+            year_label = f"{yr_from}–{yr_to}"
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "Historic"
+
+        notes_parts = ["London, UK"]
+        if excerpt and excerpt.lower() != title.lower() and excerpt.strip().lower() not in ("placeholder", "test", "none", "n/a"):
+            notes_parts.append(clean_str(excerpt, max_len=145))
+        notes = clean_str(" · ".join(notes_parts), max_len=180)
+        slug = clean_str(rec.get("slug"), max_len=120) or None
+
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1200, 900, img_key, rule_key, slug])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "layersoflondon",
+        "title": "Layers of London — Greater London Historical Archive",
+        "shortTitle": "Layers of London (UK)",
+        "badge": "LON",
+        "city": "London, United Kingdom",
+        "sourceUrl": "https://www.layersoflondon.org/",
+        "publisher": "Institute of Historical Research (University of London) & Layers of London Partners",
+        "rights": (
+            "Geolocated historical photographs, architectural records, and local heritage imagery across Greater London "
+            "published by the Institute of Historical Research (University of London) via Layers of London."
+        ),
+        "center": [51.5099, -0.1181],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "pageTemplate": "https://www.layersoflondon.org/map/records/{p}",
+        "urlRules": {
+            "default": {
+                "thumb": "https://assets-production.humap.site/{v}",
+                "preview": "https://assets-production.humap.site/{v}",
+                "full": "https://assets-production.humap.site/{v}",
+                "page": "https://www.layersoflondon.org/map",
+            },
+            "https": {
+                "thumb": "https://{v}",
+                "preview": "https://{v}",
+                "full": "https://{v}",
+                "page": "https://www.layersoflondon.org/map",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 25. Stockholmskällan — Stockholm City Museum & Archives (Sweden)
+# ---------------------------------------------------------------------------
+def build_stockholmskallan(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[25/25] Building Stockholmskällan — Stockholm City Museum & Archives (Sweden) ...")
+    cache_file = raw_cache / "stockholmskallan_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        hdrs = {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"}
+        pin_data = _fetch_json_app(
+            f"{STOCKHOLMSKALLAN_BASE_URL}/sok/mappinquery/?cstids=12", headers=hdrs, timeout=45
+        )
+        pins = pin_data.get("MapPins") or []
+        print(f"  Stockholmskällan mapped photograph pins: {len(pins):,}")
+
+        pin_coords = {}
+        for p in pins:
+            pid = str(p.get("Id") or "").strip()
+            cs = p.get("Coordinates") or []
+            if not pid or not cs:
+                continue
+            c0 = cs[0]
+            try:
+                lat, lng = _sweref99_1800_to_wgs84(float(c0["X"]), float(c0["Y"]))
+            except Exception:
+                continue
+            if 59.10 <= lat <= 59.60 and 17.50 <= lng <= 18.60:
+                pin_coords[pid] = (lat, lng, clean_str(p.get("Title"), max_len=160))
+
+        art_re = re.compile(r'<article class="post-container[^"]*">(.*?)</article>', re.S)
+        img_re = re.compile(r'<img\s+src="(/skblobs/[^"?]+)')
+        id_re = re.compile(r'href="/post/(\d+)"')
+        title_re = re.compile(r'<h3 class="post-caption">\s*(.*?)\s*</h3>', re.S)
+        era_re = re.compile(r'<dd class="era">\s*(.*?)\s*</dd>', re.S)
+
+        def fetch_search_page(skip: int, size: int = 1000) -> str:
+            url = f"{STOCKHOLMSKALLAN_BASE_URL}/sok/?cstids=12&size={size}&skip={skip}"
+            last_err = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=35) as resp:
+                        return resp.read().decode("utf-8", "ignore")
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            raise RuntimeError(f"Failed Stockholmskällan page skip={skip}: {last_err}")
+
+        def parse_cards(html: str, out_map: dict):
+            for m in art_re.finditer(html):
+                blk = m.group(1)
+                m_id = id_re.search(blk)
+                if not m_id:
+                    continue
+                pid = m_id.group(1)
+                if pid not in pin_coords or pid in out_map:
+                    continue
+                m_img = img_re.search(blk)
+                if not m_img:
+                    continue
+                m_t = title_re.search(blk)
+                m_e = era_re.search(blk)
+                out_map[pid] = (
+                    m_img.group(1).strip(),
+                    clean_str(_strip_html(m_t.group(1)), max_len=160) if m_t else "",
+                    clean_str(_strip_html(m_e.group(1)), max_len=40) if m_e else "",
+                )
+
+        card_meta = {}
+        first_html = fetch_search_page(0, 1000)
+        parse_cards(first_html, card_meta)
+        m_tot = re.search(r"(\d[\d\s]*)\s*tr(?:ä|&#xE4;)ffar", first_html, re.I)
+        total_hits = int(re.sub(r"\s+", "", m_tot.group(1))) if m_tot else 24000
+        skips = list(range(1000, total_hits, 1000))
+        print(f"  Stockholmskällan catalog has {total_hits:,} photos ({len(skips) + 1} batch pages) ...")
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = {pool.submit(fetch_search_page, sk, 1000): sk for sk in skips}
+            for fut in as_completed(futs):
+                parse_cards(fut.result(), card_meta)
+
+        records = []
+        for pid, (img_path, card_title, era_str) in card_meta.items():
+            lat, lng, pin_title = pin_coords[pid]
+            yrs = [int(y) for y in re.findall(r"\b(1[6-9]\d{2}|20[0-2]\d)\b", era_str)]
+            sy = yrs[0] if yrs else 0
+            ey = yrs[1] if len(yrs) >= 2 else 0
+            records.append(
+                {
+                    "id": pid,
+                    "t": card_title or pin_title,
+                    "img": img_path,
+                    "sy": sy,
+                    "ey": ey,
+                    "era": era_str,
+                    "lat": lat,
+                    "lng": lng,
+                }
+            )
+        print(f"  Stockholmskällan matched {len(records):,}/{len(pin_coords):,} mapped photos with images")
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("id") or "").strip()
+        img_raw = str(r.get("img") or "").strip()
+        if not pid or not img_raw or pid in seen:
+            continue
+        seen.add(pid)
+        if not img_raw.startswith("/"):
+            continue
+        img_enc = urllib.parse.quote(urllib.parse.unquote(img_raw), safe="/:@!$&'()*+,;=-._~")
+        if _BAD_IMG_EXT_RE.search(img_enc.split("?")[0]):
+            continue
+
+        sy = int(r.get("sy") or 0)
+        ey = int(r.get("ey") or 0)
+        year = sy if 1840 <= sy <= 2026 else (ey if 1840 <= ey <= 2026 else extract_year_from_title(r.get("t") or ""))
+        if year and year > 2005:
+            continue
+        if 1840 <= sy <= 2005 and 1840 <= ey <= 2026 and ey > sy:
+            year_label = f"{sy}–{ey}"
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "Historic"
+
+        title = clean_str(r.get("t"), max_len=155) or f"Stockholm #{pid}"
+        notes = "Stockholm, Sweden · Stockholmskällan (Stockholm City Museum & Archives)"
+        buckets[(r["lat"], r["lng"])].append([pid, title, year_label, year, notes, 1200, 900, img_enc, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "stockholmskallan",
+        "title": "Stockholmskällan — Stockholm City Museum & Archives",
+        "shortTitle": "Stockholmskällan (Stockholm)",
+        "badge": "STO",
+        "city": "Stockholm, Sweden",
+        "sourceUrl": "https://stockholmskallan.stockholm.se/",
+        "publisher": "City of Stockholm — Stockholm City Museum (Stadsmuseet) & Stockholm City Archives",
+        "rights": (
+            "Geolocated historical photographs of Stockholm from Stockholmskällan (Stockholm City Museum, "
+            "Stockholm City Archives, and partner institutions)."
+        ),
+        "center": [59.3293, 18.0686],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://stockholmskallan.stockholm.se{v}?preset=pl-340",
+                "preview": "https://stockholmskallan.stockholm.se{v}",
+                "full": "https://stockholmskallan.stockholm.se{v}",
+                "page": "https://stockholmskallan.stockholm.se/post/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -3907,6 +4916,11 @@ BUILDERS = {
     "albertkahn": build_albertkahn,
     "portadelaide": build_portadelaide,
     "archivalidaho": build_archivalidaho,
+    "digitalcommonwealth": build_digitalcommonwealth,
+    "ajapaik": build_ajapaik,
+    "kypbristol": build_kypbristol,
+    "layersoflondon": build_layersoflondon,
+    "stockholmskallan": build_stockholmskallan,
 }
 
 

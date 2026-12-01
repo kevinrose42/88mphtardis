@@ -25,13 +25,18 @@
     photogrammar: { label: "Photogrammar — US FSA/OWI (1935–1944)", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
     oldnyc: { label: "OldNYC — New York Public Library", center: { lat: 40.7306, lng: -73.9866 }, zoom: 12 },
     oldto: { label: "OldTO — City of Toronto Archives", center: { lat: 43.6532, lng: -79.3832 }, zoom: 12 },
+    digitalcommonwealth: { label: "Digital Commonwealth — Boston & Massachusetts", center: { lat: 42.3555, lng: -71.0655 }, zoom: 11 },
     yesterdays: { label: "Yesterdays — VA & Inland Empire", center: { lat: 37.5407, lng: -77.4360 }, zoom: 12 },
     curatescape: { label: "Curatescape — 15 Historic Cities", center: { lat: 38.9072, lng: -77.0369 }, zoom: 5 },
     smapshot: { label: "sMapshot — Switzerland & Central Europe", center: { lat: 46.8182, lng: 8.2275 }, zoom: 8 },
     fortepan: { label: "Fortepan — Budapest & Hungary", center: { lat: 47.4979, lng: 19.0402 }, zoom: 12 },
     oldams: { label: "OldAMS — Stadsarchief Amsterdam", center: { lat: 52.3676, lng: 4.9041 }, zoom: 13 },
     dimu: { label: "DigitaltMuseum — Norway Historical Photos", center: { lat: 60.8, lng: 9.8 }, zoom: 6 },
+    ajapaik: { label: "Ajapaik — Estonia, Finland & Baltics", center: { lat: 59.437, lng: 24.7536 }, zoom: 6 },
     europeana: { label: "Europeana — Open European Heritage", center: { lat: 47.2, lng: 14.5 }, zoom: 5 },
+    kypbristol: { label: "Know Your Place — Bristol Historic Archives", center: { lat: 51.4545, lng: -2.5879 }, zoom: 13 },
+    layersoflondon: { label: "Layers of London — Greater London Archive", center: { lat: 51.5099, lng: -0.1181 }, zoom: 12 },
+    stockholmskallan: { label: "Stockholmskällan — Stockholm City Museum", center: { lat: 59.3293, lng: 18.0686 }, zoom: 12 },
     ourtownstories: { label: "Our Town Stories — Edinburgh City Libraries", center: { lat: 55.9533, lng: -3.1883 }, zoom: 13 },
     saintmaur: { label: "Saint-Maur-des-Fossés — Greater Paris Postcards", center: { lat: 48.7995, lng: 2.4935 }, zoom: 13 },
     albertkahn: { label: "Archives de la Planète — Musée Albert-Kahn", center: { lat: 36.0, lng: 18.0 }, zoom: 3 },
@@ -52,13 +57,18 @@
     photogrammar: { background: "#92400e", borderColor: "#78350f", glyphColor: "#fff" },
     oldnyc: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
     oldto: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
+    digitalcommonwealth: { background: "#175cd3", borderColor: "#103e94", glyphColor: "#fff" },
     oldams: { background: "#ea580c", borderColor: "#9a3412", glyphColor: "#fff" },
     yesterdays: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     curatescape: { background: "#1e40af", borderColor: "#1e3a8a", glyphColor: "#fff" },
     smapshot: { background: "#0d9488", borderColor: "#115e59", glyphColor: "#fff" },
     fortepan: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
     dimu: { background: "#1d4f91", borderColor: "#133663", glyphColor: "#fff" },
+    ajapaik: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     europeana: { background: "#3730a3", borderColor: "#262075", glyphColor: "#fff" },
+    kypbristol: { background: "#b93815", borderColor: "#7c2d12", glyphColor: "#fff" },
+    layersoflondon: { background: "#a21caf", borderColor: "#701a75", glyphColor: "#fff" },
+    stockholmskallan: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
     ourtownstories: { background: "#7e22ce", borderColor: "#581c87", glyphColor: "#fff" },
     saintmaur: { background: "#b91c3c", borderColor: "#88132c", glyphColor: "#fff" },
     albertkahn: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
@@ -132,7 +142,9 @@
           this._col === "saintmaur" ||
           this._col === "albertkahn" ||
           this._col === "portadelaide" ||
-          this._col === "archivalidaho") &&
+          this._col === "archivalidaho" ||
+          this._col === "digitalcommonwealth" ||
+          this._col === "ajapaik") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -200,6 +212,11 @@
       case "albertkahn": return "Albert-Kahn Open Data";
       case "portadelaide": return "PAE Local History Flickr";
       case "archivalidaho": return "U of Idaho Digital Page";
+      case "digitalcommonwealth": return "Digital Commonwealth Record";
+      case "ajapaik": return "Ajapaik Photo Page";
+      case "kypbristol": return "Know Your Place Bristol";
+      case "layersoflondon": return "Layers of London Record";
+      case "stockholmskallan": return "Stockholmskällan Record";
       default: return "Library Record";
     }
   }
@@ -1093,7 +1110,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201c");
+      const resp = await fetch("data/archives/manifest.json?v=20261201d");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1109,7 +1126,7 @@
       await Promise.allSettled(
         entries.map(async (entry) => {
           try {
-            const r = await fetch(`${entry.file}?v=20261201c`);
+            const r = await fetch(`${entry.file}?v=20261201d`);
             if (!r.ok) return;
             const arc = await r.json();
             if (hydrateExternalArchive(arc) > 0) {
