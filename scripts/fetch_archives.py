@@ -16,7 +16,13 @@ compact, self-describing location-grouped JSON files under data/archives/:
  11. pastvu       — PastVu World Cities (27 iconic cities across 6 continents, ~125,000 photos)
  12. photogrammar — Photogrammar / Library of Congress FSA-OWI (1935–1944 US nationwide, ~83,600 photos)
  13. fortepan     — Fortepan Hungary & Budapest (CC-BY-SA 1900–1990, ~45,700 photos)
- 14. curatescape  — Curatescape Historic Cities Network (15 preservation city maps, ~8,200 landmarks)
+ 14. curatescape    — Curatescape Historic Cities Network (15 preservation city maps, ~8,200 landmarks)
+ 15. dimu           — DigitaltMuseum Norway Historical Photos (via Arts & Culture Norway / Europeana, ~35,000 photos)
+ 16. europeana      — Europeana Open Historical Photography (Italy, Germany, Netherlands, Greece, Croatia, Finland, Spain, Austria & WWI, ~35,000 photos)
+ 17. slvcua         — State Library Victoria — Melbourne & Victoria Streetscapes (1970s CUA, ~18,603 photos)
+ 18. ecan           — Canterbury Maps / Environment Canterbury Historic Oblique Archive (New Zealand, CC-BY 3.0 NZ, ~3,500+ photos)
+ 19. ourtownstories — Our Town Stories — Edinburgh City Libraries (Scotland, ~1,380 photos)
+ 20. saintmaur      — Archives Municipales de Saint-Maur-des-Fossés (Greater Paris Postcards, ~1,072 photos)
 
 Usage:
   python3 scripts/fetch_archives.py [--archives oldsf oldnyc ...]
@@ -62,6 +68,11 @@ KSAMSOK_API_URL = "https://kulturarvsdata.se/ksamsok/api"
 PASTVU_API_URL = "https://api.pastvu.com/api2"
 PHOTOGRAMMAR_SQL_URL = "https://digitalscholarshiplab.cartodb.com/api/v2/sql"
 FORTEPAN_ELASTIC_URL = "https://fortepan.hu/api/elastic/prod/media/_search"
+EUROPEANA_API_URL = "https://api.europeana.eu/record/v2/search.json"
+SLV_CUA_PHOTOS_URL = "https://raw.githubusercontent.com/StateLibraryVictoria-SLVLAB/geo-maps-residency/main/cua-photos.json"
+ECAN_OBLIQUE_URL = "https://gis.ecan.govt.nz/arcgis/rest/services/Public/Flood_Photos/MapServer/3/query"
+OTS_BASE_URL = "https://www.ourtownstories.co.uk"
+SAINTMAUR_ODS_URL = "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/photos-archives-municipales-regule@saint-maur/records"
 
 
 def fetch_bytes(url: str, cache_file: Path | None = None, timeout: int = 90) -> bytes:
@@ -2310,6 +2321,1081 @@ def build_curatescape(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Shared Europeana API helpers (used by DigitaltMuseum Norway & Europeana)
+# ---------------------------------------------------------------------------
+_EUROPEANA_CENTROIDS = (
+    (62.0, 10.0),      # Norway country centroid
+    (60.472, 8.469),   # Norway alt centroid
+    (42.833, 12.833),  # Italy country centroid
+    (41.872, 12.567),  # Italy alt centroid
+    (39.0, 22.0),      # Greece country centroid
+    (39.074, 21.824),  # Greece alt centroid
+    (52.5, 5.75),      # Netherlands country centroid
+    (52.133, 5.291),   # Netherlands alt centroid
+    (51.5, 10.5),      # Germany country centroid
+    (51.166, 10.452),  # Germany alt centroid
+    (64.0, 26.0),      # Finland country centroid
+    (61.924, 25.748),  # Finland alt centroid
+    (45.167, 15.5),    # Croatia country centroid
+    (45.1, 15.2),      # Croatia alt centroid
+    (40.0, -4.0),      # Spain country centroid
+    (47.333, 13.333),  # Austria country centroid
+    (46.0, 2.0),       # France country centroid
+    (47.0, 2.0),       # France alt centroid
+    (52.0, 20.0),      # Poland country centroid
+)
+
+
+def _pick_europeana_coord(it: dict) -> tuple[float, float] | None:
+    lats = it.get("edmPlaceLatitude") or []
+    lngs = it.get("edmPlaceLongitude") or []
+    if not lats or not lngs:
+        return None
+    best = None
+    best_score = -1
+    for la_raw, lo_raw in zip(lats, lngs):
+        la_s = str(la_raw).strip()
+        lo_s = str(lo_raw).strip()
+        try:
+            lat = float(la_s)
+            lng = float(lo_s)
+        except Exception:
+            continue
+        if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0):
+            continue
+        if lat == 0.0 and lng == 0.0:
+            continue
+        # Skip whole-degree country centroids like (59.0, 26.0) or (51.0, 10.0)
+        if abs(lat - round(lat)) < 1e-6 and abs(lng - round(lng)) < 1e-6:
+            continue
+        # Skip known generic national centroids
+        is_centroid = any(abs(lat - clat) < 0.01 and abs(lng - clng) < 0.01 for clat, clng in _EUROPEANA_CENTROIDS)
+        if is_centroid:
+            continue
+        dec_lat = len(la_s.split(".")[1].rstrip("0")) if "." in la_s else 0
+        dec_lng = len(lo_s.split(".")[1].rstrip("0")) if "." in lo_s else 0
+        if max(dec_lat, dec_lng) < 2:
+            continue
+        score = dec_lat + dec_lng
+        if score > best_score:
+            best_score = score
+            best = (round(lat, 6), round(lng, 6))
+    return best
+
+
+def _pick_europeana_place(it: dict, country_fallback: str = "") -> str:
+    la = it.get("edmPlaceLabelLangAware")
+    candidates = []
+    if isinstance(la, dict):
+        for lang in ("en", "no", "nb", "it", "de", "nl", "fi", "fr", "es", "hr", "el", "def"):
+            vals = la.get(lang)
+            if isinstance(vals, list):
+                candidates.extend(vals)
+                if candidates:
+                    break
+    if not candidates:
+        pl = it.get("edmPlaceLabel") or []
+        if isinstance(pl, list):
+            for p in pl:
+                if isinstance(p, dict) and p.get("def"):
+                    candidates.append(p["def"])
+                elif isinstance(p, str):
+                    candidates.append(p)
+    # Pick the most specific non-country label
+    generic = {
+        "norway", "norge", "italy", "italia", "germany", "deutschland", "netherlands",
+        "nederland", "greece", "ελλάδα", "croatia", "hrvatska", "finland", "suomi",
+        "spain", "españa", "austria", "österreich", "france", "europe", "sweden", "sverige",
+    }
+    cleaned = []
+    for raw in candidates:
+        s = clean_str(raw, max_len=80)
+        if not s:
+            continue
+        if "," in s:
+            parts = [p.strip() for p in s.split(",") if p.strip()]
+            # Deduplicate repeated endings like "Norge, Oslo, Oslo" -> "Oslo"
+            dedup = []
+            for p in parts:
+                if p.lower() not in generic and (not dedup or p.lower() != dedup[-1].lower()):
+                    dedup.append(p)
+            if dedup:
+                cleaned.append(", ".join(dedup[-2:]))
+                continue
+        if s.lower() not in generic:
+            cleaned.append(s)
+    if cleaned:
+        # Prefer shortest meaningful specific place or last entry
+        return clean_str(cleaned[-1], max_len=65)
+    return country_fallback
+
+
+def _slim_europeana_item(it: dict) -> dict:
+    """Keep only fields needed for archive compilation (~10x lower RAM and cache size)."""
+    place_la = it.get("edmPlaceLabelLangAware")
+    slim_la = {}
+    if isinstance(place_la, dict):
+        for lang in ("en", "no", "nb", "it", "de", "nl", "fi", "fr", "es", "hr", "el", "def"):
+            if place_la.get(lang):
+                slim_la[lang] = place_la[lang][:4]
+                break
+    return {
+        "id": it.get("id"),
+        "title": (it.get("title") or [])[:1],
+        "year": (it.get("year") or [])[:2],
+        "dcCreator": (it.get("dcCreator") or [])[:1],
+        "dataProvider": (it.get("dataProvider") or [])[:1],
+        "country": (it.get("country") or [])[:1],
+        "edmPlaceLatitude": (it.get("edmPlaceLatitude") or [])[:6],
+        "edmPlaceLongitude": (it.get("edmPlaceLongitude") or [])[:6],
+        "edmPlaceLabelLangAware": slim_la or None,
+        "edmPreview": (it.get("edmPreview") or [])[:1],
+        "edmIsShownBy": (it.get("edmIsShownBy") or [])[:1],
+        "edmIsShownAt": (it.get("edmIsShownAt") or [])[:1],
+    }
+
+
+def _fetch_europeana_cursor(query: str, qfs: list[str], max_items: int, label: str) -> list[dict]:
+    items = []
+    cursor = "*"
+    pages = 0
+    while cursor and len(items) < max_items:
+        params = [
+            ("wskey", "api2demo"),
+            ("query", query),
+            ("reusability", "open"),
+            ("rows", "100"),
+            ("cursor", cursor),
+            ("profile", "standard"),
+        ]
+        for qf in qfs:
+            params.append(("qf", qf))
+        url = EUROPEANA_API_URL + "?" + urllib.parse.urlencode(params)
+        last_err = None
+        data = None
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=35) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(0.8 * (2**attempt))
+        if data is None:
+            print(f"    WARN: Europeana {label} page {pages} failed: {last_err}", flush=True)
+            break
+        batch = data.get("items") or []
+        if not batch:
+            break
+        items.extend(_slim_europeana_item(x) for x in batch)
+        pages += 1
+        next_cursor = data.get("nextCursor")
+        if pages % 25 == 0 or not next_cursor or len(items) >= max_items:
+            print(
+                f"    Europeana [{label}]: {len(items):,} / "
+                f"{min(max_items, data.get('totalResults', len(items))):,} fetched ({pages} pages)",
+                flush=True,
+            )
+        if not next_cursor or next_cursor == cursor:
+            break
+        cursor = next_cursor
+    return items[:max_items]
+
+
+# ---------------------------------------------------------------------------
+# 16. DigitaltMuseum — Norway Historical Photos (https://digitaltmuseum.no/)
+# ---------------------------------------------------------------------------
+def build_dimu(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[16/21] Building DigitaltMuseum — Norway Historical Photos...", flush=True)
+    cache_file = raw_cache / "dimu_norway_raw.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw_items = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_items = _fetch_europeana_cursor(
+            query="pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+            qfs=[
+                'PROVIDER:"Arts and Culture Norway"',
+                "TYPE:IMAGE",
+                'proxy_dc_type:"Photograph"',
+            ],
+            max_items=40000,
+            label="DigitaltMuseum Norway",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_items, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    dimu_img_re = re.compile(r"https?://(?:pdms|ems)\.dimu\.org/image/([A-Za-z0-9_-]+)")
+    dimu_page_re = re.compile(r"https?://digitaltmuseum\.(?:org|no|se)/([A-Za-z0-9._-]+)")
+    no_decade_re = re.compile(r"\b(18[4-9]0|19\d0)\s*[-]?\s*(?:årene|tallet)\b", re.I)
+
+    for it in raw_items:
+        shown_list = it.get("edmIsShownBy") or []
+        shown = shown_list[0] if shown_list else ""
+        m_img = dimu_img_re.search(str(shown))
+        if not m_img:
+            continue
+        media_id = m_img.group(1)
+
+        at_list = it.get("edmIsShownAt") or []
+        m_page = dimu_page_re.search(str(at_list[0])) if at_list else None
+        raw_id = str(it.get("id") or "")
+        pid = m_page.group(1) if m_page else raw_id.split("/")[-1].lstrip("_")
+        if not pid or pid in seen:
+            continue
+
+        coord = _pick_europeana_coord(it)
+        if not coord:
+            continue
+        lat, lng = coord
+
+        title_raw = (it.get("title") or [""])[0]
+        title_clean = clean_str(title_raw, max_len=155)
+        low_title = title_clean.lower()
+        if "mangler negativ" in low_title or "negativ mangler" in low_title or "mangler bilde" in low_title:
+            continue
+
+        dp = clean_str((it.get("dataProvider") or [""])[0], max_len=70)
+        place = _pick_europeana_place(it, "")
+        if not title_clean or low_title in ("fotografi", "photograph", "foto", "bilde"):
+            if place:
+                title_clean = f"{place} ({dp})" if dp else place
+            elif dp:
+                title_clean = f"{dp} #{pid}"
+            else:
+                title_clean = f"DigitaltMuseum #{pid}"
+
+        year = None
+        year_label = "Undated"
+        yr_list = it.get("year") or []
+        for yv in yr_list:
+            y = extract_year(yv)
+            if y:
+                year = y
+                year_label = str(y)
+                break
+        if year is None:
+            m_dec = no_decade_re.search(title_clean)
+            if m_dec:
+                year = int(m_dec.group(1))
+                year_label = f"{year}s"
+            else:
+                y2 = extract_year_from_title(title_clean)
+                if y2:
+                    year = y2
+                    year_label = str(y2)
+
+        creator = clean_str((it.get("dcCreator") or [""])[0], max_len=60)
+        notes_parts = []
+        if place:
+            notes_parts.append(f"{place}, Norway")
+        else:
+            notes_parts.append("Norway")
+        if (
+            creator
+            and not creator.startswith(("#", "http://", "https://"))
+            and not re.match(r"^[0-9A-Fa-f-]{16,}$", creator)
+            and creator.lower() not in ("ukjent", "unknown")
+        ):
+            notes_parts.append(creator)
+        if dp:
+            notes_parts.append(dp)
+        notes = clean_str(" · ".join(notes_parts), max_len=165)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title_clean, year_label, year, notes, 1200, 900, media_id, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "dimu",
+        "title": "DigitaltMuseum — Norway Historical Photos",
+        "shortTitle": "DigitaltMuseum (Norway)",
+        "badge": "NO",
+        "city": "Oslo, Bergen, Trondheim & Norway",
+        "sourceUrl": "https://digitaltmuseum.no/",
+        "publisher": "Arts and Culture Norway / KulturIT DigitaltMuseum Partner Museums (via Europeana Open Access)",
+        "rights": (
+            "Open-access historical photographs from Norwegian museums published on DigitaltMuseum (digitaltmuseum.no) "
+            "and aggregated via Europeana with open reusability (Public Domain / CC0 / CC-BY / CC-BY-SA). "
+            "See the linked DigitaltMuseum record for exact institutional credit and license."
+        ),
+        "center": [60.8, 9.8],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_items), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://pdms.dimu.org/image/{v}?dimension=400x400",
+                "preview": "https://pdms.dimu.org/image/{v}?dimension=800x800",
+                "full": "https://pdms.dimu.org/image/{v}?dimension=1200x1200",
+                "page": "https://digitaltmuseum.org/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 17. Europeana — Open European Historical Photography (10+ European Nations)
+# ---------------------------------------------------------------------------
+EUROPEANA_SLICES = [
+    (
+        "italy_beic",
+        "Italy",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+        ['DATA_PROVIDER:"European Library of Information and Culture"', "TYPE:IMAGE", "YEAR:[1840 TO 1995]"],
+        10200,
+    ),
+    (
+        "nl_na",
+        "Netherlands",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+        ['DATA_PROVIDER:"National Archives of the Netherlands"', "TYPE:IMAGE", "YEAR:[1840 TO 1995]"],
+        6500,
+    ),
+    (
+        "greece_elia",
+        "Greece",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:* AND (φωτογραφία OR photograph OR καρτ)",
+        [
+            'DATA_PROVIDER:"Hellenic Literary and Historical Archive - Cultural Foundation of the National Bank Of Greece"',
+            "TYPE:IMAGE",
+            "YEAR:[1840 TO 1995]",
+        ],
+        5000,
+    ),
+    (
+        "germany",
+        "Germany",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:* AND (Fotografie OR Foto OR Ansichtskarte)",
+        ['COUNTRY:"Germany"', "TYPE:IMAGE", '-PROVIDER:"OpenUp!"', "YEAR:[1840 TO 1995]"],
+        4600,
+    ),
+    (
+        "croatia",
+        "Croatia",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:* AND (fotografija OR razglednica OR photograph)",
+        ['COUNTRY:"Croatia"', "TYPE:IMAGE", '-PROVIDER:"OpenUp!"', "YEAR:[1840 TO 1995]"],
+        4500,
+    ),
+    (
+        "finland",
+        "Finland",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:* AND (valokuva OR photograph)",
+        ['COUNTRY:"Finland"', "TYPE:IMAGE", "YEAR:[1840 TO 1995]"],
+        3300,
+    ),
+    (
+        "wwi",
+        "Europe (WWI)",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+        ['DATA_PROVIDER:"Europeana 1914-1918"', "TYPE:IMAGE"],
+        1200,
+    ),
+    (
+        "spain",
+        "Spain",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:* AND (fotografía OR fotografia OR postal OR photograph)",
+        ['COUNTRY:"Spain"', "TYPE:IMAGE", '-PROVIDER:"OpenUp!"', "YEAR:[1840 TO 1995]"],
+        650,
+    ),
+    (
+        "austria",
+        "Austria",
+        "pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:* AND (Fotografie OR Foto OR Ansichtskarte)",
+        ['COUNTRY:"Austria"', "TYPE:IMAGE", '-PROVIDER:"OpenUp!"', "YEAR:[1840 TO 1995]"],
+        500,
+    ),
+]
+
+
+def build_europeana(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[17/21] Building Europeana — Open European Historical Photography...", flush=True)
+    cache_file = raw_cache / "europeana_open_raw.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        slice_data = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        slice_data = {}
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futs = {
+                pool.submit(_fetch_europeana_cursor, query, qfs, max_items, f"{skey}/{country_lbl}"): skey
+                for skey, country_lbl, query, qfs, max_items in EUROPEANA_SLICES
+            }
+            for fut in as_completed(futs):
+                skey = futs[fut]
+                slice_data[skey] = fut.result()
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(slice_data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_raw = 0
+    uri_param_re = re.compile(r"[?&]uri=([^&]+)")
+
+    for skey, country_lbl, _, _, _ in EUROPEANA_SLICES:
+        rows = slice_data.get(skey) or []
+        total_raw += len(rows)
+        for it in rows:
+            rec_id = str(it.get("id") or "").strip()
+            pid = rec_id.lstrip("/")
+            if not pid or pid in seen:
+                continue
+
+            coord = _pick_europeana_coord(it)
+            if not coord:
+                continue
+            lat, lng = coord
+
+            dp = clean_str((it.get("dataProvider") or [""])[0], max_len=70)
+            rec_country = clean_str((it.get("country") or [country_lbl])[0], max_len=40) or country_lbl
+            # Fix upstream Allied Museum / German records where lon/lat were inverted (e.g. Berlin 13.28, 52.42)
+            if (dp == "Allied Museum" or rec_country == "Germany") and 5.0 <= lat <= 16.0 and 47.0 <= lng <= 55.5:
+                lat, lng = lng, lat
+
+            prev_list = it.get("edmPreview") or []
+            prev_url = str(prev_list[0]) if prev_list else ""
+            m_uri = uri_param_re.search(prev_url)
+            if not m_uri:
+                continue
+            enc_uri = m_uri.group(1)
+
+            shown_list = it.get("edmIsShownBy") or []
+            shown_url = str(shown_list[0]).strip() if shown_list else ""
+            if shown_url.startswith("https://") and "|" not in shown_url and " " not in shown_url and len(shown_url) < 220:
+                img_key = f"{enc_uri}|{shown_url[8:]}"
+                rule_key = "https_full"
+            else:
+                img_key = enc_uri
+                rule_key = None
+
+            title_raw = (it.get("title") or [""])[0]
+            title_clean = clean_str(title_raw, max_len=155)
+            place = _pick_europeana_place(it, "")
+            if not title_clean:
+                title_clean = f"{place or rec_country} — {dp}" if dp else f"Europeana #{pid}"
+
+            year = None
+            year_label = "Undated"
+            for yv in it.get("year") or []:
+                y = extract_year(yv)
+                if y:
+                    year = y
+                    year_label = str(y)
+                    break
+            if year is None:
+                y2 = extract_year_from_title(title_clean)
+                if y2:
+                    year = y2
+                    year_label = str(y2)
+
+            creator = clean_str((it.get("dcCreator") or [""])[0], max_len=55)
+            # Use specific place directly to avoid pairing foreign photo locations with the holding museum's country
+            loc_str = place if place else rec_country
+            notes_parts = [loc_str]
+            if (
+                creator
+                and not creator.startswith(("#", "http://", "https://"))
+                and not re.match(r"^[0-9A-Fa-f-]{16,}$", creator)
+                and creator.lower() not in ("unknown", "unidentified", "anonym", "anonimo")
+            ):
+                notes_parts.append(creator)
+            if dp:
+                notes_parts.append(dp)
+            notes = clean_str(" · ".join(notes_parts), max_len=170)
+
+            seen.add(pid)
+            buckets[(lat, lng)].append([pid, title_clean, year_label, year, notes, 800, 600, img_key, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "europeana",
+        "title": "Europeana — Open European Historical Photography",
+        "shortTitle": "Europeana (European Heritage)",
+        "badge": "EU",
+        "city": "Italy, Netherlands, Greece, Germany, Croatia, Finland, Spain & Austria",
+        "sourceUrl": "https://www.europeana.eu/",
+        "publisher": "Europeana Foundation & Partner Heritage Institutions (BEIC Paolo Monti, Nationaal Archief, ELIA, DDB/museum-digital, MUO Zagreb, Finnish Heritage Agency & Europeana 1914–1918)",
+        "rights": (
+            "Open-reusability historical photographs (Public Domain / CC0 / CC-BY / CC-BY-SA) aggregated via the Europeana "
+            "Search API (api.europeana.eu). See each linked Europeana item page for exact institutional attribution and license."
+        ),
+        "center": [47.2, 14.5],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_raw, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "preview": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "full": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "page": "https://www.europeana.eu/item/{id}",
+            },
+            "https_full": {
+                "thumb": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v0}&type=IMAGE",
+                "preview": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v0}&type=IMAGE",
+                "full": "https://{v1}",
+                "page": "https://www.europeana.eu/item/{id}",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 18. State Library Victoria — Melbourne & Victoria Streetscapes (1970s CUA)
+# ---------------------------------------------------------------------------
+def build_slvcua(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[18/21] Building State Library Victoria — Melbourne & Victoria Streetscapes (CUA)...")
+    cache_file = raw_cache / "slv_cua_photos.json" if raw_cache else None
+    raw_bytes = fetch_bytes(SLV_CUA_PHOTOS_URL, cache_file=cache_file, timeout=90)
+    segments = json.loads(raw_bytes.decode("utf-8"))
+
+    side_offsets = {
+        "north": (0.000045, 0.0),
+        "south": (-0.000045, 0.0),
+        "east": (0.0, 0.000055),
+        "west": (0.0, -0.000055),
+        "north-east": (0.000035, 0.00004),
+        "north-west": (0.000035, -0.00004),
+        "south-east": (-0.000035, 0.00004),
+        "south-west": (-0.000035, -0.00004),
+    }
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_raw = 0
+
+    for seg in segments:
+        paths = seg.get("paths") or []
+        pts = []
+        for path in paths:
+            if isinstance(path, list):
+                for pt in path:
+                    if isinstance(pt, list) and len(pt) >= 2:
+                        pts.append(pt)
+        if not pts:
+            continue
+        mid = pts[len(pts) // 2]
+        try:
+            base_lng = float(mid[0])
+            base_lat = float(mid[1])
+        except Exception:
+            continue
+        if not (-40.0 <= base_lat <= -33.5 and 140.5 <= base_lng <= 150.5):
+            continue
+
+        seg_title = clean_str(seg.get("title"), max_len=150)
+        # Extract suburb from "Street Name, Suburb, from CrossA to CrossB"
+        parts = [p.strip() for p in seg_title.split(",") if p.strip()]
+        suburb = parts[1] if len(parts) >= 2 and not parts[1].lower().startswith("from ") else "Melbourne"
+        suburb = clean_str(suburb, max_len=45)
+
+        for side in seg.get("sides") or []:
+            side_name = clean_str(side.get("side") or "", max_len=30)
+            side_title = clean_str(side.get("title") or seg_title, max_len=155)
+            dlat, dlng = 0.0, 0.0
+            sl = side_name.lower()
+            for k, (oy, ox) in side_offsets.items():
+                if k in sl:
+                    dlat, dlng = oy, ox
+                    break
+            lat = round(base_lat + dlat, 6)
+            lng = round(base_lng + dlng, 6)
+
+            imgs = side.get("images") or []
+            total_raw += len(imgs)
+            for idx, im in enumerate(imgs, start=1):
+                ie_id = str(im.get("ie_id") or "").strip()
+                image_id = str(im.get("image_id") or "").strip()
+                if not ie_id or not image_id:
+                    continue
+                pid = str(im.get("file_id") or ie_id).strip()
+                if pid in seen:
+                    continue
+                seen.add(pid)
+
+                title = side_title if len(imgs) == 1 else clean_str(f"{side_title} ({idx}/{len(imgs)})", max_len=160)
+                notes = clean_str(
+                    f"{suburb}, Victoria · Committee for Urban Action 1970s Streetscape Survey · State Library Victoria",
+                    max_len=175,
+                )
+                img_key = f"{ie_id}|{image_id}"
+                buckets[(lat, lng)].append([pid, title, "1970s", 1970, notes, 1200, 800, img_key, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "slvcua",
+        "title": "State Library Victoria — Melbourne & Victoria Streetscapes (1970s CUA)",
+        "shortTitle": "State Library Victoria (Melbourne)",
+        "badge": "MEL",
+        "city": "Melbourne & Victoria, Australia",
+        "sourceUrl": "https://lab.slv.vic.gov.au/articles/geolocating-photos-cua",
+        "publisher": "State Library Victoria (Committee for Urban Action Collection; geolocated by Tim Sherratt, SLV LAB)",
+        "rights": (
+            "1970s streetscape photographs from the Committee for Urban Action collection at State Library Victoria, "
+            "geolocated to OpenStreetMap street segments by Tim Sherratt (SLV LAB) and served via State Library Victoria IIIF. "
+            "Click through to the SLV viewer for item rights and reproduction details."
+        ),
+        "center": [-37.8136, 144.9631],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_raw, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://rosetta.slv.vic.gov.au/iiif/2/{v0}:{v1}.jpg/full/,400/0/default.jpg",
+                "preview": "https://rosetta.slv.vic.gov.au/iiif/2/{v0}:{v1}.jpg/full/,800/0/default.jpg",
+                "full": "https://rosetta.slv.vic.gov.au/iiif/2/{v0}:{v1}.jpg/full/1600,/0/default.jpg",
+                "page": "https://viewer.slv.vic.gov.au/?entity={v0}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 19. Canterbury Maps — New Zealand Historic Oblique Archive (1926–2004, CC-BY)
+# ---------------------------------------------------------------------------
+def build_ecan(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[19/21] Building Canterbury Maps — New Zealand Historic Oblique Archive (CC-BY 3.0 NZ)...")
+    cache_file = raw_cache / "ecan_oblique_raw.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        features = []
+        offset = 0
+        page_size = 1000
+        where_clause = "DISPLAY IS NOT NULL AND LICENSE LIKE '%creativecommons%' AND DATE_TAKEN < TIMESTAMP '2005-01-01 00:00:00'"
+        while True:
+            params = urllib.parse.urlencode({
+                "where": where_clause,
+                "outFields": "OBJECTID,PHOTO_ID,DATE_TAKEN,DESCRIPTION,TAKEN_BY,DIRECTION,CATCHMENT,THUMBNAIL,DISPLAY",
+                "outSR": "4326",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "f": "json",
+            })
+            url = f"{ECAN_OBLIQUE_URL}?{params}"
+            last_err = None
+            data = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=35) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"ECan fetch failed at offset {offset}: {last_err}")
+            batch = data.get("features") or []
+            if not batch:
+                break
+            features.extend(batch)
+            print(f"    ECan NZ fetched {len(features):,} CC-BY oblique photos...")
+            if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    marker = "\\Historic_Flood_Imagery\\"
+    buckets = defaultdict(list)
+    seen = set()
+
+    for ft in features:
+        attrs = ft.get("attributes") or {}
+        geom = ft.get("geometry") or {}
+        oid = attrs.get("OBJECTID")
+        if oid is None:
+            continue
+        pid = str(oid)
+        if pid in seen:
+            continue
+
+        paths = geom.get("paths") or []
+        pts = paths[0] if paths and isinstance(paths[0], list) else []
+        if not pts:
+            continue
+        mid = pts[len(pts) // 2]
+        try:
+            lng = round(float(mid[0]), 6)
+            lat = round(float(mid[1]), 6)
+        except Exception:
+            continue
+        if not (-47.5 <= lat <= -41.0 and 168.0 <= lng <= 175.5):
+            continue
+
+        disp_raw = str(attrs.get("DISPLAY") or "").strip()
+        thumb_raw = str(attrs.get("THUMBNAIL") or disp_raw).strip()
+        if marker not in disp_raw:
+            continue
+        disp_rel = disp_raw.split(marker, 1)[1].split("&")[0].strip()
+        thumb_rel = thumb_raw.split(marker, 1)[1].split("&")[0].strip() if marker in thumb_raw else disp_rel
+        # Skip known missing date folder on ECan proxy and extra-dot filenames rejected by IIS
+        if disp_rel.startswith("19800601\\"):
+            continue
+        disp_base = disp_rel.split("\\")[-1]
+        thumb_base = thumb_rel.split("\\")[-1]
+        if disp_base.count(".") != 1 or thumb_base.count(".") != 1:
+            continue
+        if not disp_base.lower().endswith((".jpg", ".jpeg", ".png")):
+            continue
+
+        seen.add(pid)
+        t_enc = urllib.parse.quote(thumb_rel, safe="")
+        d_enc = urllib.parse.quote(disp_rel, safe="")
+        img_key = f"{t_enc}|{d_enc}"
+
+        desc = clean_str(attrs.get("DESCRIPTION"), max_len=155)
+        catchment = clean_str(attrs.get("CATCHMENT"), max_len=55)
+        taken_by = clean_str(attrs.get("TAKEN_BY"), max_len=55)
+        direction = clean_str(attrs.get("DIRECTION"), max_len=25)
+        photo_code = clean_str(attrs.get("PHOTO_ID"), max_len=30)
+
+        title = desc or (f"{catchment} Oblique Aerial #{photo_code or pid}" if catchment else f"Canterbury Oblique #{photo_code or pid}")
+        dt_ms = attrs.get("DATE_TAKEN")
+        year = None
+        year_label = "Undated"
+        if isinstance(dt_ms, (int, float)):
+            try:
+                dt = datetime.datetime.fromtimestamp(dt_ms / 1000.0, datetime.timezone.utc)
+                if 1900 <= dt.year <= 2026:
+                    year = dt.year
+                    year_label = dt.strftime("%Y-%m-%d")
+            except Exception:
+                pass
+
+        notes_parts = [f"{catchment}, Canterbury, NZ" if catchment else "Canterbury, New Zealand"]
+        if direction:
+            notes_parts.append(f"Facing {direction}")
+        if taken_by:
+            notes_parts.append(taken_by)
+        notes_parts.append("CC-BY 3.0 NZ")
+        notes = clean_str(" · ".join(notes_parts), max_len=170)
+
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1001, 806, img_key, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ecan",
+        "title": "Canterbury Maps — New Zealand Historic Oblique Archive (1926–2004)",
+        "shortTitle": "Canterbury Maps (New Zealand)",
+        "badge": "NZ",
+        "city": "Christchurch & Canterbury, New Zealand",
+        "sourceUrl": "https://canterburymaps.govt.nz/",
+        "publisher": "Environment Canterbury Regional Council / Canterbury Maps (CC-BY 3.0 NZ)",
+        "rights": (
+            "Geolocated historical oblique aerial photographs (1926–2004) of Christchurch, Banks Peninsula, Canterbury Plains "
+            "and Southern Alps published by Environment Canterbury under Creative Commons Attribution 3.0 New Zealand (CC-BY 3.0 NZ)."
+        ),
+        "center": [-43.5321, 172.6362],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://apps.canterburymaps.govt.nz/FileHandler/proxy.ashx?url=nothing&filename=%5CHistoric_Flood_Imagery%5C{v0}",
+                "preview": "https://apps.canterburymaps.govt.nz/FileHandler/proxy.ashx?url=nothing&filename=%5CHistoric_Flood_Imagery%5C{v1}&ccby=Environment%20Canterbury",
+                "full": "https://apps.canterburymaps.govt.nz/FileHandler/proxy.ashx?url=nothing&filename=%5CHistoric_Flood_Imagery%5C{v1}&ccby=Environment%20Canterbury",
+                "page": "https://canterburymaps.govt.nz/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 20. Our Town Stories — Edinburgh City Libraries (Scotland)
+# ---------------------------------------------------------------------------
+def build_ourtownstories(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[20/21] Building Our Town Stories — Edinburgh City Libraries (Scotland)...")
+    img_cache = raw_cache / "ots_images.json" if raw_cache else None
+    nt_cache = raw_cache / "ots_nowandthen.json" if raw_cache else None
+
+    def fetch_ots(endpoint: str, cfile: Path | None) -> dict:
+        if cfile and cfile.exists():
+            print(f"  Using cached {cfile.name} ({cfile.stat().st_size / (1024*1024):.2f} MB)")
+            return json.loads(cfile.read_text(encoding="utf-8"))
+        url = f"{OTS_BASE_URL}{endpoint}"
+        print(f"  Downloading {url} ...")
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "HistoricalPhotoTimeMachine/1.0 (+https://github.com/kevinrose42/timemachine)",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = resp.read()
+        if cfile:
+            cfile.parent.mkdir(parents=True, exist_ok=True)
+            cfile.write_bytes(data)
+        return json.loads(data.decode("utf-8"))
+
+    imgs_raw = fetch_ots("/wp-json/otsmap/v1/image", img_cache)
+    nt_raw = fetch_ots("/wp-json/otsmap/v1/nowandthen", nt_cache)
+
+    img_prefix = "https://www.ourtownstories.co.uk/wp-content/uploads/otsmaps/images/"
+
+    def rel_img(u: str) -> str:
+        s = str(u or "").strip()
+        if not s:
+            return ""
+        if s.startswith(img_prefix):
+            return s[len(img_prefix):]
+        if s.startswith("http://") or s.startswith("https://") or s.startswith("/"):
+            return ""
+        return s
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    combined = [("image", o) for o in (imgs_raw.get("objects") or [])] + [
+        ("nowandthen", o) for o in (nt_raw.get("objects") or [])
+    ]
+
+    for kind, o in combined:
+        oid = o.get("id")
+        if oid is None:
+            continue
+        pid = f"{'nt' if kind == 'nowandthen' else 'img'}_{oid}"
+        if pid in seen:
+            continue
+        try:
+            lat = round(float(o.get("lat")), 6)
+            lng = round(float(o.get("long")), 6)
+        except Exception:
+            continue
+        if not (55.75 <= lat <= 56.10 and -3.60 <= lng <= -2.95):
+            continue
+
+        if kind == "nowandthen":
+            full_rel = rel_img(o.get("old_image_url_1000") or o.get("old_image"))
+            thumb_rel = rel_img(o.get("old_image_url_300")) or full_rel
+        else:
+            full_rel = rel_img(o.get("image_url_1000") or o.get("image"))
+            thumb_rel = rel_img(o.get("image_url_300") or o.get("image_url_240")) or full_rel
+
+        if not full_rel or "|" in full_rel or "|" in thumb_rel:
+            continue
+
+        seen.add(pid)
+        title = clean_str(o.get("title"), max_len=155) or f"Edinburgh #{oid}"
+        year = extract_year(o.get("year")) or extract_year_from_title(title)
+        year_label = str(year) if year else "Undated"
+        if kind == "nowandthen" and o.get("year_new"):
+            year_label = f"{year_label} (Then & Now)" if year else "Then & Now"
+
+        author = clean_str(o.get("author"), max_len=60)
+        desc = clean_str(o.get("description"), max_len=150)
+        notes_parts = ["Edinburgh, Scotland"]
+        if author and author.lower() not in ("unknown", "unidentified", "n/a"):
+            notes_parts.append(author)
+        if desc:
+            notes_parts.append(desc)
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+        slug = clean_str(o.get("slug"), max_len=100) or str(oid)
+        img_key = f"{thumb_rel}|{full_rel}" if thumb_rel != full_rel else full_rel
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1000, 750, img_key, None, slug])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ourtownstories",
+        "title": "Our Town Stories — Edinburgh City Libraries",
+        "shortTitle": "Our Town Stories (Edinburgh)",
+        "badge": "EDI",
+        "city": "Edinburgh, Scotland",
+        "sourceUrl": "https://www.ourtownstories.co.uk/",
+        "publisher": "Edinburgh City Libraries — Capital Collections (Our Town Stories)",
+        "rights": (
+            "Geolocated historical photographs and Then & Now landmarks of Edinburgh from Edinburgh City Libraries' "
+            "Capital Collections via Our Town Stories (ourtownstories.co.uk). Rights remain with Edinburgh Libraries and credited photographers."
+        ),
+        "center": [55.9533, -3.1883],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(combined), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "pageTemplate": "https://www.ourtownstories.co.uk/image/{p}",
+        "urlRules": {
+            "default": {
+                "thumb": "https://www.ourtownstories.co.uk/wp-content/uploads/otsmaps/images/{v0}",
+                "preview": "https://www.ourtownstories.co.uk/wp-content/uploads/otsmaps/images/{v1}",
+                "full": "https://www.ourtownstories.co.uk/wp-content/uploads/otsmaps/images/{v1}",
+                "page": "https://www.ourtownstories.co.uk/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 21. Archives Municipales de Saint-Maur-des-Fossés — Greater Paris Postcards
+# ---------------------------------------------------------------------------
+def build_saintmaur(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[21/21] Building Archives Municipales de Saint-Maur-des-Fossés (Greater Paris Postcards)...")
+    cache_file = raw_cache / "saintmaur_raw.json" if raw_cache else None
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)")
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = []
+        offset = 0
+        limit = 100
+        while True:
+            params = urllib.parse.urlencode({
+                "where": "geopoint IS NOT NULL",
+                "limit": str(limit),
+                "offset": str(offset),
+            })
+            url = f"{SAINTMAUR_ODS_URL}?{params}"
+            last_err = None
+            data = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=25) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"Saint-Maur fetch failed at offset {offset}: {last_err}")
+            batch = data.get("results") or []
+            if not batch:
+                break
+            records.extend(batch)
+            if len(batch) < limit or len(records) >= int(data.get("total_count") or 0):
+                break
+            offset += len(batch)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for rec in records:
+        gp = rec.get("geopoint")
+        fobj = rec.get("file")
+        if not isinstance(gp, dict) or not isinstance(fobj, dict):
+            continue
+        file_id = str(fobj.get("id") or "").strip()
+        if not file_id:
+            continue
+        try:
+            lat = round(float(gp.get("lat")), 6)
+            lng = round(float(gp.get("lon")), 6)
+        except Exception:
+            continue
+        if not (48.75 <= lat <= 48.86 and 2.43 <= lng <= 2.55):
+            continue
+
+        cote = rec.get("cote")
+        pid = f"3fi{cote}" if cote is not None else file_id[:12]
+        if pid in seen:
+            pid = f"{pid}_{file_id[:6]}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+
+        nom = clean_str(rec.get("nom"), max_len=150)
+        lieu = clean_str(rec.get("lieu"), max_len=90)
+        quartier = clean_str(rec.get("quartier"), max_len=55)
+        adresse = clean_str(rec.get("adresse"), max_len=80)
+        theme = clean_str(rec.get("theme"), max_len=55)
+        source = clean_str(rec.get("source"), max_len=65)
+
+        title = nom or lieu or (f"{quartier} — Carte postale #{pid}" if quartier else f"Saint-Maur-des-Fossés #{pid}")
+        year = extract_year(rec.get("date")) or extract_year_from_title(title)
+        year_label = clean_str(rec.get("date"), max_len=24) or (str(year) if year else "Early 1900s")
+
+        notes_parts = [f"{quartier}, Saint-Maur-des-Fossés (Greater Paris)" if quartier else "Saint-Maur-des-Fossés (Greater Paris)"]
+        if lieu and lieu.lower() not in title.lower():
+            notes_parts.append(lieu)
+        if adresse:
+            notes_parts.append(adresse)
+        if theme:
+            notes_parts.append(theme)
+        if source:
+            notes_parts.append(source)
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        w = int(fobj.get("width") or 800)
+        h = int(fobj.get("height") or 600)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, w, h, file_id, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "saintmaur",
+        "title": "Archives Municipales de Saint-Maur-des-Fossés — Greater Paris Postcards",
+        "shortTitle": "Saint-Maur-des-Fossés (Greater Paris)",
+        "badge": "IDF",
+        "city": "Saint-Maur-des-Fossés (Greater Paris), France",
+        "sourceUrl": "https://data.opendatasoft.com/explore/dataset/photos-archives-municipales-regule@saint-maur/information/",
+        "publisher": "Archives Municipales de la Ville de Saint-Maur-des-Fossés (Licence Ouverte / Open Data France)",
+        "rights": (
+            "Geolocated historical postcards and photographs from the Municipal Archives of Saint-Maur-des-Fossés "
+            "(Val-de-Marne, Greater Paris) published as open data via Opendatasoft."
+        ),
+        "center": [48.7995, 2.4935],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/photos-archives-municipales-regule@saint-maur/files/{v}",
+                "preview": "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/photos-archives-municipales-regule@saint-maur/files/{v}",
+                "full": "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/photos-archives-municipales-regule@saint-maur/files/{v}",
+                "page": "https://data.opendatasoft.com/explore/dataset/photos-archives-municipales-regule@saint-maur/table/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -2325,6 +3411,12 @@ BUILDERS = {
     "photogrammar": build_photogrammar,
     "fortepan": build_fortepan,
     "curatescape": build_curatescape,
+    "dimu": build_dimu,
+    "europeana": build_europeana,
+    "slvcua": build_slvcua,
+    "ecan": build_ecan,
+    "ourtownstories": build_ourtownstories,
+    "saintmaur": build_saintmaur,
 }
 
 

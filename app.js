@@ -30,9 +30,15 @@
     smapshot: { label: "sMapshot — Switzerland & Central Europe", center: { lat: 46.8182, lng: 8.2275 }, zoom: 8 },
     fortepan: { label: "Fortepan — Budapest & Hungary", center: { lat: 47.4979, lng: 19.0402 }, zoom: 12 },
     oldams: { label: "OldAMS — Stadsarchief Amsterdam", center: { lat: 52.3676, lng: 4.9041 }, zoom: 13 },
+    dimu: { label: "DigitaltMuseum — Norway Historical Photos", center: { lat: 60.8, lng: 9.8 }, zoom: 6 },
+    europeana: { label: "Europeana — Open European Heritage", center: { lat: 47.2, lng: 14.5 }, zoom: 5 },
+    ourtownstories: { label: "Our Town Stories — Edinburgh City Libraries", center: { lat: 55.9533, lng: -3.1883 }, zoom: 13 },
+    saintmaur: { label: "Saint-Maur-des-Fossés — Greater Paris Postcards", center: { lat: 48.7995, lng: 2.4935 }, zoom: 13 },
     imaginerio: { label: "imagineRio — Rio de Janeiro", center: { lat: -22.9122, lng: -43.1800 }, zoom: 13 },
     smvk: { label: "K-samsök — World Culture Museums (Sweden & Asia)", center: { lat: 39.92, lng: 116.39 }, zoom: 4 },
+    slvcua: { label: "State Library Victoria — Melbourne & Victoria", center: { lat: -37.8136, lng: 144.9631 }, zoom: 12 },
     oldperth: { label: "OldPerth — State Library of Western Australia", center: { lat: -31.9523, lng: 115.8613 }, zoom: 13 },
+    ecan: { label: "Canterbury Maps — New Zealand Oblique Archive", center: { lat: -43.5321, lng: 172.6362 }, zoom: 9 },
   };
 
   const PIN_COLORS = {
@@ -48,7 +54,13 @@
     curatescape: { background: "#1e40af", borderColor: "#1e3a8a", glyphColor: "#fff" },
     smapshot: { background: "#0d9488", borderColor: "#115e59", glyphColor: "#fff" },
     fortepan: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
+    dimu: { background: "#1d4f91", borderColor: "#133663", glyphColor: "#fff" },
+    europeana: { background: "#3730a3", borderColor: "#262075", glyphColor: "#fff" },
+    ourtownstories: { background: "#7e22ce", borderColor: "#581c87", glyphColor: "#fff" },
+    saintmaur: { background: "#b91c3c", borderColor: "#88132c", glyphColor: "#fff" },
+    slvcua: { background: "#047857", borderColor: "#065f46", glyphColor: "#fff" },
     oldperth: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
+    ecan: { background: "#0e7490", borderColor: "#155e75", glyphColor: "#fff" },
     imaginerio: { background: "#be185d", borderColor: "#831843", glyphColor: "#fff" },
     smvk: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
   };
@@ -66,13 +78,10 @@
   }
 
   class ExternalMapPhoto {
-    constructor(col, filename, catalogId, width, height, lat, lng, title, description, date, ruleKey, pageToken) {
+    constructor(col, filename, catalogId, lat, lng, title, description, date, ruleKey, pageToken) {
       this._col = col;
-      this._ext = true;
       this.filename = filename;
       this.catalogId = catalogId;
-      this.width = width;
-      this.height = height;
       this.lat = lat;
       this.lng = lng;
       this.title = title;
@@ -81,6 +90,10 @@
       this._r = ruleKey;
       this._pt = pageToken;
       this._alignment = null;
+    }
+
+    get _ext() {
+      return true;
     }
 
     get id() {
@@ -104,6 +117,17 @@
       if (this._col === "photogrammar" && this.description) {
         const parts = this.description.split(" · ");
         if (parts.length > 1 && parts[1].trim()) return parts[1].trim();
+      }
+      if (
+        (this._col === "dimu" ||
+          this._col === "europeana" ||
+          this._col === "slvcua" ||
+          this._col === "ecan" ||
+          this._col === "saintmaur") &&
+        this.description
+      ) {
+        const place = this.description.split(" · ")[0].trim();
+        if (place) return place;
       }
       const a = externalArchiveMeta.get(this._col);
       return getLocationLabel(this._col, this.lat, this.lng, a && a.city);
@@ -158,6 +182,12 @@
       case "photogrammar": return "Library of Congress Record";
       case "fortepan": return "Fortepan Photo Page";
       case "curatescape": return "Curatescape Story Page";
+      case "dimu": return "DigitaltMuseum Record";
+      case "europeana": return "Europeana Record";
+      case "slvcua": return "State Library Victoria Viewer";
+      case "ecan": return "Canterbury Maps Portal";
+      case "ourtownstories": return "Our Town Stories Page";
+      case "saintmaur": return "Saint-Maur Open Data";
       default: return "Library Record";
     }
   }
@@ -253,20 +283,15 @@
         const title = row[1] || filename;
         const yearLabel = row[2] || "Undated";
         const notes = row[4] || "";
-        const thumbW = row[5] || 400;
-        const thumbH = row[6] || 300;
         const slashPos = filename.lastIndexOf("/");
         const baseName = slashPos >= 0 ? filename.slice(slashPos + 1) : filename;
         const catalogId = baseName.replace(/\.(jpg|jpeg|png|gif)$/i, "");
-        const estFullH = Math.round((thumbH * 1000) / Math.max(thumbW, 1));
 
         allPhotos.push(
           new ExternalMapPhoto(
             "opensfhistory",
             filename,
             catalogId,
-            1000,
-            estFullH,
             lat,
             lng,
             title,
@@ -317,8 +342,6 @@
         const title = row[1] || pid;
         const yearLabel = row[2] || "Undated";
         const notes = row[4] || "";
-        const w = row[5] || 600;
-        const h = row[6] || 450;
         const imgKey = row[7] != null && row[7] !== "" ? String(row[7]) : pid;
         const ruleKey = row[8] || null;
         const pageToken = row[9] || null;
@@ -328,8 +351,6 @@
             slug,
             imgKey,
             pid,
-            w,
-            h,
             lat,
             lng,
             title,

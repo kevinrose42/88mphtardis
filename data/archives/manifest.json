@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T18:04:12Z",
-  "totalGeolocated": 667212,
-  "totalLocations": 299625,
+  "generatedAt": "2026-12-01T19:23:17Z",
+  "totalGeolocated": 758745,
+  "totalLocations": 311654,
   "archives": [
     {
       "slug": "oldsf",
@@ -254,6 +254,114 @@
       "geolocatedCount": 8204,
       "uniqueLocationCount": 7950,
       "sizeBytes": 1842904
+    },
+    {
+      "slug": "dimu",
+      "file": "data/archives/dimu.json",
+      "title": "DigitaltMuseum \u2014 Norway Historical Photos",
+      "shortTitle": "DigitaltMuseum (Norway)",
+      "badge": "NO",
+      "city": "Oslo, Bergen, Trondheim & Norway",
+      "sourceUrl": "https://digitaltmuseum.no/",
+      "center": [
+        60.8,
+        9.8
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 40000,
+      "geolocatedCount": 39764,
+      "uniqueLocationCount": 3573,
+      "sizeBytes": 7371652
+    },
+    {
+      "slug": "europeana",
+      "file": "data/archives/europeana.json",
+      "title": "Europeana \u2014 Open European Historical Photography",
+      "shortTitle": "Europeana (European Heritage)",
+      "badge": "EU",
+      "city": "Italy, Netherlands, Greece, Germany, Croatia, Finland, Spain & Austria",
+      "sourceUrl": "https://www.europeana.eu/",
+      "center": [
+        47.2,
+        14.5
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 35926,
+      "geolocatedCount": 28486,
+      "uniqueLocationCount": 2093,
+      "sizeBytes": 10967353
+    },
+    {
+      "slug": "slvcua",
+      "file": "data/archives/slvcua.json",
+      "title": "State Library Victoria \u2014 Melbourne & Victoria Streetscapes (1970s CUA)",
+      "shortTitle": "State Library Victoria (Melbourne)",
+      "badge": "MEL",
+      "city": "Melbourne & Victoria, Australia",
+      "sourceUrl": "https://lab.slv.vic.gov.au/articles/geolocating-photos-cua",
+      "center": [
+        -37.8136,
+        144.9631
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 18603,
+      "geolocatedCount": 18601,
+      "uniqueLocationCount": 2265,
+      "sizeBytes": 4790150
+    },
+    {
+      "slug": "ecan",
+      "file": "data/archives/ecan.json",
+      "title": "Canterbury Maps \u2014 New Zealand Historic Oblique Archive (1926\u20132004)",
+      "shortTitle": "Canterbury Maps (New Zealand)",
+      "badge": "NZ",
+      "city": "Christchurch & Canterbury, New Zealand",
+      "sourceUrl": "https://canterburymaps.govt.nz/",
+      "center": [
+        -43.5321,
+        172.6362
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 4773,
+      "geolocatedCount": 2245,
+      "uniqueLocationCount": 2225,
+      "sizeBytes": 884563
+    },
+    {
+      "slug": "ourtownstories",
+      "file": "data/archives/ourtownstories.json",
+      "title": "Our Town Stories \u2014 Edinburgh City Libraries",
+      "shortTitle": "Our Town Stories (Edinburgh)",
+      "badge": "EDI",
+      "city": "Edinburgh, Scotland",
+      "sourceUrl": "https://www.ourtownstories.co.uk/",
+      "center": [
+        55.9533,
+        -3.1883
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 1380,
+      "geolocatedCount": 1367,
+      "uniqueLocationCount": 1338,
+      "sizeBytes": 574963
+    },
+    {
+      "slug": "saintmaur",
+      "file": "data/archives/saintmaur.json",
+      "title": "Archives Municipales de Saint-Maur-des-Foss\u00e9s \u2014 Greater Paris Postcards",
+      "shortTitle": "Saint-Maur-des-Foss\u00e9s (Greater Paris)",
+      "badge": "IDF",
+      "city": "Saint-Maur-des-Foss\u00e9s (Greater Paris), France",
+      "sourceUrl": "https://data.opendatasoft.com/explore/dataset/photos-archives-municipales-regule@saint-maur/information/",
+      "center": [
+        48.7995,
+        2.4935
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 1072,
+      "geolocatedCount": 1070,
+      "uniqueLocationCount": 535,
+      "sizeBytes": 287990
     }
   ]
 }

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta
     name="description"
-    content="Interactive Google Maps explorer combining 715,000+ geolocated historical photographs across 6 continents from PastVu World Cities, OldPhilly, sMapshot (Switzerland &amp; Europe), Photogrammar (LOC FSA-OWI), OldNYC (NYPL), OpenSFHistory, Fortepan (Budapest &amp; Hungary), OldAMS (Amsterdam), OldTO (Toronto), Yesterdays, OldSF, OldPerth, Curatescape (15 Historic Cities), imagineRio, K-samsök (SMVK), Menlo Park, and Santa Cruz Public Libraries."
+    content="Interactive Google Maps explorer combining 800,000+ geolocated historical photographs across 25 open archives on all 6 inhabited continents: PastVu World Cities, OldPhilly, sMapshot, Photogrammar (LOC FSA-OWI), OldNYC, OpenSFHistory, Fortepan, OldAMS, DigitaltMuseum (Norway), Europeana, OldTO, State Library Victoria (Melbourne), Yesterdays, OldSF, OldPerth, Curatescape, imagineRio, Canterbury Maps (New Zealand), K-samsök (SMVK), Our Town Stories (Edinburgh), Saint-Maur-des-Fossés, Menlo Park, and Santa Cruz Public Libraries."
   />
   <title>Historical Photo Map — Global Archival Explorer</title>
-  <link rel="stylesheet" href="style.css?v=20261201a" />
+  <link rel="stylesheet" href="style.css?v=20261201b" />
 </head>
 <body>
   <header>
@@ -40,6 +40,10 @@
           <option value="smapshot">sMapshot — Switzerland &amp; Central Europe</option>
           <option value="fortepan">Fortepan — Budapest &amp; Hungary</option>
           <option value="oldams">OldAMS — Stadsarchief Amsterdam</option>
+          <option value="dimu">DigitaltMuseum — Norway Historical Photos</option>
+          <option value="europeana">Europeana — Open European Heritage</option>
+          <option value="ourtownstories">Our Town Stories — Edinburgh City Libraries</option>
+          <option value="saintmaur">Saint-Maur-des-Fossés — Greater Paris Postcards</option>
         </optgroup>
         <optgroup label="South America">
           <option value="imaginerio">imagineRio — Rio de Janeiro</option>
@@ -48,7 +52,9 @@
           <option value="smvk">K-samsök — World Culture Museums (Sweden &amp; Asia)</option>
         </optgroup>
         <optgroup label="Australia &amp; Oceania">
+          <option value="slvcua">State Library Victoria — Melbourne &amp; Victoria</option>
           <option value="oldperth">OldPerth — State Library of Western Australia</option>
+          <option value="ecan">Canterbury Maps — New Zealand Oblique Archive</option>
         </optgroup>
       </select>
       <button id="filter-aligned-btn" class="hdr-btn" type="button" aria-pressed="false" title="Filter map pins to Street View aligned landmarks">
@@ -134,6 +140,6 @@
 
   <script src="config.js"></script>
   <script src="data/alignments.js?v=20261114v40650"></script>
-  <script src="app.js?v=20261201a"></script>
+  <script src="app.js?v=20261201b"></script>
 </body>
 </html>
