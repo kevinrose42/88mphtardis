@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T19:23:17Z",
-  "totalGeolocated": 758745,
-  "totalLocations": 311654,
+  "generatedAt": "2026-12-01T20:17:18Z",
+  "totalGeolocated": 815994,
+  "totalLocations": 315208,
   "archives": [
     {
       "slug": "oldsf",
@@ -362,6 +362,60 @@
       "geolocatedCount": 1070,
       "uniqueLocationCount": 535,
       "sizeBytes": 287990
+    },
+    {
+      "slug": "albertkahn",
+      "file": "data/archives/albertkahn.json",
+      "title": "Archives de la Plan\u00e8te \u2014 Mus\u00e9e Albert-Kahn",
+      "shortTitle": "Archives de la Plan\u00e8te (Albert-Kahn)",
+      "badge": "AKM",
+      "city": "Boulogne-Billancourt & 50+ Countries Worldwide",
+      "sourceUrl": "https://opendata.hauts-de-seine.fr/explore/dataset/archives-de-la-planete/information/",
+      "center": [
+        36.0,
+        18.0
+      ],
+      "zoom": 3,
+      "totalCatalogPhotos": 54998,
+      "geolocatedCount": 53194,
+      "uniqueLocationCount": 1775,
+      "sizeBytes": 11481813
+    },
+    {
+      "slug": "portadelaide",
+      "file": "data/archives/portadelaide.json",
+      "title": "Port Adelaide Enfield Local History Photo Collection",
+      "shortTitle": "Port Adelaide Enfield (South Australia)",
+      "badge": "ADL",
+      "city": "Port Adelaide & Enfield, South Australia",
+      "sourceUrl": "https://data.sa.gov.au/data/dataset/historical-photos-of-the-city-of-port-adelaide-enfield",
+      "center": [
+        -34.8436,
+        138.5066
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 2889,
+      "geolocatedCount": 2889,
+      "uniqueLocationCount": 1212,
+      "sizeBytes": 889514
+    },
+    {
+      "slug": "archivalidaho",
+      "file": "data/archives/archivalidaho.json",
+      "title": "University of Idaho Library \u2014 Archival Idaho Photographs",
+      "shortTitle": "Archival Idaho (U of Idaho Library)",
+      "badge": "ID",
+      "city": "Idaho & U.S. Forest Service Pacific Northwest",
+      "sourceUrl": "https://www.lib.uidaho.edu/digital/archivalidaho/",
+      "center": [
+        45.4,
+        -114.8
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 1166,
+      "geolocatedCount": 1166,
+      "uniqueLocationCount": 567,
+      "sizeBytes": 410314
     }
   ]
 }

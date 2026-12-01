@@ -34,6 +34,9 @@
     europeana: { label: "Europeana — Open European Heritage", center: { lat: 47.2, lng: 14.5 }, zoom: 5 },
     ourtownstories: { label: "Our Town Stories — Edinburgh City Libraries", center: { lat: 55.9533, lng: -3.1883 }, zoom: 13 },
     saintmaur: { label: "Saint-Maur-des-Fossés — Greater Paris Postcards", center: { lat: 48.7995, lng: 2.4935 }, zoom: 13 },
+    albertkahn: { label: "Archives de la Planète — Musée Albert-Kahn", center: { lat: 36.0, lng: 18.0 }, zoom: 3 },
+    portadelaide: { label: "Port Adelaide Enfield — South Australia", center: { lat: -34.8436, lng: 138.5066 }, zoom: 13 },
+    archivalidaho: { label: "Archival Idaho — University of Idaho Library", center: { lat: 45.4, lng: -114.8 }, zoom: 6 },
     imaginerio: { label: "imagineRio — Rio de Janeiro", center: { lat: -22.9122, lng: -43.1800 }, zoom: 13 },
     smvk: { label: "K-samsök — World Culture Museums (Sweden & Asia)", center: { lat: 39.92, lng: 116.39 }, zoom: 4 },
     slvcua: { label: "State Library Victoria — Melbourne & Victoria", center: { lat: -37.8136, lng: 144.9631 }, zoom: 12 },
@@ -58,6 +61,9 @@
     europeana: { background: "#3730a3", borderColor: "#262075", glyphColor: "#fff" },
     ourtownstories: { background: "#7e22ce", borderColor: "#581c87", glyphColor: "#fff" },
     saintmaur: { background: "#b91c3c", borderColor: "#88132c", glyphColor: "#fff" },
+    albertkahn: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
+    portadelaide: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
+    archivalidaho: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
     slvcua: { background: "#047857", borderColor: "#065f46", glyphColor: "#fff" },
     oldperth: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
     ecan: { background: "#0e7490", borderColor: "#155e75", glyphColor: "#fff" },
@@ -123,7 +129,10 @@
           this._col === "europeana" ||
           this._col === "slvcua" ||
           this._col === "ecan" ||
-          this._col === "saintmaur") &&
+          this._col === "saintmaur" ||
+          this._col === "albertkahn" ||
+          this._col === "portadelaide" ||
+          this._col === "archivalidaho") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -188,6 +197,9 @@
       case "ecan": return "Canterbury Maps Portal";
       case "ourtownstories": return "Our Town Stories Page";
       case "saintmaur": return "Saint-Maur Open Data";
+      case "albertkahn": return "Albert-Kahn Open Data";
+      case "portadelaide": return "PAE Local History Flickr";
+      case "archivalidaho": return "U of Idaho Digital Page";
       default: return "Library Record";
     }
   }
@@ -1081,7 +1093,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261130c");
+      const resp = await fetch("data/archives/manifest.json?v=20261201c");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1097,7 +1109,7 @@
       await Promise.allSettled(
         entries.map(async (entry) => {
           try {
-            const r = await fetch(`${entry.file}?v=20261130c`);
+            const r = await fetch(`${entry.file}?v=20261201c`);
             if (!r.ok) return;
             const arc = await r.json();
             if (hydrateExternalArchive(arc) > 0) {

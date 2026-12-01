@@ -3396,6 +3396,493 @@ def build_saintmaur(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 21. Archives de la Planete — Musee Albert-Kahn (Global, 1909–1937 Autochromes)
+# ---------------------------------------------------------------------------
+def build_albertkahn(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[21/23] Building Archives de la Planète (Musée Albert-Kahn)...")
+    base_api = "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/archives-de-la-planete@hauts-de-seine"
+    select_cols = (
+        "identifiant_fakir,numero_d_inventaire,legende_originale_titre,legende_revisee,"
+        "lieu,date_de_prise_de_vue,operateur,mission_serie,procede_technique,pays,ville,"
+        "geo_point,photo_ftp,licence_reutilisation_1"
+    )
+    export_url = (
+        f"{base_api}/exports/jsonl?"
+        + urllib.parse.urlencode(
+            {
+                "select": select_cols,
+                "where": "geo_point is not null and photo_ftp is not null",
+            }
+        )
+    )
+    raw_bytes = fetch_bytes(
+        export_url,
+        raw_cache / "albertkahn_exports.jsonl" if raw_cache else None,
+        timeout=180,
+    )
+
+    total_catalog = 54998
+    try:
+        meta = json.loads(fetch_bytes(f"{base_api}/records?limit=0", timeout=20).decode("utf-8"))
+        if isinstance(meta.get("total_count"), int) and meta["total_count"] > 0:
+            total_catalog = meta["total_count"]
+    except Exception:
+        pass
+
+    def tidy(val, max_len: int = 0) -> str:
+        if val is None:
+            return ""
+        s = re.sub(r"<[^>]+>", " ", str(val))
+        s = re.sub(r"https?://\S+", "", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        return clean_str(s, max_len)
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for line in raw_bytes.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except Exception:
+            continue
+
+        lic = str(rec.get("licence_reutilisation_1") or "")
+        if "Librement réutilisable" not in lic:
+            continue
+
+        gp = rec.get("geo_point") or {}
+        if not isinstance(gp, dict):
+            continue
+        try:
+            lat = round(float(gp.get("lat")), 6)
+            lng = round(float(gp.get("lon")), 6)
+        except Exception:
+            continue
+        if (abs(lat) < 0.01 and abs(lng) < 0.01) or not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+            continue
+
+        pf = rec.get("photo_ftp") or {}
+        if not isinstance(pf, dict):
+            continue
+        img_id = str(pf.get("id") or "").strip()
+        if not img_id and pf.get("url"):
+            img_id = str(pf.get("url")).rstrip("/").rsplit("/", 1)[-1]
+        if not re.fullmatch(r"[a-f0-9]{16,64}", img_id):
+            continue
+
+        pid = tidy(rec.get("identifiant_fakir"), 32) or img_id[:16]
+        if pid in seen:
+            continue
+        seen.add(pid)
+
+        try:
+            w = int(pf.get("width") or 800)
+            h = int(pf.get("height") or 600)
+        except Exception:
+            w, h = 800, 600
+        if w <= 0 or h <= 0:
+            w, h = 800, 600
+
+        rev = tidy(rec.get("legende_revisee"), 160)
+        orig = tidy(rec.get("legende_originale_titre"), 160)
+        lieu_str = tidy(rec.get("lieu"), 100)
+        ville = tidy(rec.get("ville"), 50)
+        pays = tidy(rec.get("pays"), 40)
+
+        title = rev or orig or lieu_str or ville or pays or f"Archives de la Planète {pid}"
+
+        date_raw = tidy(rec.get("date_de_prise_de_vue"), 32)
+        yr = None
+        year_label = ""
+        m_compact = re.match(r"^(19[0-3]\d)(\d{2})(\d{2})$", date_raw)
+        if m_compact:
+            y_s, m_s, d_s = m_compact.groups()
+            yr = int(y_s)
+            year_label = f"{y_s}-{m_s}-{d_s}"
+        else:
+            m_yr = re.search(r"\b(19[0-4]\d)\b", date_raw)
+            if m_yr:
+                cand_yr = int(m_yr.group(1))
+                if 1900 <= cand_yr <= 1945:
+                    yr = cand_yr
+                    year_label = date_raw
+        if yr is None:
+            mission_str = tidy(rec.get("mission_serie"), 80)
+            m_mis = re.search(r"\b(19[0-3]\d)\b", mission_str)
+            if m_mis:
+                yr = int(m_mis.group(1))
+                year_label = f"c. {yr}"
+            elif not date_raw or re.fullmatch(r"[\d\s\-/?.]+", date_raw) or re.match(r"^sans date", date_raw, re.I) or re.search(r"\b20\d{2,6}\b", date_raw):
+                year_label = "1909–1931"
+            else:
+                year_label = date_raw
+
+        if ville and pays:
+            loc_label = f"{ville}, {pays}"
+        elif lieu_str:
+            loc_label = lieu_str
+        else:
+            loc_label = pays or "Archives de la Planète"
+
+        op_raw = rec.get("operateur")
+        if isinstance(op_raw, list):
+            op_str = ", ".join(tidy(x, 40) for x in op_raw if x)
+        else:
+            op_str = tidy(op_raw, 50)
+        tech = tidy(rec.get("procede_technique"), 40)
+        inv = tidy(rec.get("numero_d_inventaire"), 24)
+        lic_short = "CC0 Public Domain" if "CC-00" in lic else "CC-BY 4.0"
+
+        note_parts = [loc_label]
+        for extra in (op_str, tech, inv, lic_short):
+            if extra and extra not in note_parts:
+                note_parts.append(extra)
+        notes = clean_str(" · ".join(note_parts), 160)
+
+        buckets[(lat, lng)].append([pid, title, year_label, yr, notes, w, h, img_id])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "albertkahn",
+        "title": "Archives de la Planète — Musée Albert-Kahn",
+        "shortTitle": "Archives de la Planète (Albert-Kahn)",
+        "badge": "AKM",
+        "city": "Boulogne-Billancourt & 50+ Countries Worldwide",
+        "sourceUrl": "https://opendata.hauts-de-seine.fr/explore/dataset/archives-de-la-planete/information/",
+        "publisher": "Musée départemental Albert-Kahn — Département des Hauts-de-Seine (CC0 / CC-BY 4.0)",
+        "rights": (
+            "Color Autochromes and historical photographs (1909–1937) from the Archives de la Planète, "
+            "Musée départemental Albert-Kahn (Département des Hauts-de-Seine). Records included are published "
+            "under CC0 Public Domain or CC-BY 4.0."
+        ),
+        "center": [36.0, 18.0],
+        "zoom": 3,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_catalog, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{base_api}/files/{{v}}",
+                "preview": f"{base_api}/files/{{v}}",
+                "full": f"{base_api}/files/{{v}}",
+                "page": "https://opendata.hauts-de-seine.fr/explore/dataset/archives-de-la-planete/table/?q={id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 22. Port Adelaide Enfield Local History Photo Collection (South Australia)
+# ---------------------------------------------------------------------------
+def build_portadelaide(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[22/23] Building Port Adelaide Enfield Historical Photos (South Australia)...")
+    import io
+    import zipfile
+
+    zip_url = (
+        "https://data.sa.gov.au/data/dataset/18cd3523-a1fc-4b21-b4a8-0f3f3e267a6c/"
+        "resource/b383f560-3361-4967-af31-5c83338a39a8/download/paehistoricalphotos.zip"
+    )
+    zip_bytes = fetch_bytes(
+        zip_url,
+        raw_cache / "paehistoricalphotos.zip" if raw_cache else None,
+        timeout=90,
+    )
+
+    known_suburbs = (
+        "Semaphore South", "Semaphore Park", "Port Adelaide", "Mansfield Park",
+        "Hampstead Gardens", "Windsor Gardens", "Woodville Gardens", "Ferryden Park",
+        "Walkley Heights", "Regency Park", "North Haven", "Outer Harbor",
+        "Croydon Park", "Dudley Park", "Largs North", "Largs Bay", "Blair Athol",
+        "Holden Hill", "Gepps Cross", "Angle Park", "Devon Park", "Dry Creek",
+        "Sefton Park", "Valley View", "Birkenhead", "Alberton", "Enfield",
+        "Ethelton", "Glanville", "Rosewater", "Peterhead", "Queenstown", "Kilburn",
+        "Klemzig", "Northfield", "Northgate", "Osborne", "Wingfield", "Taperoo",
+        "Clearview", "Broadview", "Dernancourt", "Greenacres", "Hillcrest",
+        "Lightsview", "Manningham", "Oakden", "Exeter", "Gillman",
+    )
+
+    def tidy(val, max_len: int = 0) -> str:
+        if val is None:
+            return ""
+        s = re.sub(r"<[^>]+>", " ", str(val))
+        s = re.sub(r"https?://\S+", "", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        return clean_str(s, max_len)
+
+    def extract_orig_date(desc: str, title: str, upload_y) -> tuple[str, int | None]:
+        m_orig = re.search(r"Date of [Oo]riginal\s*[:\-]\s*([^<\n.;]+)", desc)
+        if m_orig:
+            cand = tidy(m_orig.group(1), 32)
+            m_yr = re.search(r"\b(18[3-9]\d|19\d\d)\b", cand)
+            if m_yr:
+                return cand, int(m_yr.group(1))
+        try:
+            y_int = int(upload_y)
+            if 1830 <= y_int <= 1999:
+                return str(y_int), y_int
+        except Exception:
+            pass
+        for txt in (desc, title):
+            m_yr = re.search(r"\b(18[3-9]\d|19\d\d)\b", txt)
+            if m_yr:
+                return m_yr.group(1), int(m_yr.group(1))
+        return "Undated", None
+
+    zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    merged = {}
+    topics = defaultdict(list)
+
+    for fname in sorted(zf.namelist()):
+        if not fname.endswith(".geojson"):
+            continue
+        stem = Path(fname).stem.replace("_-_", " — ").replace("_", " ").strip()
+        try:
+            gj = json.loads(zf.read(fname).decode("utf-8", errors="replace"))
+        except Exception:
+            continue
+        for feat in gj.get("features") or []:
+            pid = str(feat.get("id") or "").strip()
+            props = feat.get("properties") or {}
+            geom = feat.get("geometry") or {}
+            coords = geom.get("coordinates") if isinstance(geom, dict) else None
+            sv = str(props.get("sv") or "").strip()
+            sec = str(props.get("s") or "").strip()
+            if not (pid and sv and sec and isinstance(coords, list) and len(coords) >= 2):
+                continue
+            if stem not in ("All Photos", "1880 to 1899") and stem not in topics[pid]:
+                topics[pid].append(stem)
+            if pid not in merged:
+                merged[pid] = (coords[1], coords[0], props)
+
+    buckets = defaultdict(list)
+    for pid, (raw_lat, raw_lng, props) in merged.items():
+        try:
+            lat = round(float(raw_lat), 6)
+            lng = round(float(raw_lng), 6)
+        except Exception:
+            continue
+        if not (-35.5 <= lat <= -34.0 and 138.0 <= lng <= 139.2):
+            continue
+
+        title = tidy(props.get("t"), 180) or f"Port Adelaide Enfield Photo {pid}"
+        desc = tidy(props.get("d"), 240)
+        year_label, yr = extract_orig_date(desc, title, props.get("y"))
+
+        combined_text = f"{title} {desc} {' '.join(topics.get(pid, []))}"
+        suburb = ""
+        for sub in known_suburbs:
+            if re.search(rf"\b{re.escape(sub)}\b", combined_text, re.I):
+                suburb = sub
+                break
+        if suburb and suburb != "Port Adelaide":
+            loc_str = f"{suburb}, Port Adelaide Enfield, SA"
+        else:
+            loc_str = "Port Adelaide, SA"
+
+        note_parts = [loc_str]
+        tag_list = [t for t in topics.get(pid, [])[:2] if t.lower() != suburb.lower()]
+        if tag_list:
+            note_parts.append(", ".join(tag_list))
+        clean_desc = re.sub(
+            r"Date of [Oo]riginal\s*:\s*(?:Unknown|nd|n\.d\.|no date)\.?", "", desc, flags=re.I
+        ).strip(" .·")
+        if clean_desc and clean_desc.lower() != title.lower():
+            note_parts.append(clean_desc)
+        note_parts.append("CC-BY 4.0")
+        notes = clean_str(" · ".join(note_parts), 240)
+
+        img_key = f"{props['sv']}/{pid}_{props['s']}"
+        buckets[(lat, lng)].append([pid, title, year_label, yr, notes, 640, 480, img_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "portadelaide",
+        "title": "Port Adelaide Enfield Local History Photo Collection",
+        "shortTitle": "Port Adelaide Enfield (South Australia)",
+        "badge": "ADL",
+        "city": "Port Adelaide & Enfield, South Australia",
+        "sourceUrl": "https://data.sa.gov.au/data/dataset/historical-photos-of-the-city-of-port-adelaide-enfield",
+        "publisher": "City of Port Adelaide Enfield Local History Collection (via Data.SA, CC-BY 4.0)",
+        "rights": (
+            "Geolocated historical photographs from the City of Port Adelaide Enfield Local History Collection "
+            "published under Creative Commons Attribution 4.0 (CC-BY 4.0) via Data.SA and Flickr."
+        ),
+        "center": [-34.8436, 138.5066],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(merged), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://live.staticflickr.com/{v}.jpg",
+                "preview": "https://live.staticflickr.com/{v}_z.jpg",
+                "full": "https://live.staticflickr.com/{v}_z.jpg",
+                "page": "https://www.flickr.com/photos/paelocalhistory/{id}/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 23. University of Idaho Library Digital Collections — Archival Idaho Photos
+# ---------------------------------------------------------------------------
+def build_archivalidaho(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[23/23] Building University of Idaho Archival Photographs...")
+    query_base = (
+        "https://services.arcgis.com/WLhB60Nqwp4NnHz3/arcgis/rest/services/"
+        "Enriched_CB_test_archival_idaho/FeatureServer/0/query"
+    )
+    out_fields = (
+        "OBJECTID,title,creator,date,description,subject,location,latitude,"
+        "longitude,publisher,format_original,format,standardized_rights,object_id"
+    )
+
+    feats = []
+    cache_path = raw_cache / "archivalidaho_raw.json" if raw_cache else None
+    if cache_path and cache_path.exists():
+        feats = json.loads(cache_path.read_text(encoding="utf-8"))
+    else:
+        offset = 0
+        while True:
+            u = f"{query_base}?" + urllib.parse.urlencode(
+                {
+                    "where": "1=1",
+                    "outFields": out_fields,
+                    "resultOffset": offset,
+                    "resultRecordCount": 1000,
+                    "f": "json",
+                }
+            )
+            page = json.loads(fetch_bytes(u, timeout=60).decode("utf-8"))
+            batch = page.get("features") or []
+            if not batch:
+                break
+            feats.extend(batch)
+            if not page.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+        if cache_path:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(feats), encoding="utf-8")
+
+    def tidy(val, max_len: int = 0) -> str:
+        if val is None:
+            return ""
+        s = re.sub(r"<[^>]+>", " ", str(val))
+        s = re.sub(r"https?://\S+", "", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        return clean_str(s, max_len)
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    for feat in feats:
+        a = feat.get("attributes") or {}
+        oid = tidy(a.get("object_id"), 48)
+        if not oid or oid in seen:
+            continue
+        fmt = str(a.get("format") or "").lower()
+        if fmt and "image" not in fmt:
+            continue
+        rights_url = str(a.get("standardized_rights") or "").lower()
+        if rights_url and not any(
+            k in rights_url for k in ("publicdomain", "creativecommons.org/licenses/by")
+        ):
+            continue
+
+        try:
+            lat = round(float(a.get("latitude")), 6)
+            lng = round(float(a.get("longitude")), 6)
+        except Exception:
+            continue
+        if not (41.0 <= lat <= 49.5 and -118.0 <= lng <= -110.5):
+            continue
+
+        seen.add(oid)
+        title = tidy(a.get("title"), 180) or f"Archival Idaho {oid}"
+        date_str = tidy(a.get("date"), 32)
+        yr = extract_year(date_str)
+        if yr is not None and yr >= 2000:
+            yr = None
+        year_label = date_str or "Undated"
+
+        loc_parts = [
+            tidy(p, 40)
+            for p in str(a.get("location") or "").split(";")
+            if p.strip() and p.strip().lower() not in ("united states", "u.s.", "usa")
+        ]
+        loc_name = tidy(", ".join(loc_parts), 80)
+        if loc_name:
+            if not re.search(r"\b(ID|Idaho|OR|Oregon|WA|Washington|MT|Montana|WY|Wyoming|UT|Utah|NV|Nevada)\b", loc_name):
+                loc_str = f"{loc_name}, ID"
+            else:
+                loc_str = loc_name
+        else:
+            loc_str = "Idaho"
+
+        creator = tidy(a.get("creator"), 60)
+        publisher = tidy(a.get("publisher"), 60)
+        orig_fmt = tidy(a.get("format_original"), 40)
+        desc = tidy(a.get("description"), 160)
+        subj = ", ".join(
+            tidy(x, 30) for x in str(a.get("subject") or "").split(";") if x.strip()
+        )
+        subj = tidy(subj, 90)
+
+        note_parts = [loc_str]
+        for extra in (creator, publisher, orig_fmt, desc if desc.lower() != title.lower() else "", subj, "Public Domain"):
+            if extra and extra not in note_parts:
+                note_parts.append(extra)
+        notes = clean_str(" · ".join(note_parts), 240)
+
+        buckets[(lat, lng)].append([oid, title, year_label, yr, notes, 800, 600, oid])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "archivalidaho",
+        "title": "University of Idaho Library — Archival Idaho Photographs",
+        "shortTitle": "Archival Idaho (U of Idaho Library)",
+        "badge": "ID",
+        "city": "Idaho & U.S. Forest Service Pacific Northwest",
+        "sourceUrl": "https://www.lib.uidaho.edu/digital/archivalidaho/",
+        "publisher": "University of Idaho Library Special Collections & Archives (Public Domain Mark 1.0)",
+        "rights": (
+            "Geolocated historical photographs of Idaho towns, timberland, mining, and U.S. Forest Service "
+            "stations (1870s–1990s) digitized by University of Idaho Library Digital Collections under Public Domain Mark 1.0."
+        ),
+        "center": [45.4, -114.8],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://objects.lib.uidaho.edu/archivalidaho/thumbs/{v}_th.jpg",
+                "preview": "https://objects.lib.uidaho.edu/archivalidaho/small/{v}_sm.jpg",
+                "full": "https://objects.lib.uidaho.edu/archivalidaho/{v}.jpg",
+                "page": "https://www.lib.uidaho.edu/digital/archivalidaho/items/{v}.html",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -3417,6 +3904,9 @@ BUILDERS = {
     "ecan": build_ecan,
     "ourtownstories": build_ourtownstories,
     "saintmaur": build_saintmaur,
+    "albertkahn": build_albertkahn,
+    "portadelaide": build_portadelaide,
+    "archivalidaho": build_archivalidaho,
 }
 
 
