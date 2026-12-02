@@ -8678,6 +8678,943 @@ def build_swedenheritage(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Shared ArcGIS Helpers for Turn 11 (No-Geometry Paging, Centroids & Attachments)
+# ---------------------------------------------------------------------------
+def _fetch_arcgis_query_pages(
+    layer_url: str,
+    where: str,
+    out_fields: str,
+    order_field: str = "OBJECTID",
+    page_size: int = 2000,
+    return_geometry: bool = False,
+    return_centroid: bool = False,
+    label: str = "ArcGIS",
+) -> list[dict]:
+    """Paginate an ArcGIS FeatureServer layer with retries (supports returnCentroid/no-geom)."""
+    features = []
+    offset = 0
+    while True:
+        qparams = {
+            "where": where,
+            "outFields": out_fields,
+            "orderByFields": f"{order_field} ASC",
+            "resultOffset": str(offset),
+            "resultRecordCount": str(page_size),
+            "returnGeometry": "true" if return_geometry else "false",
+            "f": "json",
+        }
+        if return_geometry or return_centroid:
+            qparams["outSR"] = "4326"
+        if return_centroid:
+            qparams["returnCentroid"] = "true"
+        url = f"{layer_url}/query?{urllib.parse.urlencode(qparams)}"
+        data = None
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if "error" in data:
+                    raise RuntimeError(str(data["error"]))
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        if data is None:
+            raise RuntimeError(f"{label} fetch failed at offset {offset}: {last_err}")
+        batch = data.get("features") or []
+        if not batch:
+            break
+        features.extend(batch)
+        if len(features) % 10000 < len(batch) or len(batch) < page_size:
+            print(f"    [{label}] fetched {len(features):,} rows...", flush=True)
+        if len(batch) < page_size and not data.get("exceededTransferLimit"):
+            break
+        offset += len(batch)
+        time.sleep(0.05)
+    return features
+
+
+def _fetch_arcgis_attachments_map(
+    layer_url: str,
+    object_ids: list[int],
+    prefer_name_substr: str = "",
+    batch_size: int = 120,
+    label: str = "ArcGIS-Att",
+) -> dict[int, tuple[int, str]]:
+    """Batch-fetch primary image/jpeg attachment (att_id, name) keyed by parentObjectId."""
+    out: dict[int, tuple[int, str]] = {}
+    for start in range(0, len(object_ids), batch_size):
+        chunk = object_ids[start : start + batch_size]
+        url = f"{layer_url}/queryAttachments?" + urllib.parse.urlencode(
+            {"objectIds": ",".join(str(i) for i in chunk), "f": "json"}
+        )
+        data = None
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if "error" in data:
+                    raise RuntimeError(str(data["error"]))
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        if data is None:
+            raise RuntimeError(f"{label} attachment fetch failed at {start}: {last_err}")
+        for grp in data.get("attachmentGroups") or []:
+            oid = int(grp.get("parentObjectId") or 0)
+            infos = [
+                ai
+                for ai in (grp.get("attachmentInfos") or [])
+                if "image/" in str(ai.get("contentType") or "").lower()
+                or str(ai.get("name") or "").lower().endswith((".jpg", ".jpeg", ".png"))
+            ]
+            if not oid or not infos:
+                continue
+            pick = None
+            if prefer_name_substr:
+                for ai in infos:
+                    if prefer_name_substr.lower() in str(ai.get("name") or "").lower():
+                        pick = ai
+                        break
+            if pick is None:
+                pick = max(infos, key=lambda x: int(x.get("size") or 0))
+            out[oid] = (int(pick["id"]), str(pick.get("name") or ""))
+        if (start + batch_size) % 600 < batch_size or start + batch_size >= len(object_ids):
+            print(f"    [{label}] mapped {len(out):,}/{len(object_ids):,} attachments...", flush=True)
+        time.sleep(0.05)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 53. South Australia Historical Aerial Photography (1935–1969, DEW SA CC BY 4.0)
+# ---------------------------------------------------------------------------
+SA_AERIALS_LAYER = (
+    "https://services-ap1.arcgis.com/G7iVcvOu3F7YCq11/arcgis/rest/services/PhotoCentres/FeatureServer/0"
+)
+_SA_FNAME_RE = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
+
+
+def build_saaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[53/57] Building South Australia Historical Aerial Photography (DEW SA, CC BY 4.0)...", flush=True)
+    cache_file = (raw_cache / "saaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        feats = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        feats = _fetch_arcgis_query_pages(
+            SA_AERIALS_LAYER,
+            where="THUMBNAIL='Y' AND PHOTO_YEAR>=1935 AND PHOTO_YEAR<=1969",
+            out_fields="OBJECTID,FILE_NAME,SURVEY_NO,FRAME_NO,LATITUDE,LONGITUDE,PHOTO_DATE,PHOTO_YEAR,SCALE,PROJECT",
+            order_field="OBJECTID",
+            page_size=2000,
+            return_geometry=False,
+            label="SA-Aerials",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(feats, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    def _pack_for_max_year(max_yr: int):
+        buckets = defaultdict(list)
+        seen = set()
+        for f in feats:
+            a = f.get("attributes") or {}
+            fname = str(a.get("FILE_NAME") or "").strip()
+            if not fname or fname in seen or not _SA_FNAME_RE.match(fname):
+                continue
+            try:
+                yr = int(a.get("PHOTO_YEAR"))
+            except Exception:
+                continue
+            if not (1935 <= yr <= max_yr):
+                continue
+            try:
+                lat = round(float(a.get("LATITUDE")), 5)
+                lng = round(float(a.get("LONGITUDE")), 5)
+            except Exception:
+                continue
+            if not (-38.5 <= lat <= -25.8 and 128.5 <= lng <= 141.5):
+                continue
+
+            proj = clean_str(a.get("PROJECT"), max_len=75)
+            survey = clean_str(a.get("SURVEY_NO"), max_len=16)
+            frame = clean_str(a.get("FRAME_NO"), max_len=16)
+            scale_raw = a.get("SCALE")
+            try:
+                scale_int = int(float(scale_raw)) if scale_raw else 0
+            except Exception:
+                scale_int = 0
+
+            dt_label = str(yr)
+            pdate = a.get("PHOTO_DATE")
+            if isinstance(pdate, (int, float)):
+                try:
+                    dt_obj = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(
+                        milliseconds=float(pdate)
+                    )
+                    if 1935 <= dt_obj.year <= max_yr:
+                        dt_label = dt_obj.strftime("%Y-%m-%d")
+                except Exception:
+                    pass
+
+            if proj:
+                title = clean_str(f"{proj} — Aerial Frame {survey}/{frame}" if (survey and frame) else f"{proj} — Aerial {fname}", max_len=130)
+                place = f"{proj}, South Australia" if "south australia" not in proj.lower() else proj
+            else:
+                title = clean_str(f"South Australia Aerial Survey {survey}/{frame}" if (survey and frame) else f"South Australia Aerial {fname}", max_len=130)
+                place = "South Australia"
+
+            notes_bits = [place]
+            if 500 <= scale_int <= 250000:
+                notes_bits.append(f"1:{scale_int:,}")
+            notes_bits.append("SA DEW (CC BY 4.0)")
+            notes = clean_str(" · ".join(notes_bits), max_len=145)
+
+            seen.add(fname)
+            buckets[(lat, lng)].append([fname, title, dt_label, yr, notes, 920, 920, None, None, None])
+
+        locs = pack_locations(buckets)
+        cnt = sum(len(loc[2]) for loc in locs)
+        return locs, cnt
+
+    max_year = 1969
+    locations, count = _pack_for_max_year(max_year)
+    est_bytes = len(json.dumps(locations, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    if est_bytes > 24_200_000:
+        print(f"  [SA-Aerials] 1935–1969 size {est_bytes/(1024*1024):.2f} MiB > 23.1 MiB budget; trimming cleanly to 1935–1965...", flush=True)
+        max_year = 1965
+        locations, count = _pack_for_max_year(max_year)
+
+    payload = {
+        "slug": "saaerials",
+        "title": f"South Australia Historical Aerial Photography (1948–{max_year})",
+        "shortTitle": f"South Australia Aerials (1948–{max_year})",
+        "badge": "SA",
+        "city": "Adelaide, Barossa, Flinders Ranges, Kangaroo Island & South Australia",
+        "sourceUrl": "https://experience.arcgis.com/experience/1db9627ffe734dbdaca6b99f8b720f83",
+        "publisher": "Department for Environment and Water, Government of South Australia (CC BY 4.0)",
+        "rights": (
+            f"Geolocated historical aerial survey frames across South Australia (1948–{max_year}) published by the "
+            "Department for Environment and Water (Government of South Australia) via data.sa.gov.au & WaterConnect "
+            "under Creative Commons Attribution 4.0 International (CC BY 4.0)."
+        ),
+        "center": [-34.6, 138.6],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://apps.waterconnect.sa.gov.au/Photography/{v}_qv.jpg",
+                "preview": "https://apps.waterconnect.sa.gov.au/Photography/{v}_qv.jpg",
+                "full": "https://apps.waterconnect.sa.gov.au/Photography/{v}_qv.jpg",
+                "page": "https://experience.arcgis.com/experience/1db9627ffe734dbdaca6b99f8b720f83",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 54. Western University Libraries — Southern Ontario Historic Air Photos (1922–1974)
+# ---------------------------------------------------------------------------
+UWO_AIR_LAYER = (
+    "https://services.arcgis.com/rGKxabTU9mcXMw7k/arcgis/rest/services/"
+    "Western_Libraries_Air_Photo_Collection_Public_View/FeatureServer/0"
+)
+_UWO_FAST_YEARS = ("1922", "1942", "1945", "1946", "1950", "1955", "1960", "1974")
+_UWO_URL_RE = re.compile(r"^https?://www\.lib\.uwo\.ca/madgic/projects/ldn_airphotos/(.+\.jpg)$", re.I)
+
+
+def build_ontarioair(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[54/57] Building Western University Libraries — Southern Ontario Historic Air Photos (1922–1974)...", flush=True)
+    cache_file = (raw_cache / "ontarioair_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        feats = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        yr_sql = ",".join(f"'{y}'" for y in _UWO_FAST_YEARS)
+        feats = _fetch_arcgis_query_pages(
+            UWO_AIR_LAYER,
+            where=f"Download_Photo IS NOT NULL AND Capture_Year IN ({yr_sql})",
+            out_fields="ObjectId,County,Roll_Number,Line_Number,Photo_Number,Latitude,Longitude,Download_Photo,Photo_Scale,Capture_Year,Capture_Season,Source",
+            order_field="ObjectId",
+            page_size=2000,
+            return_geometry=False,
+            label="UWO-OntarioAir",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(feats, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for f in feats:
+        a = f.get("attributes") or {}
+        dp = str(a.get("Download_Photo") or "").strip()
+        m = _UWO_URL_RE.match(dp)
+        if not m:
+            continue
+        rel_path = urllib.parse.quote(m.group(1).strip(), safe="/-_.")
+        try:
+            lat = round(float(a.get("Latitude")), 5)
+            lng = round(float(a.get("Longitude")), 5)
+        except Exception:
+            continue
+        if not (42.5 <= lat <= 43.6 and -82.2 <= lng <= -80.4):
+            continue
+        yr = extract_year(str(a.get("Capture_Year") or ""))
+        if yr is None or not (1920 <= yr <= 2004):
+            continue
+
+        oid = str(a.get("ObjectId") or "").strip()
+        roll = clean_str(a.get("Roll_Number"), max_len=24)
+        line = clean_str(a.get("Line_Number"), max_len=24)
+        pnum = clean_str(a.get("Photo_Number"), max_len=24)
+        pid = clean_str(f"{yr}_{roll or line or oid}_{pnum}" if pnum else f"{yr}_{oid}", max_len=40)
+        if pid in seen:
+            pid = f"{pid}_{oid}"
+        if pid in seen:
+            continue
+
+        county = clean_str(a.get("County"), max_len=36) or "Middlesex"
+        scale = clean_str(a.get("Photo_Scale"), max_len=24)
+        season = clean_str(a.get("Capture_Season"), max_len=24)
+        src = clean_str(a.get("Source"), max_len=55)
+
+        ref_tag = f"{roll or line} #{pnum}".strip() if (roll or line or pnum) else f"#{oid}"
+        title = clean_str(f"London & {county} County, ON — Air Photo {ref_tag} ({yr})", max_len=140)
+        year_label = f"{season} {yr}" if (season and season.lower() not in ("unknown", "none", "n/a")) else str(yr)
+
+        notes_bits = [f"London & {county} County, Ontario, Canada"]
+        if scale and scale.lower() not in ("unknown", "none", "0"):
+            notes_bits.append(f"Scale {scale}")
+        if src:
+            notes_bits.append(src)
+        notes_bits.append("Western Libraries Map & Data Centre (CC BY 4.0)")
+        notes = clean_str(" · ".join(notes_bits), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, yr, notes, 1200, 1200, rel_path, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ontarioair",
+        "title": "Western University Libraries — Southern Ontario Historic Air Photos (1922–1974)",
+        "shortTitle": "Southern Ontario Air Photos (Western U)",
+        "badge": "ON",
+        "city": "London & Middlesex County, Ontario, Canada",
+        "sourceUrl": "https://www.lib.uwo.ca/madgic/airphotos.html",
+        "publisher": "Western University Libraries Map & Data Centre (CC BY 4.0)",
+        "rights": (
+            "Geolocated historical vertical aerial photographs (1922–1974) of London and Middlesex County, Ontario, "
+            "published by Western University Libraries Map & Data Centre under Creative Commons Attribution 4.0 International (CC BY 4.0)."
+        ),
+        "center": [42.9849, -81.2453],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://www.lib.uwo.ca/madgic/projects/ldn_airphotos/{v}",
+                "preview": "https://www.lib.uwo.ca/madgic/projects/ldn_airphotos/{v}",
+                "full": "https://www.lib.uwo.ca/madgic/projects/ldn_airphotos/{v}",
+                "page": "https://www.lib.uwo.ca/madgic/airphotos.html",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 55. Quabbin Reservoir & Ware River Drowned Towns Archive (1927–1950, MA DCR / BPL)
+# ---------------------------------------------------------------------------
+QUABBIN_PARCELS_LAYER = (
+    "https://services1.arcgis.com/7iJyYTjCtKsZS1LR/arcgis/rest/services/"
+    "Quabbin_Reservation_Acquisition_Parcels_(Public_View)/FeatureServer/0"
+)
+WARE_PARCELS_LAYER = (
+    "https://services1.arcgis.com/7iJyYTjCtKsZS1LR/arcgis/rest/services/"
+    "Ware_River_Reservation_Acquisition_Parcels/FeatureServer/0"
+)
+QUABBIN_PHOTOS_LAYER = (
+    "https://services1.arcgis.com/7iJyYTjCtKsZS1LR/arcgis/rest/services/MDWSC_Photo_Links/FeatureServer/0"
+)
+WARE_PHOTOS_LAYER = (
+    "https://services1.arcgis.com/7iJyYTjCtKsZS1LR/arcgis/rest/services/MDWSC_Ware_River_Photo_Links/FeatureServer/0"
+)
+_QUABBIN_DC_COLLECTIONS = [
+    (
+        "quabbin",
+        "Massachusetts Metropolitan District Water Supply Commission, Quabbin Reservoir, Photographs of Real Estate in the Swift River Valley, and of General Engineering of Quabbin Reservoir, 1927-1950",
+    ),
+    (
+        "wareriver",
+        "Massachusetts Metropolitan District Water Supply Commission, Quabbin Reservoir, Photographs of Real Estate, Sanitary Conditions, and Flooding in the Ware River Watershed, and of General Engineering, 1928-1948",
+    ),
+]
+_DC_ID_RE = re.compile(r"(commonwealth:[a-z0-9]+)", re.I)
+
+
+def _fetch_dc_collection_iiif_map(col_name: str, label: str) -> dict[str, str]:
+    """Fetch Digital Commonwealth collection JSON pages to map commonwealth:<id> -> exemplary_image_ssi."""
+    img_map: dict[str, str] = {}
+    page = 1
+    total_pages = 1
+    while page <= total_pages:
+        url = "https://www.digitalcommonwealth.org/search.json?" + urllib.parse.urlencode(
+            {"f[collection_name_ssim][]": col_name, "per_page": "100", "page": str(page)}
+        )
+        data = None
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        if data is None:
+            raise RuntimeError(f"Digital Commonwealth {label} page {page} failed: {last_err}")
+        pages_meta = (data.get("meta") or {}).get("pages") or {}
+        total_pages = int(pages_meta.get("total_pages") or 1)
+        docs = data.get("data") or []
+        for d in docs:
+            cid = str(d.get("id") or "").strip()
+            attrs = d.get("attributes") or {}
+            ex_img = str(attrs.get("exemplary_image_ssi") or "").strip()
+            if cid and ex_img:
+                img_map[cid] = ex_img
+        if page % 10 == 0 or page == total_pages:
+            print(f"    [DC-{label}] page {page}/{total_pages} ({len(img_map):,} IIIF IDs)...", flush=True)
+        page += 1
+        time.sleep(0.08)
+    return img_map
+
+
+def build_quabbin(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[55/57] Building Quabbin Reservoir & Ware River Drowned Towns Archive (1927–1950)...", flush=True)
+    cache_file = (raw_cache / "quabbin_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        bundle = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        q_parcels = _fetch_arcgis_query_pages(
+            QUABBIN_PARCELS_LAYER,
+            where="Unique_Id IS NOT NULL",
+            out_fields="OBJECTID,Unique_Id,Town,County,Owner,TakenYear",
+            order_field="OBJECTID",
+            page_size=2000,
+            return_geometry=False,
+            return_centroid=True,
+            label="Quabbin-Parcels",
+        )
+        w_parcels = _fetch_arcgis_query_pages(
+            WARE_PARCELS_LAYER,
+            where="Unique_Id IS NOT NULL",
+            out_fields="OBJECTID_1,Unique_Id,Town,Owner,TakenYear",
+            order_field="OBJECTID_1",
+            page_size=2000,
+            return_geometry=False,
+            return_centroid=True,
+            label="WareRiver-Parcels",
+        )
+        q_links = _fetch_arcgis_query_pages(
+            QUABBIN_PHOTOS_LAYER,
+            where="URL IS NOT NULL AND Parcel_ID IS NOT NULL",
+            out_fields="OBJECTID,URL,Parcel_ID,File_name,Primary_title,Other_title_information,Photographer_Name,Photo_Date,DPLA_rights_statement",
+            order_field="OBJECTID",
+            page_size=2000,
+            return_geometry=False,
+            label="Quabbin-Links",
+        )
+        w_links = _fetch_arcgis_query_pages(
+            WARE_PHOTOS_LAYER,
+            where="URL IS NOT NULL AND Parcel_ID IS NOT NULL",
+            out_fields="FID,URL,Parcel_ID,File_name,Primary_title,Other_title_information,Photographer_Name,Photo_Date,DPLA_rights_statement",
+            order_field="FID",
+            page_size=2000,
+            return_geometry=False,
+            label="WareRiver-Links",
+        )
+        iiif_map: dict[str, str] = {}
+        for lbl, cname in _QUABBIN_DC_COLLECTIONS:
+            iiif_map.update(_fetch_dc_collection_iiif_map(cname, lbl))
+        bundle = {
+            "q_parcels": q_parcels,
+            "w_parcels": w_parcels,
+            "q_links": q_links,
+            "w_links": w_links,
+            "iiif_map": iiif_map,
+        }
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(bundle, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    # Avoid duplicating any commonwealth:<id> already present in digitalcommonwealth.json
+    existing_dc_ids = set()
+    dc_path = out_dir / "digitalcommonwealth.json"
+    if dc_path.exists():
+        try:
+            dc_data = json.loads(dc_path.read_text(encoding="utf-8"))
+            for loc in dc_data.get("locations") or []:
+                for item in loc[2]:
+                    existing_dc_ids.add(str(item[0]))
+        except Exception:
+            pass
+
+    def _index_parcels(rows: list[dict]) -> dict[str, tuple[float, float, str, str]]:
+        idx = {}
+        for r in rows:
+            a = r.get("attributes") or {}
+            c = r.get("centroid") or {}
+            uid = str(a.get("Unique_Id") or "").strip()
+            if not uid or c.get("x") is None or c.get("y") is None:
+                continue
+            lat = round(float(c["y"]), 5)
+            lng = round(float(c["x"]), 5)
+            if not (42.1 <= lat <= 42.75 and -72.6 <= lng <= -71.7):
+                continue
+            town = clean_str(a.get("Town"), max_len=40)
+            owner = clean_str(a.get("Owner"), max_len=60)
+            idx[uid] = (lat, lng, town, owner)
+        return idx
+
+    q_idx = _index_parcels(bundle.get("q_parcels") or [])
+    w_idx = _index_parcels(bundle.get("w_parcels") or [])
+    iiif_map = bundle.get("iiif_map") or {}
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_raw = len(bundle.get("q_links") or []) + len(bundle.get("w_links") or [])
+
+    for region_lbl, links, p_idx in [
+        ("Quabbin Reservoir / Swift River Valley", bundle.get("q_links") or [], q_idx),
+        ("Ware River Watershed", bundle.get("w_links") or [], w_idx),
+    ]:
+        for f in links:
+            a = f.get("attributes") or {}
+            pid_key = str(a.get("Parcel_ID") or "").strip()
+            pinfo = p_idx.get(pid_key)
+            if not pinfo:
+                continue
+            m = _DC_ID_RE.search(str(a.get("URL") or ""))
+            if not m:
+                continue
+            cid = m.group(1)
+            if cid in seen or cid in existing_dc_ids:
+                continue
+            ex_img = iiif_map.get(cid)
+            if not ex_img:
+                continue
+            # Ensure NoC-US / Public Domain rights
+            rights_u = str(a.get("DPLA_rights_statement") or "").lower()
+            if rights_u and "noc-us" not in rights_u and "publicdomain" not in rights_u and "nkcr" not in rights_u:
+                continue
+
+            lat, lng, town, owner = pinfo
+            title = clean_str(a.get("Primary_title"), max_len=155)
+            if not title:
+                title = f"Parcel {pid_key} — {town or region_lbl}"
+
+            year = None
+            year_label = "1927–1950"
+            pdate = a.get("Photo_Date")
+            if isinstance(pdate, (int, float)):
+                try:
+                    dt_obj = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(
+                        milliseconds=float(pdate)
+                    )
+                    if 1920 <= dt_obj.year <= 1960:
+                        year = dt_obj.year
+                        year_label = dt_obj.strftime("%Y-%m-%d")
+                except Exception:
+                    pass
+            elif isinstance(pdate, str) and pdate.strip():
+                yr_s = extract_year(pdate)
+                if yr_s and 1920 <= yr_s <= 1960:
+                    year = yr_s
+                    year_label = pdate.strip()[:16]
+            if year is None:
+                yr_t = extract_year_from_title(title)
+                if yr_t and 1920 <= yr_t <= 1960:
+                    year = yr_t
+                    year_label = str(yr_t)
+
+            photog_raw = str(a.get("Photographer_Name") or "")
+            photog_parts = [p.strip() for p in photog_raw.split("||") if p.strip() and "Metropolitan District" not in p]
+            photog = clean_str(photog_parts[0], max_len=45) if photog_parts else ""
+
+            place_str = f"{town}, MA ({region_lbl.split(' / ')[0]})" if town else f"{region_lbl}, MA"
+            notes_bits = [place_str, f"Parcel {pid_key}"]
+            if photog:
+                notes_bits.append(photog)
+            notes_bits.append("MA DCR Archives / Digital Commonwealth (NoC-US)")
+            notes = clean_str(" · ".join(notes_bits), max_len=185)
+
+            seen.add(cid)
+            buckets[(lat, lng)].append([cid, title, year_label, year, notes, 1200, 900, ex_img, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "quabbin",
+        "title": "Quabbin Reservoir & Ware River Drowned Towns Archive (1927–1950)",
+        "shortTitle": "Quabbin Drowned Towns (MA DCR)",
+        "badge": "QBN",
+        "city": "Dana, Enfield, Greenwich, Prescott & Ware River Valley, MA",
+        "sourceUrl": "https://www.digitalcommonwealth.org/collections/commonwealth:qr46v2804",
+        "publisher": "Massachusetts Department of Conservation & Recreation (DCR) Archives & Digital Commonwealth (NoC-US)",
+        "rights": (
+            "Parcel-level geolocated real-estate and engineering photographs (1927–1950) documenting the four disincorporated "
+            "Swift River Valley towns (Dana, Enfield, Greenwich, Prescott) and Ware River Watershed prior to flooding for "
+            "Quabbin Reservoir. No Known Copyright Restrictions (NoC-US 1.0) via MA DCR & Boston Public Library IIIF."
+        ),
+        "center": [42.39, -72.25],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_raw, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://iiif.digitalcommonwealth.org/iiif/2/{v}/full/300,/0/default.jpg",
+                "preview": "https://iiif.digitalcommonwealth.org/iiif/2/{v}/full/900,/0/default.jpg",
+                "full": "https://iiif.digitalcommonwealth.org/iiif/2/{v}/full/1400,/0/default.jpg",
+                "page": "https://www.digitalcommonwealth.org/search/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 56. Kyoto University Dept. of Geography — Vintage Postcards of Japan (1900s–1930s)
+# ---------------------------------------------------------------------------
+KYOTO_POSTCARDS_LAYER = (
+    "https://services.arcgis.com/wlVTGRSYTzAbjjiC/arcgis/rest/services/kyotouniv_postcard/FeatureServer/0"
+)
+_JP_KANJI_DIGITS = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_JP_ERA_RE = re.compile(r"(明治|大正|昭和)\s*(元|[0-9０-９一二三四五六七八九十〇零]{1,3})\s*年")
+_KYOTO_COPY_RE = re.compile(r"\(c\)\s*Department of Geography.*$", re.I)
+
+
+def _parse_jp_era_year(text: str) -> int | None:
+    """Extract Western year from Meiji/Taishō/Shōwa Japanese era notation (<= 1945)."""
+    if not text:
+        return None
+    m = _JP_ERA_RE.search(text)
+    if not m:
+        return None
+    era, raw_num = m.group(1), m.group(2)
+    base = {"明治": 1867, "大正": 1911, "昭和": 1925}[era]
+    if raw_num == "元":
+        n = 1
+    else:
+        # Fullwidth digits to ASCII
+        asc = raw_num.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+        if asc.isdigit():
+            n = int(asc)
+        else:
+            n = 0
+            if "十" in asc:
+                parts = asc.split("十", 1)
+                tens = _JP_KANJI_DIGITS.get(parts[0], 1) if parts[0] else 1
+                ones = _JP_KANJI_DIGITS.get(parts[1], 0) if parts[1] else 0
+                n = tens * 10 + ones
+            else:
+                for ch in asc:
+                    if ch in _JP_KANJI_DIGITS:
+                        n = n * 10 + _JP_KANJI_DIGITS[ch]
+    if n <= 0:
+        return None
+    yr = base + n
+    return yr if 1885 <= yr <= 1945 else None
+
+
+def build_kyotopostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[56/57] Building Kyoto University Dept. of Geography — Vintage Postcards of Japan (1900s–1930s)...", flush=True)
+    cache_file = (raw_cache / "kyotopostcards_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        bundle = json.loads(cache_file.read_text(encoding="utf-8"))
+        feats = bundle["features"]
+        att_map = {int(k): tuple(v) for k, v in bundle["attachments"].items()}
+    else:
+        feats = _fetch_arcgis_query_pages(
+            KYOTO_POSTCARDS_LAYER,
+            where="Hidden=0 OR Hidden IS NULL",
+            out_fields="FID,Name,Description,LocationName,Hidden",
+            order_field="FID",
+            page_size=2000,
+            return_geometry=True,
+            label="Kyoto-Postcards",
+        )
+        oids = [int((f.get("attributes") or {}).get("FID") or 0) for f in feats if (f.get("attributes") or {}).get("FID")]
+        att_map = _fetch_arcgis_attachments_map(
+            KYOTO_POSTCARDS_LAYER,
+            oids,
+            prefer_name_substr="PrimaryPhoto",
+            batch_size=120,
+            label="Kyoto-Att",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(
+                json.dumps({"features": feats, "attachments": att_map}, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    buckets = defaultdict(list)
+    seen = set()
+    for f in feats:
+        a = f.get("attributes") or {}
+        g = f.get("geometry") or {}
+        fid = int(a.get("FID") or 0)
+        if not fid or fid in seen or fid not in att_map:
+            continue
+        if g.get("x") is None or g.get("y") is None:
+            continue
+        lat = round(float(g["y"]), 5)
+        lng = round(float(g["x"]), 5)
+        if not (-60.0 <= lat <= 75.0 and -180.0 <= lng <= 180.0) or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+
+        att_id, _ = att_map[fid]
+        raw_name = clean_str(a.get("Name"), max_len=110)
+        raw_desc = html_lib.unescape(str(a.get("Description") or ""))
+        desc_lines = [clean_str(re.sub(r"<[^>]+>", " ", ln), max_len=120) for ln in re.split(r"<br\s*/?>|\r?\n", raw_desc)]
+        desc_lines = [ln for ln in desc_lines if ln and not _KYOTO_COPY_RE.match(ln)]
+
+        first_caption = ""
+        for ln in desc_lines:
+            if not ln.startswith(("NO：", "NO:", "種別：", "発行所：")):
+                first_caption = ln
+                break
+
+        if raw_name and first_caption and first_caption not in raw_name:
+            title = clean_str(f"{raw_name} — {first_caption}", max_len=150)
+        else:
+            title = clean_str(raw_name or first_caption or f"Kyoto University Vintage Postcard #{fid}", max_len=150)
+
+        full_text = f"{raw_name} {' '.join(desc_lines)}"
+        year = _parse_jp_era_year(full_text)
+        if year is None:
+            m_yr = re.search(r"\b(189\d|19[0-3]\d|194[0-5])\b", full_text)
+            if m_yr:
+                year = int(m_yr.group(1))
+        year_label = str(year) if year else "1900s–1930s"
+
+        place_str = raw_name or "Japan"
+        if 24.0 <= lat <= 46.0 and 122.0 <= lng <= 146.5 and "japan" not in place_str.lower():
+            place_str = f"{place_str}, Japan"
+
+        extra_desc = " / ".join(ln for ln in desc_lines[1:3] if not ln.startswith(("NO：", "NO:", "種別：")))
+        notes_bits = [place_str]
+        if extra_desc:
+            notes_bits.append(clean_str(extra_desc, max_len=85))
+        notes_bits.append("Dept. of Geography, Kyoto University (Esri Japan)")
+        notes = clean_str(" · ".join(notes_bits), max_len=185)
+
+        seen.add(fid)
+        img_key = f"{fid}|{att_id}"
+        buckets[(lat, lng)].append([str(fid), title, year_label, year, notes, 1200, 820, img_key, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "kyotopostcards",
+        "title": "Kyoto University Dept. of Geography — Vintage Postcards of Japan (1900s–1930s)",
+        "shortTitle": "Japan Vintage Postcards (Kyoto Univ.)",
+        "badge": "JP",
+        "city": "Hokkaido, Honshu, Kyoto, Tokyo, Shikoku, Kyushu & Japan",
+        "sourceUrl": "https://www.bun.kyoto-u.ac.jp/geography/the-postcard-collection/",
+        "publisher": "Department of Geography, Graduate School of Letters, Kyoto University (with Esri Japan)",
+        "rights": (
+            "Geolocated early 20th-century Meiji, Taishō, and early Shōwa vintage postcards (pre-1938) archived for over 80 years "
+            "by the Department of Geography, Graduate School of Letters, Kyoto University and released publicly for historical and "
+            "geographical exploration with Esri Japan."
+        ),
+        "center": [36.2, 137.8],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{KYOTO_POSTCARDS_LAYER}/{{v0}}/attachments/{{v1}}?w=400",
+                "preview": f"{KYOTO_POSTCARDS_LAYER}/{{v0}}/attachments/{{v1}}?w=1200",
+                "full": f"{KYOTO_POSTCARDS_LAYER}/{{v0}}/attachments/{{v1}}?w=1200",
+                "page": "https://www.bun.kyoto-u.ac.jp/geography/the-postcard-collection/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 57. Archives Municipales de Dijon — Vintage Postcards of Burgundy (1900–1940s)
+# ---------------------------------------------------------------------------
+DIJON_POSTCARDS_LAYER = (
+    "https://services1.arcgis.com/5e9nT6GAayqss4ni/arcgis/rest/services/CARTES_POSTALES/FeatureServer/0"
+)
+DIJON_APP_URL = (
+    "https://dijon-metropole.maps.arcgis.com/apps/instant/attachmentviewer/index.html"
+    "?appid=c042e22098894d02b78a6d17a85f2358"
+)
+
+
+def build_dijonpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[57/57] Building Archives Municipales de Dijon — Vintage Postcards of Burgundy (1900–1940s)...", flush=True)
+    cache_file = (raw_cache / "dijonpostcards_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        bundle = json.loads(cache_file.read_text(encoding="utf-8"))
+        feats = bundle["features"]
+        att_map = {int(k): tuple(v) for k, v in bundle["attachments"].items()}
+    else:
+        feats = _fetch_arcgis_query_pages(
+            DIJON_POSTCARDS_LAYER,
+            where="1=1",
+            out_fields="OBJECTID,NOM,ID,DESCRIPTION,DATE,X,Y",
+            order_field="OBJECTID",
+            page_size=2000,
+            return_geometry=True,
+            label="Dijon-Postcards",
+        )
+        oids = [int((f.get("attributes") or {}).get("OBJECTID") or 0) for f in feats if (f.get("attributes") or {}).get("OBJECTID")]
+        att_map = _fetch_arcgis_attachments_map(
+            DIJON_POSTCARDS_LAYER,
+            oids,
+            prefer_name_substr="",
+            batch_size=120,
+            label="Dijon-Att",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(
+                json.dumps({"features": feats, "attachments": att_map}, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    buckets = defaultdict(list)
+    seen = set()
+    seen_pids = set()
+    for f in feats:
+        a = f.get("attributes") or {}
+        g = f.get("geometry") or {}
+        oid = int(a.get("OBJECTID") or 0)
+        if not oid or oid in seen or oid not in att_map:
+            continue
+        try:
+            lat = round(float(g["y"] if g.get("y") is not None else a.get("Y")), 5)
+            lng = round(float(g["x"] if g.get("x") is not None else a.get("X")), 5)
+        except Exception:
+            continue
+        if not (47.15 <= lat <= 47.5 and 4.85 <= lng <= 5.25):
+            continue
+
+        raw_dt = a.get("DATE")
+        year = None
+        if isinstance(raw_dt, (int, float)):
+            y_int = int(raw_dt)
+            if y_int > 2004:
+                continue
+            if 1880 <= y_int <= 2004:
+                year = y_int
+        elif raw_dt:
+            y_s = extract_year(str(raw_dt))
+            if y_s and y_s > 2004:
+                continue
+            if y_s and 1880 <= y_s <= 2004:
+                year = y_s
+
+        nom = clean_str(a.get("NOM"), max_len=100)
+        if year is None and nom:
+            y_n = extract_year_from_title(nom.replace("_", " "))
+            if y_n and 1880 <= y_n <= 2004:
+                year = y_n
+
+        ref_id = clean_str(a.get("ID"), max_len=30) or f"6 Fi {oid}"
+        desc = clean_str(a.get("DESCRIPTION"), max_len=150).rstrip(" .;,:")
+        if not desc:
+            fallback = re.sub(r"^6\s*Fi\s*\d+_?", "", nom, flags=re.I).replace("_", " ").strip()
+            desc = clean_str(fallback.capitalize(), max_len=140) or f"Dijon Carte Postale ({ref_id})"
+        title = clean_str(desc, max_len=150)
+
+        year_label = str(year) if year else "Early 1900s"
+        notes = clean_str(
+            f"Dijon, Burgundy, France · Cote {ref_id} · Archives Municipales de Dijon (Série 6 Fi)",
+            max_len=175,
+        )
+
+        att_id, _ = att_map[oid]
+        seen.add(oid)
+        img_key = f"{oid}|{att_id}"
+        base_pid = clean_str(ref_id.replace(" ", "_"), max_len=30) or str(oid)
+        pid = base_pid if base_pid not in seen_pids else f"{base_pid}_{oid}"
+        seen_pids.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1200, 760, img_key, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "dijonpostcards",
+        "title": "Archives Municipales de Dijon — Vintage Postcards of Burgundy (1900–1940s)",
+        "shortTitle": "Dijon Vintage Postcards (Burgundy)",
+        "badge": "DIJ",
+        "city": "Dijon, Burgundy (Côte-d'Or), France",
+        "sourceUrl": DIJON_APP_URL,
+        "publisher": "Dijon Métropole — Archives Municipales de Dijon (Série 6 Fi)",
+        "rights": (
+            "Geolocated historical postcards of Dijon and Burgundy (Série 6 Fi, early 20th century) digitized and mapped "
+            "by Dijon Métropole & Archives Municipales de Dijon (public municipal archival collection)."
+        ),
+        "center": [47.322, 5.0415],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{DIJON_POSTCARDS_LAYER}/{{v0}}/attachments/{{v1}}?w=400",
+                "preview": f"{DIJON_POSTCARDS_LAYER}/{{v0}}/attachments/{{v1}}?w=1200",
+                "full": f"{DIJON_POSTCARDS_LAYER}/{{v0}}/attachments/{{v1}}?w=1200",
+                "page": DIJON_APP_URL,
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -8731,6 +9668,11 @@ BUILDERS = {
     "helsinkimuseum": build_helsinkimuseum,
     "athensmuseum": build_athensmuseum,
     "swedenheritage": build_swedenheritage,
+    "saaerials": build_saaerials,
+    "ontarioair": build_ontarioair,
+    "quabbin": build_quabbin,
+    "kyotopostcards": build_kyotopostcards,
+    "dijonpostcards": build_dijonpostcards,
 }
 
 

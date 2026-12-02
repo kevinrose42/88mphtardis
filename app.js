@@ -71,6 +71,11 @@
     slvcua: { label: "State Library Victoria — Melbourne & Victoria", center: { lat: -37.8136, lng: 144.9631 }, zoom: 12 },
     oldperth: { label: "OldPerth — State Library of Western Australia", center: { lat: -31.9523, lng: 115.8613 }, zoom: 13 },
     ecan: { label: "Canterbury Maps — New Zealand Oblique Archive", center: { lat: -43.5321, lng: 172.6362 }, zoom: 9 },
+    saaerials: { label: "South Australia Historical Aerial Photography (1948–1969)", center: { lat: -34.6, lng: 138.6 }, zoom: 6 },
+    ontarioair: { label: "Western University Libraries — Southern Ontario Air Photos (1922–1974)", center: { lat: 42.9849, lng: -81.2453 }, zoom: 11 },
+    quabbin: { label: "Quabbin Reservoir & Ware River Drowned Towns (1927–1950)", center: { lat: 42.39, lng: -72.25 }, zoom: 10 },
+    kyotopostcards: { label: "Kyoto University — Vintage Postcards of Japan (1900s–1930s)", center: { lat: 36.2, lng: 137.8 }, zoom: 5 },
+    dijonpostcards: { label: "Archives Municipales de Dijon — Burgundy Postcards (1900–1940s)", center: { lat: 47.322, lng: 5.0415 }, zoom: 13 },
   };
 
   const PIN_COLORS = {
@@ -127,6 +132,11 @@
     ecan: { background: "#0e7490", borderColor: "#155e75", glyphColor: "#fff" },
     imaginerio: { background: "#be185d", borderColor: "#831843", glyphColor: "#fff" },
     smvk: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
+    saaerials: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
+    ontarioair: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
+    quabbin: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
+    kyotopostcards: { background: "#b91c1c", borderColor: "#7f1d1d", glyphColor: "#fff" },
+    dijonpostcards: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -214,7 +224,12 @@
           this._col === "akonpostcards" ||
           this._col === "helsinkimuseum" ||
           this._col === "athensmuseum" ||
-          this._col === "swedenheritage") &&
+          this._col === "swedenheritage" ||
+          this._col === "saaerials" ||
+          this._col === "ontarioair" ||
+          this._col === "quabbin" ||
+          this._col === "kyotopostcards" ||
+          this._col === "dijonpostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -311,6 +326,11 @@
       case "helsinkimuseum": return "Helsinki Museum / Commons";
       case "athensmuseum": return "Europeana / Athens Museum";
       case "swedenheritage": return "RAÄ Sweden / Commons";
+      case "saaerials": return "South Australia Aerials";
+      case "ontarioair": return "Western Libraries Ontario";
+      case "quabbin": return "MA DCR / Digital Commonwealth";
+      case "kyotopostcards": return "Kyoto Univ. Postcard DB";
+      case "dijonpostcards": return "Archives de Dijon Map";
       default: return "Library Record";
     }
   }
@@ -429,6 +449,36 @@
     sfData.locations = null;
   }
 
+  let unfilteredGroupsIndex = null;
+  const colPhotoCounts = new Map();
+  for (let i = 0; i < allPhotos.length; i++) {
+    const c = allPhotos[i]._col;
+    colPhotoCounts.set(c, (colPhotoCounts.get(c) || 0) + 1);
+  }
+
+  function addPhotoToGroupIndex(mapByCoord, groups, p) {
+    const k = `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+    let g = mapByCoord.get(k);
+    if (!g) {
+      const sinLat = Math.sin((p.lat * Math.PI) / 180);
+      const wy = 256 * (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI));
+      const wx = 256 * ((p.lng + 180) / 360);
+      g = {
+        lat: p.lat,
+        lng: p.lng,
+        wx,
+        wy,
+        photos: [],
+        hasAligned: false,
+        col: p._col,
+      };
+      mapByCoord.set(k, g);
+      groups.push(g);
+    }
+    g.photos.push(p);
+    if (p._alignment) g.hasAligned = true;
+  }
+
   function hydrateExternalArchive(arc) {
     if (!arc || !arc.slug || !Array.isArray(arc.locations)) return 0;
     const slug = arc.slug;
@@ -449,6 +499,9 @@
 
     let added = 0;
     const seenInArchive = new Set();
+    const mapByCoord = unfilteredGroupsIndex ? unfilteredGroupsIndex.mapByCoord : null;
+    const groups = unfilteredGroupsIndex ? unfilteredGroupsIndex.groups : null;
+
     for (let li = 0; li < rawLocations.length; li++) {
       const loc = rawLocations[li];
       const lat = loc[0];
@@ -469,22 +522,27 @@
         const ruleKey = row[8] || null;
         const pageToken = row[9] || null;
 
-        allPhotos.push(
-          new ExternalMapPhoto(
-            slug,
-            imgKey,
-            pid,
-            lat,
-            lng,
-            title,
-            notes,
-            yearLabel,
-            ruleKey,
-            pageToken
-          )
+        const photo = new ExternalMapPhoto(
+          slug,
+          imgKey,
+          pid,
+          lat,
+          lng,
+          title,
+          notes,
+          yearLabel,
+          ruleKey,
+          pageToken
         );
+        allPhotos.push(photo);
+        if (mapByCoord) {
+          addPhotoToGroupIndex(mapByCoord, groups, photo);
+        }
         added++;
       }
+    }
+    if (added > 0) {
+      colPhotoCounts.set(slug, (colPhotoCounts.get(slug) || 0) + added);
     }
     return added;
   }
@@ -664,38 +722,23 @@
   }
 
   // Group photos sharing exact coordinates into location records with precomputed Web Mercator world coords
-  function buildGroups(photoList) {
+  function buildGroupIndex(photoList) {
     const mapByCoord = new Map();
+    const groups = [];
     for (let i = 0; i < photoList.length; i++) {
-      const p = photoList[i];
-      const k = `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
-      let g = mapByCoord.get(k);
-      if (!g) {
-        const sinLat = Math.sin((p.lat * Math.PI) / 180);
-        const wy = 256 * (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI));
-        const wx = 256 * ((p.lng + 180) / 360);
-        g = {
-          lat: p.lat,
-          lng: p.lng,
-          wx,
-          wy,
-          photos: [],
-          hasAligned: false,
-          col: p._col,
-        };
-        mapByCoord.set(k, g);
-      }
-      g.photos.push(p);
-      if (p._alignment) g.hasAligned = true;
+      addPhotoToGroupIndex(mapByCoord, groups, photoList[i]);
     }
-    const groups = Array.from(mapByCoord.values());
     for (let i = 0; i < groups.length; i++) {
       const list = groups[i].photos;
       if (list.length > 1) {
         list.sort((a, b) => Number(Boolean(b._alignment)) - Number(Boolean(a._alignment)));
       }
     }
-    return groups;
+    return { mapByCoord, groups };
+  }
+
+  function buildGroups(photoList) {
+    return buildGroupIndex(photoList).groups;
   }
 
   // Interactive Lightbox & Past-in-Present Street View State
@@ -909,7 +952,8 @@
   let selectedCol = "all";
   let showingAlignedOnly = false;
   let archivesStillLoading = 0;
-  let unfilteredGroupsCache = buildGroups(allPhotos);
+  unfilteredGroupsIndex = buildGroupIndex(allPhotos);
+  let unfilteredGroupsCache = unfilteredGroupsIndex.groups;
   let activeGroups = unfilteredGroupsCache;
 
   const statsEl = document.getElementById("stats");
@@ -918,11 +962,18 @@
 
   function updateDropdownCounts() {
     if (!colSelectEl) return;
-    const pool = showingAlignedOnly ? alignedPhotos : allPhotos;
-    const counts = new Map();
-    for (let i = 0; i < pool.length; i++) {
-      const c = pool[i]._col;
-      counts.set(c, (counts.get(c) || 0) + 1);
+    let counts;
+    let poolLen;
+    if (showingAlignedOnly) {
+      counts = new Map();
+      poolLen = alignedPhotos.length;
+      for (let i = 0; i < alignedPhotos.length; i++) {
+        const c = alignedPhotos[i]._col;
+        counts.set(c, (counts.get(c) || 0) + 1);
+      }
+    } else {
+      counts = colPhotoCounts;
+      poolLen = allPhotos.length;
     }
     for (let i = 0; i < colSelectEl.options.length; i++) {
       const opt = colSelectEl.options[i];
@@ -931,7 +982,7 @@
       const base = (meta && meta.label) || slug;
       if (slug === "all") {
         const suffix = archivesStillLoading > 0 ? "…" : "";
-        opt.textContent = `${base} (${pool.length.toLocaleString()}${suffix})`;
+        opt.textContent = `${base} (${poolLen.toLocaleString()}${suffix})`;
       } else {
         const n = counts.get(slug) || 0;
         if (n === 0 && archivesStillLoading > 0 && !showingAlignedOnly && slug !== "menlo-park" && slug !== "santa-cruz" && slug !== "opensfhistory") {
@@ -1192,7 +1243,7 @@
     });
   }
 
-  // Progressively load external historical photo archives across 5 continents
+  // Progressively load external historical photo archives across 6 continents
   async function loadExternalArchives() {
     let refreshTimer = null;
     const scheduleRefresh = () => {
@@ -1200,11 +1251,11 @@
       refreshTimer = setTimeout(() => {
         refreshTimer = null;
         applyCollectionAndFilters(false, false);
-      }, 180);
+      }, 450);
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201e");
+      const resp = await fetch("data/archives/manifest.json?v=20261201i");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1217,15 +1268,16 @@
         activeGroups.length
       );
 
-      await Promise.allSettled(
-        entries.map(async (entry) => {
+      let nextIdx = 0;
+      const CONCURRENCY = 8;
+      const worker = async () => {
+        while (nextIdx < entries.length) {
+          const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201e`);
-            if (!r.ok) return;
+            const r = await fetch(`${entry.file}?v=20261201i`);
+            if (!r.ok) continue;
             const arc = await r.json();
-            if (hydrateExternalArchive(arc) > 0) {
-              unfilteredGroupsCache = null;
-            }
+            hydrateExternalArchive(arc);
           } catch (err) {
             console.warn(`Archive ${entry.slug} failed to load:`, err);
           } finally {
@@ -1234,7 +1286,11 @@
               scheduleRefresh();
             }
           }
-        })
+        }
+      };
+
+      await Promise.all(
+        Array.from({ length: Math.min(CONCURRENCY, entries.length) }, () => worker())
       );
 
       if (refreshTimer !== null) {

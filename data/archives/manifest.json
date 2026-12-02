@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T06:05:32Z",
-  "totalGeolocated": 1391464,
-  "totalLocations": 737142,
+  "generatedAt": "2026-12-02T07:21:58Z",
+  "totalGeolocated": 1476707,
+  "totalLocations": 819383,
   "archives": [
     {
       "slug": "oldsf",
@@ -938,6 +938,96 @@
       "geolocatedCount": 624,
       "uniqueLocationCount": 570,
       "sizeBytes": 165387
+    },
+    {
+      "slug": "saaerials",
+      "file": "data/archives/saaerials.json",
+      "title": "South Australia Historical Aerial Photography (1948\u20131969)",
+      "shortTitle": "South Australia Aerials (1948\u20131969)",
+      "badge": "SA",
+      "city": "Adelaide, Barossa, Flinders Ranges, Kangaroo Island & South Australia",
+      "sourceUrl": "https://experience.arcgis.com/experience/1db9627ffe734dbdaca6b99f8b720f83",
+      "center": [
+        -34.6,
+        138.6
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 82118,
+      "geolocatedCount": 78462,
+      "uniqueLocationCount": 78396,
+      "sizeBytes": 13958228
+    },
+    {
+      "slug": "ontarioair",
+      "file": "data/archives/ontarioair.json",
+      "title": "Western University Libraries \u2014 Southern Ontario Historic Air Photos (1922\u20131974)",
+      "shortTitle": "Southern Ontario Air Photos (Western U)",
+      "badge": "ON",
+      "city": "London & Middlesex County, Ontario, Canada",
+      "sourceUrl": "https://www.lib.uwo.ca/madgic/airphotos.html",
+      "center": [
+        42.9849,
+        -81.2453
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 4602,
+      "geolocatedCount": 1288,
+      "uniqueLocationCount": 1286,
+      "sizeBytes": 385894
+    },
+    {
+      "slug": "quabbin",
+      "file": "data/archives/quabbin.json",
+      "title": "Quabbin Reservoir & Ware River Drowned Towns Archive (1927\u20131950)",
+      "shortTitle": "Quabbin Drowned Towns (MA DCR)",
+      "badge": "QBN",
+      "city": "Dana, Enfield, Greenwich, Prescott & Ware River Valley, MA",
+      "sourceUrl": "https://www.digitalcommonwealth.org/collections/commonwealth:qr46v2804",
+      "center": [
+        42.39,
+        -72.25
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 3185,
+      "geolocatedCount": 2729,
+      "uniqueLocationCount": 1469,
+      "sizeBytes": 825709
+    },
+    {
+      "slug": "kyotopostcards",
+      "file": "data/archives/kyotopostcards.json",
+      "title": "Kyoto University Dept. of Geography \u2014 Vintage Postcards of Japan (1900s\u20131930s)",
+      "shortTitle": "Japan Vintage Postcards (Kyoto Univ.)",
+      "badge": "JP",
+      "city": "Hokkaido, Honshu, Kyoto, Tokyo, Shikoku, Kyushu & Japan",
+      "sourceUrl": "https://www.bun.kyoto-u.ac.jp/geography/the-postcard-collection/",
+      "center": [
+        36.2,
+        137.8
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 1600,
+      "geolocatedCount": 1600,
+      "uniqueLocationCount": 770,
+      "sizeBytes": 494719
+    },
+    {
+      "slug": "dijonpostcards",
+      "file": "data/archives/dijonpostcards.json",
+      "title": "Archives Municipales de Dijon \u2014 Vintage Postcards of Burgundy (1900\u20131940s)",
+      "shortTitle": "Dijon Vintage Postcards (Burgundy)",
+      "badge": "DIJ",
+      "city": "Dijon, Burgundy (C\u00f4te-d'Or), France",
+      "sourceUrl": "https://dijon-metropole.maps.arcgis.com/apps/instant/attachmentviewer/index.html?appid=c042e22098894d02b78a6d17a85f2358",
+      "center": [
+        47.322,
+        5.0415
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 1169,
+      "geolocatedCount": 1164,
+      "uniqueLocationCount": 320,
+      "sizeBytes": 230878
     }
   ]
 }

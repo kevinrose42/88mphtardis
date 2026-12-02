@@ -621,6 +621,93 @@
       "url": "https://doi.pangaea.de/",
       "status": "rejected",
       "reason": "Missing public image URLs, <200 items, GraphQL 404, or single table centroid paired with 1.8–10 MB unthumbnailed scans (fails Gates 2, 3 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "South Australia Historical Aerial Photography (1948–1969)",
+      "slug": "saaerials",
+      "url": "https://experience.arcgis.com/experience/1db9627ffe734dbdaca6b99f8b720f83",
+      "status": "added",
+      "count": 78462,
+      "reason": "CC BY 4.0 historical aerial survey frames across South Australia (1948–1969) published by Department for Environment and Water SA via data.sa.gov.au & WaterConnect with fast 750–1000px quicklook JPEGs across 78,396 unique coordinates."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Quabbin Reservoir & Ware River Drowned Towns Archive (1927–1950)",
+      "slug": "quabbin",
+      "url": "https://www.digitalcommonwealth.org/collections/commonwealth:qr46v2804",
+      "status": "added",
+      "count": 2729,
+      "reason": "NoC-US 1.0 Public Domain parcel-level geolocated photographs (1927–1948) of the four drowned Swift River Valley towns (Dana, Enfield, Greenwich, Prescott) and Ware River Watershed from MA DCR Archives joined with BPL Digital Commonwealth IIIF (0% overlap with digitalcommonwealth)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Kyoto University Dept. of Geography — Vintage Postcards of Japan (1900s–1930s)",
+      "slug": "kyotopostcards",
+      "url": "https://www.bun.kyoto-u.ac.jp/geography/the-postcard-collection/",
+      "status": "added",
+      "count": 1600,
+      "reason": "Pre-1938 Meiji, Taishō, and early Shōwa geolocated vintage postcards across 770 locations throughout Japan released publicly by the Department of Geography, Graduate School of Letters, Kyoto University with Esri Japan (ArcGIS ?w=400/?w=1200 server-resized JPEGs)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Western University Libraries — Southern Ontario Historic Air Photos (1922–1974)",
+      "slug": "ontarioair",
+      "url": "https://www.lib.uwo.ca/madgic/airphotos.html",
+      "status": "added",
+      "count": 1288,
+      "reason": "CC BY 4.0 historical vertical aerial photographs (1922–1974) of London and Middlesex County, Ontario from Western University Libraries Map & Data Centre filtered strictly to the fast <=1.8 MB JPEG ldn_airphotos series (excluding .tif and >4 MB scans)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Archives Municipales de Dijon — Vintage Postcards of Burgundy (1900–1940s)",
+      "slug": "dijonpostcards",
+      "url": "https://dijon-metropole.maps.arcgis.com/apps/instant/attachmentviewer/index.html?appid=c042e22098894d02b78a6d17a85f2358",
+      "status": "added",
+      "count": 1164,
+      "reason": "Geolocated early 20th-century Série 6 Fi vintage postcards across 320 locations in Dijon, Burgundy published by Dijon Métropole & Archives Municipales de Dijon (ArcGIS ?w=400/?w=1200 server-resized JPEGs, strictly <=2004)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wisconsin Historic Aerial Imagery Finder (UW-Madison WHAIFinder)",
+      "url": "https://maps.sco.wisc.edu/whaifinder/",
+      "status": "deferred",
+      "reason": "337,148 USDA AAA/state aerial centers (38,634 <=1945) link to ~4.1 MB unthumbnailed JPEGs on web.s3.wisc.edu without a fast thumbnail tier (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Noord-Hollands Archief Fotopersbureau De Boer (DANS CLARIAH FAIR Photos)",
+      "url": "https://doi.org/10.17026/SS/7VD3ME",
+      "status": "rejected",
+      "reason": "Although metadata and photos are CC0-1.0, both maior-images.memorix.nl and images.memorix.nl fail 0/12 in live Chromium with net::ERR_BLOCKED_BY_ORB even on a real HTTP origin (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Route 66 Postcards (NTHP / Newberry Library), Whidbey Aerials, Umeå Aerials (2019), Académie de Nîmes, Grand Paris Sud & State Library of Queensland",
+      "url": "https://data.opendatasoft.com/",
+      "status": "rejected",
+      "reason": "Route 66 is 98% Copyright Not Evaluated under NTHP terms; Whidbey has 200px thumbs/5400px fulls without open license; Umeå flygfoton are 2019 modern flights; Nîmes image URLs return HTML; Grand Paris Sud lacks coordinates; SLQ ODS thumbs are 150px and Rosetta IIIF returns 500 (fails Gates 1–4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Europeana Dated Providers (Hollandsche Molen, National Library of Latvia, Croatia Ministry of Culture, British Library, Gothenburg, Malmö, Sörmland, Skellefteå, Jamtli, Helsingborg, Transylvania, National Archives NL)",
+      "url": "https://api.europeana.eu/",
+      "status": "rejected",
+      "reason": "40–100% single-centroid collapse and/or heavy non-photograph artifacts, paintings, or book scans (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wikimedia Commons Text-Search Institutional Hits (PikiWiki Israel, Riksarkivet Norway, BAnQ, Library and Archives Canada, Gallica BnF, Nordiska Museet, Nationalmuseet DK) & Île-de-France Photos Patrimoine",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "Overwhelmingly post-2005 modern uploads/surveys or restricted copyright (fails Gates 1 & 3)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "American Academy in Rome (CrowdSec), Huntsville AL Aerials, Trove, NLI Israel, DPLA, Marcus Bergen, UBC Open Collections & Fortepan Iowa",
+      "url": "https://dhc.aarome.org/",
+      "status": "rejected",
+      "reason": "Anti-bot challenge (CrowdSec), HTTP 401/403/404, dropped connections/timeouts, or missing WGS84 coordinates (fails Gates 2–4)."
     }
   ]
 }
