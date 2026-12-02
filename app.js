@@ -30,6 +30,9 @@
     yesterdays: { label: "Yesterdays — VA & Inland Empire", center: { lat: 37.5407, lng: -77.4360 }, zoom: 12 },
     habshaer: { label: "HABS / HAER / HALS — Historic America Survey", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
     montrealaerials: { label: "Ville de Montréal — Historical Aerials (1930–2004)", center: { lat: 45.5088, lng: -73.5878 }, zoom: 11 },
+    cuboulder: { label: "CU Boulder — Colorado Historic Air Photos (1936–1950s)", center: { lat: 39.15, lng: -104.8 }, zoom: 7 },
+    naraarchives: { label: "U.S. National Archives (NARA) & EPA DOCUMERICA", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
+    seattlearchives: { label: "Seattle Municipal Archives — Historic Seattle (1900–2004)", center: { lat: 47.6062, lng: -122.3321 }, zoom: 12 },
     loccommons: { label: "Library of Congress — World Views, Photochroms & Color", center: { lat: 38.0, lng: 12.0 }, zoom: 3 },
     germanarchives: { label: "Bundesarchiv & Deutsche Fotothek — Germany", center: { lat: 51.5, lng: 11.8 }, zoom: 6 },
     curatescape: { label: "Curatescape — 15 Historic Cities", center: { lat: 38.9072, lng: -77.0369 }, zoom: 5 },
@@ -39,6 +42,7 @@
     dimu: { label: "DigitaltMuseum — Norway Historical Photos", center: { lat: 60.8, lng: 9.8 }, zoom: 6 },
     ajapaik: { label: "Ajapaik — Estonia, Finland & Baltics", center: { lat: 59.437, lng: 24.7536 }, zoom: 6 },
     europeana: { label: "Europeana — Open European Heritage", center: { lat: 47.2, lng: 14.5 }, zoom: 5 },
+    rcenetherlands: { label: "Netherlands Heritage — RCE Monuments Archive (1860–2004)", center: { lat: 52.15, lng: 5.29 }, zoom: 8 },
     geographhistoric: { label: "Geograph Britain & Ireland — Vintage Street Archive (1900–1989)", center: { lat: 54.4, lng: -2.8 }, zoom: 6 },
     kypbristol: { label: "Know Your Place — Bristol Historic Archives", center: { lat: 51.4545, lng: -2.5879 }, zoom: 13 },
     kypwest: { label: "Know Your Place — West of England Historic Archives", center: { lat: 51.3811, lng: -2.359 }, zoom: 9 },
@@ -46,7 +50,9 @@
     layersoflondon: { label: "Layers of London — Greater London Archive", center: { lat: 51.5099, lng: -0.1181 }, zoom: 12 },
     stockholmskallan: { label: "Stockholmskällan — Stockholm City Museum", center: { lat: 59.3293, lng: 18.0686 }, zoom: 12 },
     romaniapostcards: { label: "Romania National Heritage — Vintage Postcards (INP)", center: { lat: 45.94, lng: 24.97 }, zoom: 7 },
+    veriamacedonia: { label: "Veria Public Library — Northern Greece & Macedonia", center: { lat: 40.45, lng: 21.85 }, zoom: 8 },
     ourtownstories: { label: "Our Town Stories — Edinburgh City Libraries", center: { lat: 55.9533, lng: -3.1883 }, zoom: 13 },
+    nliireland: { label: "National Library of Ireland — Historic Ireland (1860–1985)", center: { lat: 53.35, lng: -7.8 }, zoom: 7 },
     saintmaur: { label: "Saint-Maur-des-Fossés — Greater Paris Postcards", center: { lat: 48.7995, lng: 2.4935 }, zoom: 13 },
     fondspochard: { label: "Fonds Pochard — Stereoscopic Glass Plates (France)", center: { lat: 47.2, lng: 2.2 }, zoom: 6 },
     albertkahn: { label: "Archives de la Planète — Musée Albert-Kahn", center: { lat: 36.0, lng: 18.0 }, zoom: 3 },
@@ -54,6 +60,7 @@
     archivalidaho: { label: "Archival Idaho — University of Idaho Library", center: { lat: 45.4, lng: -114.8 }, zoom: 6 },
     imaginerio: { label: "imagineRio — Rio de Janeiro", center: { lat: -22.9122, lng: -43.1800 }, zoom: 13 },
     smvk: { label: "K-samsök — World Culture Museums (Sweden & Asia)", center: { lat: 39.92, lng: 116.39 }, zoom: 4 },
+    gaaerials: { label: "Geoscience Australia — Historical Aerials (1928–1945)", center: { lat: -26.5, lng: 134.5 }, zoom: 4 },
     retrolens: { label: "Retrolens New Zealand — LINZ Historic Aerials (1936–1949)", center: { lat: -41.3, lng: 173.2 }, zoom: 6 },
     natlibnz: { label: "National Library of New Zealand — Alexander Turnbull Library", center: { lat: -41.2, lng: 174.0 }, zoom: 6 },
     slvcua: { label: "State Library Victoria — Melbourne & Victoria", center: { lat: -37.8136, lng: 144.9631 }, zoom: 12 },
@@ -75,6 +82,9 @@
     yesterdays: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     habshaer: { background: "#1e40af", borderColor: "#172554", glyphColor: "#fff" },
     montrealaerials: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
+    cuboulder: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
+    naraarchives: { background: "#1e3a8a", borderColor: "#172554", glyphColor: "#fff" },
+    seattlearchives: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
     loccommons: { background: "#5b21b6", borderColor: "#3b0764", glyphColor: "#fff" },
     germanarchives: { background: "#b91c1c", borderColor: "#7f1d1d", glyphColor: "#fff" },
     curatescape: { background: "#1e40af", borderColor: "#1e3a8a", glyphColor: "#fff" },
@@ -83,6 +93,7 @@
     dimu: { background: "#1d4f91", borderColor: "#133663", glyphColor: "#fff" },
     ajapaik: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     europeana: { background: "#3730a3", borderColor: "#262075", glyphColor: "#fff" },
+    rcenetherlands: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
     geographhistoric: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     kypbristol: { background: "#b93815", borderColor: "#7c2d12", glyphColor: "#fff" },
     kypwest: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
@@ -90,12 +101,15 @@
     layersoflondon: { background: "#a21caf", borderColor: "#701a75", glyphColor: "#fff" },
     stockholmskallan: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
     romaniapostcards: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
+    veriamacedonia: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     ourtownstories: { background: "#7e22ce", borderColor: "#581c87", glyphColor: "#fff" },
+    nliireland: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     saintmaur: { background: "#b91c3c", borderColor: "#88132c", glyphColor: "#fff" },
     fondspochard: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
     albertkahn: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     portadelaide: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
     archivalidaho: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
+    gaaerials: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
     retrolens: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
     natlibnz: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
     slvcua: { background: "#047857", borderColor: "#065f46", glyphColor: "#fff" },
@@ -179,7 +193,13 @@
           this._col === "retrolens" ||
           this._col === "natlibnz" ||
           this._col === "montrealaerials" ||
-          this._col === "romaniapostcards") &&
+          this._col === "romaniapostcards" ||
+          this._col === "gaaerials" ||
+          this._col === "rcenetherlands" ||
+          this._col === "cuboulder" ||
+          this._col === "veriamacedonia" ||
+          this._col === "seattlearchives" ||
+          this._col === "nliireland") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -264,6 +284,13 @@
       case "geographhistoric": return "Geograph / Commons";
       case "montrealaerials": return "Montréal Open Data";
       case "romaniapostcards": return "Europeana / INP";
+      case "gaaerials": return "Geoscience Australia";
+      case "rcenetherlands": return "Europeana / RCE";
+      case "cuboulder": return "CU Boulder LUNA";
+      case "veriamacedonia": return "Europeana / Veria";
+      case "naraarchives": return "NARA / Commons";
+      case "seattlearchives": return "Seattle / Commons";
+      case "nliireland": return "NLI Ireland / Commons";
       default: return "Library Record";
     }
   }

@@ -1,11 +1,12 @@
 # 88mphtardis – Historical Photo Map
 
-A static Google Maps explorer uniting **1,244,899 geolocated historical photographs across 596,936 locations in 45 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
+A static Google Maps explorer uniting **1,362,651 geolocated historical photographs across 691,076 locations in 52 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
 
 - **OldPhilly (Philadelphia City Archives / PhillyHistory.org)** ([oldphilly.org](https://oldphilly.org/)) — 128,812 Philadelphia photos
 - **PastVu (World Historical Cities)** ([pastvu.com](https://pastvu.com/)) — 125,029 photos across 27 iconic world cities (London, Paris, Berlin, Prague, Rome, Vienna, Venice, Madrid, Barcelona, Dublin, Edinburgh, Athens, Istanbul, Jerusalem, Cairo, Chicago, Los Angeles, Boston, Seattle, Montreal, Mexico City, Buenos Aires, Tokyo, Kyoto, Hong Kong, Sydney & Melbourne)
 - **sMapshot (swisstopo, ETH Library, ZBZ, Zurich/Bern/Fribourg Archives & European Partners)** ([smapshot.heig-vd.ch](https://smapshot.heig-vd.ch/)) — 108,686 Swiss, Alpine & European 3D-georeferenced photos
 - **University of Florida GeoPlan / UFDC — Historic Aerials of Florida (1937–1985)** ([ufdc.ufl.edu](https://ufdc.ufl.edu/collections/aerials)) — 89,532 Public Domain USDA historical aerial photographs across all 67 Florida counties
+- **Geoscience Australia — Historical Aerial Photography (1928–1945)** ([aerialphotography.ga.gov.au](https://aerialphotography.ga.gov.au/)) — 84,428 CC-BY 4.0 historical aerial survey frames covering NSW, Victoria, Queensland, South Australia, Western Australia, Tasmania, NT, ACT & Pacific islands
 - **Photogrammar (Library of Congress FSA-OWI 1935–1944)** ([photogrammar.org](https://photogrammar.org/)) — 83,608 captioned Public Domain US photographs nationwide (Dorothea Lange, Walker Evans, Gordon Parks, Russell Lee, Jack Delano & peers)
 - **Retrolens New Zealand (LINZ Historic Aerial Archive, 1936–1949)** ([retrolens.co.nz](https://retrolens.co.nz/)) — 66,988 CC-BY 3.0 NZ Crown historical aerial survey photographs covering all 16 regions of New Zealand
 - **Archives de la Planète (Musée Albert-Kahn, 1909–1937 Autochromes)** ([Hauts-de-Seine Open Data](https://opendata.hauts-de-seine.fr/explore/dataset/archives-de-la-planete/information/)) — 53,194 pioneering early-color autochrome photographs across 50+ countries worldwide (Etalab Open License 2.0)
@@ -21,6 +22,7 @@ A static Google Maps explorer uniting **1,244,899 geolocated historical photogra
 - **Europeana (Open European Historical Photography)** ([europeana.eu](https://www.europeana.eu/)) — 28,486 open-reusability dated historical photographs across Italy (BEIC Paolo Monti), Greece (ELIA), Germany (Allied Museum & museum-digital), Croatia (MUO Zagreb), Netherlands (Nationaal Archief), Finland, Spain, Austria & Europeana 1914–1918 WWI
 - **HABS / HAER / HALS (Library of Congress & NPS Historic America Survey)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Historic_American_Buildings_Survey)) — 24,678 Public Domain U.S. Historic American Buildings Survey, Engineering Record, and Landscapes Survey photographs across all 50 states, DC, PR & USVI
 - **Ville de Montréal (Historical Aerial Photo Archive, 1930–2004)** ([Données Montréal](https://donnees.montreal.ca/dataset/vues-aeriennes-archives)) — 20,923 CC-BY 4.0 historical aerial photographs of Montréal, Québec (including the 1960s and Expo '67 eras)
+- **Cultural Heritage Agency of the Netherlands (RCE Monuments Archive, 1860–2004)** ([Europeana / RCE](https://www.europeana.eu/en/search?query=edm_datasetName%3A2058632_Ag_EU_LoCloud_RCE)) — 20,606 CC BY-SA 3.0 street-level architectural & townscape photographs across Utrecht, Rotterdam, The Hague, Delft, Haarlem, Leiden, Groningen & all 12 Dutch provinces
 - **Geograph Britain & Ireland (Vintage Street Archive, 1900–1989)** ([geograph.org.uk](https://www.geograph.org.uk/)) — 19,516 CC BY-SA 2.0 pre-1990 street, railway, harbour, and townscape photographs across England, Scotland, Wales & Ireland
 - **State Library Victoria — Melbourne & Victoria Streetscapes (1970s CUA)** ([lab.slv.vic.gov.au](https://lab.slv.vic.gov.au/articles/geolocating-photos-cua)) — 18,601 geolocated 1970s Melbourne & Victoria streetscape photographs
 - **Yesterdays.today** ([yesterdays.today](https://yesterdays.today/)) — 17,797 photos (Richmond & Charlottesville VA, Inland Empire CA, and partners)
@@ -33,13 +35,18 @@ A static Google Maps explorer uniting **1,244,899 geolocated historical photogra
 - **Layers of London (University of London IHR)** ([layersoflondon.org](https://www.layersoflondon.org/)) — 7,315 Greater London historical photographs & heritage records
 - **Stockholmskällan (Stockholm City Museum & Archives)** ([stockholmskallan.stockholm.se](https://stockholmskallan.stockholm.se/)) — 7,272 historical photographs of Stockholm, Sweden
 - **imagineRio (Rice University & Instituto Moreira Salles)** ([imaginerio.org](https://www.imaginerio.org/)) — 4,549 Rio de Janeiro historical views
+- **University of Colorado Boulder (Colorado Historic Air Photos, 1936–1950s)** ([CU Boulder LUNA](https://cudl.colorado.edu/luna/servlet/UCBOULDERCB1~17~17)) — 4,520 Public Domain USDA Soil Conservation Service aerial photographs spanning 10 Colorado counties
 - **National Heritage Institute of Romania (Vintage Postcards, 1895–1965)** ([Europeana / INP](https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22National%20Heritage%20Institute%2C%20Bucharest%22)) — 4,235 open-access vintage postcards across Bucharest, Timișoara, Arad, Cluj, Brașov, Constanța & Romania
 - **Library of Congress — World Views, Photochroms & Color** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Images_from_the_Library_of_Congress)) — 2,960 Public Domain world cityscapes, 1890–1905 full-color Photochrom prints & Prokudin-Gorsky color plates
 - **Port Adelaide Enfield Local History Photo Collection** ([data.sa.gov.au](https://data.sa.gov.au/data/dataset/historical-photos-of-the-city-of-port-adelaide-enfield)) — 2,889 CC-BY 4.0 historical photographs of Port Adelaide & Enfield, South Australia
+- **Veria Central Public Library (Historic Northern Greece & Macedonia, 1890s–1980s)** ([Europeana / Veria](https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Veria%20Central%20Public%20Library%22)) — 2,621 CC BY 4.0 historical photographs of Veria, Imathia, Samarina, Grevena, Thessaloniki & Northern Greece
 - **Bundesarchiv & Deutsche Fotothek (Germany Historical Archives)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Bundesarchiv)) — 2,383 open-license (CC BY-SA 3.0 de) historical photographs across Berlin, Dresden, Leipzig, Munich, Hamburg & Central Europe
+- **U.S. National Archives (NARA), EPA DOCUMERICA & Detroit Publishing (1860s–1989)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:National_Archives_and_Records_Administration)) — 2,332 Public Domain federal archival, 1971–1977 EPA DOCUMERICA color documentary, and Detroit Publishing Co. photographs nationwide & worldwide
 - **Canterbury Maps — New Zealand Historic Oblique Archive (1926–2004)** ([canterburymaps.govt.nz](https://canterburymaps.govt.nz/)) — 2,245 CC-BY 3.0 NZ oblique aerial photographs of Christchurch, Banks Peninsula, Canterbury Plains & Southern Alps
+- **Seattle Municipal Archives (Historic Seattle, 1900–2004)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Photographs_from_the_Seattle_Municipal_Archives)) — 1,915 CC BY 2.0 / Public Domain street, waterfront, transit, and civic photographs across Seattle & Puget Sound, WA
 - **K-samsök / Swedish National Museums of World Culture** ([kringla.nu](https://www.kringla.nu/)) — 1,788 Sweden, China/Asia & worldwide expedition photos
 - **Our Town Stories (Edinburgh City Libraries)** ([ourtownstories.co.uk](https://www.ourtownstories.co.uk/)) — 1,367 historical photographs & Then & Now views of Edinburgh, Scotland
+- **National Library of Ireland (Historic Ireland Archive, 1860–1985)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Photographs_from_the_National_Library_of_Ireland)) — 1,330 No Known Copyright Restrictions / Public Domain photographs across Dublin, Cork, Galway, Limerick, Belfast & Ireland
 - **Archival Idaho (University of Idaho Library)** ([lib.uidaho.edu](https://www.lib.uidaho.edu/digital/archivalidaho/)) — 1,166 Public Domain Mark 1.0 historical photographs of Idaho & Pacific Northwest
 - **Archives Municipales de Saint-Maur-des-Fossés** ([Opendatasoft](https://data.opendatasoft.com/explore/dataset/photos-archives-municipales-regule@saint-maur/information/)) — 1,070 Greater Paris vintage postcards
 - **Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943)** ([Opendatasoft](https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/information/)) — 1,068 CC BY-NC-SA 4.0 stereoscopic glass-plate photographs across France
@@ -70,7 +77,7 @@ Use the archive dropdown in the header to filter and fly to any city, click any 
   ```sh
   python3 scripts/fetch_opensfhistory.py --format json
   ```
-- **External open-data archives** (`data/archives/*.json` — 40 global open-data archives):
+- **External open-data archives** (`data/archives/*.json` — 47 global open-data archives):
   ```sh
   python3 scripts/fetch_archives.py
   ```

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T01:11:15Z",
-  "totalGeolocated": 1192891,
-  "totalLocations": 596861,
+  "generatedAt": "2026-12-02T02:28:09Z",
+  "totalGeolocated": 1310643,
+  "totalLocations": 691431,
   "archives": [
     {
       "slug": "oldsf",
@@ -722,6 +722,132 @@
       "geolocatedCount": 4235,
       "uniqueLocationCount": 788,
       "sizeBytes": 1581886
+    },
+    {
+      "slug": "gaaerials",
+      "file": "data/archives/gaaerials.json",
+      "title": "Geoscience Australia \u2014 Historical Aerial Photography (1928\u20131945)",
+      "shortTitle": "Australia Historic Aerials (1928\u20131945)",
+      "badge": "AU",
+      "city": "All States & Territories, Australia",
+      "sourceUrl": "https://aerialphotography-geoscience-au.hub.arcgis.com/",
+      "center": [
+        -26.5,
+        134.5
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 84893,
+      "geolocatedCount": 84428,
+      "uniqueLocationCount": 84425,
+      "sizeBytes": 21982401
+    },
+    {
+      "slug": "rcenetherlands",
+      "file": "data/archives/rcenetherlands.json",
+      "title": "Cultural Heritage Agency of the Netherlands \u2014 RCE Monuments Archive (1860\u20132004)",
+      "shortTitle": "Netherlands Heritage (RCE 1860\u20132004)",
+      "badge": "NL",
+      "city": "Utrecht, Rotterdam, The Hague, Delft, Haarlem, Leiden, Groningen & Netherlands",
+      "sourceUrl": "https://www.europeana.eu/en/search?query=edm_datasetName%3A2058632_Ag_EU_LoCloud_RCE",
+      "center": [
+        52.15,
+        5.29
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 25521,
+      "geolocatedCount": 20606,
+      "uniqueLocationCount": 1461,
+      "sizeBytes": 5368003
+    },
+    {
+      "slug": "cuboulder",
+      "file": "data/archives/cuboulder.json",
+      "title": "University of Colorado Boulder \u2014 Colorado Historic Air Photos (1936\u20131950s)",
+      "shortTitle": "Colorado Historic Aerials (CU Boulder)",
+      "badge": "CO",
+      "city": "Colorado Front Range, Rockies & Plains, USA",
+      "sourceUrl": "https://cudl.colorado.edu/luna/servlet/UCBOULDERCB1~17~17",
+      "center": [
+        39.15,
+        -104.8
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 4527,
+      "geolocatedCount": 4520,
+      "uniqueLocationCount": 4513,
+      "sizeBytes": 1336081
+    },
+    {
+      "slug": "veriamacedonia",
+      "file": "data/archives/veriamacedonia.json",
+      "title": "Veria Central Public Library \u2014 Historic Northern Greece & Macedonia (1890s\u20131980s)",
+      "shortTitle": "Northern Greece & Macedonia (Veria)",
+      "badge": "GR",
+      "city": "Veria, Samarina, Avdella, Grevena, Thessaloniki & Northern Greece",
+      "sourceUrl": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Veria%20Central%20Public%20Library%22",
+      "center": [
+        40.45,
+        21.85
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 2803,
+      "geolocatedCount": 2621,
+      "uniqueLocationCount": 182,
+      "sizeBytes": 858107
+    },
+    {
+      "slug": "naraarchives",
+      "file": "data/archives/naraarchives.json",
+      "title": "U.S. National Archives (NARA), EPA DOCUMERICA & Detroit Publishing (1860s\u20131989)",
+      "shortTitle": "U.S. National Archives & DOCUMERICA",
+      "badge": "NARA",
+      "city": "Nationwide USA & World (NARA / DOCUMERICA / Detroit Publishing)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Commons:National_Archives_and_Records_Administration",
+      "center": [
+        39.5,
+        -98.35
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 3013,
+      "geolocatedCount": 2332,
+      "uniqueLocationCount": 1540,
+      "sizeBytes": 675122
+    },
+    {
+      "slug": "seattlearchives",
+      "file": "data/archives/seattlearchives.json",
+      "title": "Seattle Municipal Archives \u2014 Historic Seattle (1900\u20132004)",
+      "shortTitle": "Seattle Municipal Archives (1900\u20132004)",
+      "badge": "SEA",
+      "city": "Seattle & Puget Sound, WA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_from_the_Seattle_Municipal_Archives",
+      "center": [
+        47.6062,
+        -122.3321
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 2434,
+      "geolocatedCount": 1915,
+      "uniqueLocationCount": 1316,
+      "sizeBytes": 449476
+    },
+    {
+      "slug": "nliireland",
+      "file": "data/archives/nliireland.json",
+      "title": "National Library of Ireland \u2014 Historic Ireland Archive (1860\u20131985)",
+      "shortTitle": "National Library of Ireland (1860\u20131985)",
+      "badge": "IE",
+      "city": "Dublin, Cork, Galway, Limerick, Belfast & Ireland",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_from_the_National_Library_of_Ireland",
+      "center": [
+        53.35,
+        -7.8
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 1947,
+      "geolocatedCount": 1330,
+      "uniqueLocationCount": 1133,
+      "sizeBytes": 310439
     }
   ]
 }

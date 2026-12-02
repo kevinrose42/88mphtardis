@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T01:00:00Z",
+  "updatedAt": "2026-12-02T02:20:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -380,6 +380,125 @@
       "url": "https://maps.sco.wisc.edu/WHAIFinder/",
       "status": "deferred",
       "reason": "38,566+ Public Domain USDA aerials are geolocated, but web.s3.wisc.edu serves full 5765px (~4 MB) JPEGs without a thumbnail tier."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Geoscience Australia — Historical Aerial Photography (1928–1945)",
+      "slug": "gaaerials",
+      "url": "https://aerialphotography.ga.gov.au/",
+      "status": "added",
+      "count": 84428,
+      "reason": "CC-BY 4.0 historical aerial survey frames (1928–1945) across all Australian states, territories & Pacific islands via Geoscience Australia HAP_DAA_DIST_Mar26_gdb ArcGIS FeatureServer and public aerialphotography.ga.gov.au Thumbnail/Preview CDN."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Cultural Heritage Agency of the Netherlands — RCE Monuments Archive (1860–2004)",
+      "slug": "rcenetherlands",
+      "url": "https://www.europeana.eu/en/search?query=edm_datasetName%3A2058632_Ag_EU_LoCloud_RCE",
+      "status": "added",
+      "count": 20606,
+      "reason": "CC BY-SA 3.0 street-level architectural & townscape photographs across all 12 Dutch provinces (Europeana dataset 2058632_Ag_EU_LoCloud_RCE) geocoded via UrbanHistory4D spatial index and served via Europeana Thumbnail v3 CDN (200px/400px)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "University of Colorado Boulder — Colorado Historic Air Photos (1936–1950s)",
+      "slug": "cuboulder",
+      "url": "https://cudl.colorado.edu/luna/servlet/UCBOULDERCB1~17~17",
+      "status": "added",
+      "count": 4520,
+      "reason": "Public Domain USDA Soil Conservation Service and USFS aerial survey photographs spanning 10 Colorado counties via CU Boulder HistoricAirPhotoFrames ArcGIS FeatureServer and HTTPS LUNA MediaManager (Size1/Size3)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Veria Central Public Library — Historic Northern Greece & Macedonia (1890s–1980s)",
+      "slug": "veriamacedonia",
+      "url": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Veria%20Central%20Public%20Library%22",
+      "status": "added",
+      "count": 2621,
+      "reason": "CC BY 4.0 geolocated historical photographs across Veria, Imathia, Samarina, Grevena, Thessaloniki & Northern Greece via Europeana Open Access API (filtered strictly to what:Φωτογραφία/photograph, excluding scanned rare books) and Thumbnail v2 CDN."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "U.S. National Archives (NARA), EPA DOCUMERICA & Detroit Publishing (1860s–1989)",
+      "slug": "naraarchives",
+      "url": "https://commons.wikimedia.org/wiki/Commons:National_Archives_and_Records_Administration",
+      "status": "added",
+      "count": 2332,
+      "reason": "Public Domain federal archival, 1971–1977 EPA DOCUMERICA color documentary, and Detroit Publishing Co. photographs via Wikimedia Commons MediaWiki API with strict 1850–1989 date verification (maps/blueprints/documents excluded)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Seattle Municipal Archives — Historic Seattle (1900–2004)",
+      "slug": "seattlearchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_from_the_Seattle_Municipal_Archives",
+      "status": "added",
+      "count": 1915,
+      "reason": "CC BY 2.0 / Public Domain street, waterfront, transit, and civic photographs across Seattle & Puget Sound, WA via Wikimedia Commons MediaWiki API with strict 1860–2004 date and Washington bounding-box verification."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "National Library of Ireland — Historic Ireland Archive (1860–1985)",
+      "slug": "nliireland",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_from_the_National_Library_of_Ireland",
+      "status": "added",
+      "count": 1330,
+      "reason": "No Known Copyright Restrictions / Public Domain historical photographs (including Lawrence & Eason collections) across Dublin, Cork, Galway, Limerick, Belfast & Ireland via Wikimedia Commons MediaWiki API with strict 1850–1989 date verification."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Museum of New Zealand Te Papa Tongarewa (DigitalNZ)",
+      "url": "https://api.digitalnz.org/",
+      "status": "rejected",
+      "reason": "140,490 of 142,519 geolocated images are botanical herbarium plant specimens (Plants collection) rather than historical urban or landscape photography (fails Gate 1)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "National Heritage Institute of Czechia — NPÚ (Europeana 2020706_Ag_EU_CARARE_NPU / UH4D)",
+      "url": "https://www.europeana.eu/en/search?query=edm_datasetName%3A2020706_Ag_EU_CARARE_NPU",
+      "status": "rejected",
+      "reason": "196,649 records carry InC/1.0 (In Copyright) rights statements and mostly lack historical dates (fails Gates 1 & 3)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "UrbanHistory4D Native Hosted Images (Dresden / Jena)",
+      "url": "https://4dbrowser.urbanhistory4d.org/",
+      "status": "rejected",
+      "reason": "Anonymous /data/images endpoints are capped at 200–310px thumbnails with heavy contemporary Google Street View entries (fails Gates 1 & 4; only the geocoded CC BY-SA 3.0 RCE Netherlands Europeana subset was ingested)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Umeå Municipality Historical Photographs (Opendatasoft historiska_fotografier@opendataumea)",
+      "url": "https://data.opendatasoft.com/explore/dataset/historiska_fotografier@opendataumea/",
+      "status": "rejected",
+      "reason": "Only 84 of 1,186 records carry latitude/longitude coordinates (fails Gate 2 minimum threshold)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Europeana National Library of Latvia, Ministry of Culture of Croatia & British Library Slices",
+      "url": "https://api.europeana.eu/",
+      "status": "rejected",
+      "reason": "Geolocation collapses onto 1–5 coordinates per 50 items and British Library records are book-page illustrations rather than photographs (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wikimedia Commons Direct SLQ / NLW / RCE / Nationaal Archief Search",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "25–30 of 30 sampled direct uploads carry modern 2013–2024 DateTimeOriginal upload timestamps rather than original historical dates (fails Gate 1; RCE was instead ingested via Europeana 2058632)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Queensland QImagery, NCDOT Historic Aerials & USGS EarthExplorer Alaska Single Frames",
+      "url": "https://spatial-img.information.qld.gov.au/",
+      "status": "rejected",
+      "reason": "ArcGIS footprint layers lack public HTTP JPEG browse URLs (QImagery requires HTTP 499 token, NCDOT stores internal UNC paths, USGS metadata omits direct browse JPEGs; fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Canada NAPL STAC API, Connecticut Coastal Photo Index & re.photos",
+      "url": "https://eodms-sgdot.nrcan-rncan.gc.ca/stac",
+      "status": "rejected",
+      "reason": "NAPL STAC returns HTTP 503 Service Unavailable, Connecticut GIS host fails DNS resolution, and re.photos has no public REST API (HTTP 404)."
     }
   ]
 }

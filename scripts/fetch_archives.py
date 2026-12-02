@@ -7005,6 +7005,920 @@ def build_romaniapostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 41. Geoscience Australia — Historical Aerial Photography (1928–1945, CC BY 4.0)
+# ---------------------------------------------------------------------------
+GA_HAP_LAYER_URL = (
+    "https://services-ap1.arcgis.com/ypkPEy1AmwPKGNNv/arcgis/rest/services/"
+    "HAP_DAA_DIST_Mar26_gdb/FeatureServer/0"
+)
+GA_HAP_STATES = {
+    "1": "New South Wales",
+    "2": "Victoria",
+    "3": "Queensland",
+    "4": "South Australia",
+    "5": "Western Australia",
+    "6": "Tasmania",
+    "7": "Northern Territory",
+    "8": "Australian Capital Territory",
+    "11": "Papua New Guinea",
+    "12": "Australian External Territories",
+    "13": "Samoa",
+    "14": "Tonga",
+}
+GA_HAP_SLICES = [
+    ("1928_1939", "1928", "1939"),
+    ("1940_1943", "1940", "1943"),
+    ("1944_1945", "1944", "1945"),
+]
+
+
+def build_gaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[41/47] Building Geoscience Australia — Historical Aerial Photography (1928–1945)...", flush=True)
+    parts_dir = (raw_cache / "gaaerials_parts") if raw_cache else None
+    if parts_dir:
+        parts_dir.mkdir(parents=True, exist_ok=True)
+
+    out_fields = (
+        "OBJECTID,FILM_NUMBER,RUN,FRAME,STATE,YEAR_START,CAMERA,"
+        "AVE_HEIGHT,AVE_SCALE,FILM_FORM,PHOTO_SERIES,NAA_ITEM_ID,AWS_FOLDER,AWS_FILENAME"
+    )
+
+    def load_slice(cfg: tuple[str, str, str]) -> list[dict]:
+        tag, y0, y1 = cfg
+        cfile = (parts_dir / f"ga_hap_{tag}.json") if parts_dir else None
+        if cfile and cfile.exists():
+            rows = json.loads(cfile.read_text(encoding="utf-8"))
+            print(f"  Using cached GA HAP {tag}: {len(rows):,} features", flush=True)
+            return rows
+        where = (
+            f"SCANNED='1' AND AWS_FILENAME IS NOT NULL AND AWS_FOLDER IS NOT NULL "
+            f"AND YEAR_START >= '{y0}' AND YEAR_START <= '{y1}'"
+        )
+        rows = _fetch_arcgis_layer_all(
+            GA_HAP_LAYER_URL,
+            where=where,
+            out_fields=out_fields,
+            order_field="OBJECTID",
+            page_size=2000,
+            label=f"GA HAP {y0}-{y1}",
+        )
+        if cfile:
+            cfile.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        return rows
+
+    all_features = []
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [pool.submit(load_slice, cfg) for cfg in GA_HAP_SLICES]
+        for fut in as_completed(futs):
+            all_features.extend(fut.result())
+
+    buckets = defaultdict(list)
+    seen = set()
+    for ft in all_features:
+        attrs = ft.get("attributes") or {}
+        geom = ft.get("geometry") or {}
+        x = geom.get("x")
+        y = geom.get("y")
+        if x is None or y is None:
+            continue
+        try:
+            lng = round(float(x), 6)
+            lat = round(float(y), 6)
+        except Exception:
+            continue
+        if not (-55.0 <= lat <= 5.0 and (105.0 <= lng <= 180.0 or -180.0 <= lng <= -165.0)):
+            continue
+
+        folder = str(attrs.get("AWS_FOLDER") or "").strip().strip("/")
+        fname = str(attrs.get("AWS_FILENAME") or "").strip().strip("/")
+        if not folder or not fname:
+            continue
+        if fname.lower().endswith((".tif", ".tiff", ".jpg", ".jpeg")):
+            fname = re.sub(r"\.(?:tiff?|jpe?g)$", "", fname, flags=re.I)
+
+        year = extract_year(str(attrs.get("YEAR_START") or ""))
+        if year is None or not (1925 <= year <= 1945):
+            continue
+
+        pid = fname
+        if pid in seen:
+            continue
+        seen.add(pid)
+
+        state_code = str(attrs.get("STATE") or "").strip()
+        state_name = GA_HAP_STATES.get(state_code, "Australia")
+        place = f"{state_name}, Australia" if state_name not in ("Australia", "Papua New Guinea", "Samoa", "Tonga") else state_name
+
+        film = clean_str(attrs.get("FILM_NUMBER"), max_len=28)
+        run = clean_str(attrs.get("RUN"), max_len=14)
+        frame = clean_str(attrs.get("FRAME"), max_len=16)
+        parts_t = [state_name]
+        if film:
+            parts_t.append(f"Film {film}")
+        if run and run not in ("0", "None", "null"):
+            parts_t.append(f"Run {run}")
+        if frame:
+            parts_t.append(f"Frame {frame}")
+        title = clean_str(" — ".join(parts_t), max_len=140)
+
+        notes_parts = [place]
+        cam = clean_str(attrs.get("CAMERA"), max_len=30)
+        if cam and cam.lower() not in ("unknown", "none", "null"):
+            notes_parts.append(cam)
+        alt = clean_str(attrs.get("AVE_HEIGHT"), max_len=18)
+        if alt and alt.lower() not in ("unknown", "none", "null", "0"):
+            notes_parts.append(f"Alt {alt}")
+        notes_parts.append("Geoscience Australia · CC-BY 4.0")
+        notes = clean_str(" · ".join(notes_parts), max_len=145)
+
+        img_key = f"{folder}|{fname}"
+        buckets[(lat, lng)].append([pid, title, str(year), year, notes, 1200, 1200, img_key, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "gaaerials",
+        "title": "Geoscience Australia — Historical Aerial Photography (1928–1945)",
+        "shortTitle": "Australia Historic Aerials (1928–1945)",
+        "badge": "AU",
+        "city": "All States & Territories, Australia",
+        "sourceUrl": "https://aerialphotography-geoscience-au.hub.arcgis.com/",
+        "publisher": "Geoscience Australia & National Archives of Australia (Commonwealth of Australia)",
+        "rights": (
+            "Geolocated historical Commonwealth aerial survey photographs (1928–1945) digitized by Geoscience Australia "
+            "and the National Archives of Australia, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)."
+        ),
+        "center": [-26.5, 134.5],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(all_features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://aerialphotography.ga.gov.au/Scanned/{v0}/Thumbnail/{v1}_thumbnail.jpg",
+                "preview": "https://aerialphotography.ga.gov.au/Scanned/{v0}/Preview/{v1}_preview.jpg",
+                "full": "https://aerialphotography.ga.gov.au/Scanned/{v0}/Preview/{v1}_preview.jpg",
+                "page": "https://aerialphotography-geoscience-au.hub.arcgis.com/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 42. Cultural Heritage Agency of the Netherlands (RCE, 1860–2004, CC BY-SA 3.0)
+# ---------------------------------------------------------------------------
+UH4D_API_BASE = "https://4dbrowser.urbanhistory4d.org/api"
+_RCE_ID_RE = re.compile(r"_2058632([0-9a-f_]+_media_[0-9a-f_]+)$", re.I)
+_EUR_V3_HASH_RE = re.compile(r"/thumbnail/v3/\d+/([0-9a-f]{32})\.jpg", re.I)
+
+
+def build_rcenetherlands(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[42/47] Building Cultural Heritage Agency of the Netherlands (RCE Historic Monuments)...", flush=True)
+    cache_file = (raw_cache / "rcenetherlands_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw_records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cov_req = urllib.request.Request(
+            f"{UH4D_API_BASE}/images/coverage",
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(cov_req, timeout=35) as resp:
+            cov = json.loads(resp.read().decode("utf-8", errors="replace"))
+        cells = set()
+        for it in cov:
+            iid = str(it.get("id") or "")
+            if "2058632" not in iid:
+                continue
+            lat = it.get("lat")
+            lon = it.get("lon")
+            if lat is None or lon is None:
+                continue
+            if 50.65 <= lat <= 53.65 and 3.25 <= lon <= 7.30:
+                # 0.062 deg lat (~6.9 km) x 0.098 deg lon (~6.7 km at 52N) => max corner dist ~4.8 km < 5000m radius
+                ci = round(lat / 0.062)
+                cj = round(lon / 0.098)
+                cells.add((ci, cj))
+        cell_list = sorted(cells)
+        print(f"  UH4D RCE Netherlands grid cells to query (r=5000m): {len(cell_list)}", flush=True)
+
+        def fetch_cell(cell: tuple[int, int]) -> list[dict]:
+            ci, cj = cell
+            clat = round(ci * 0.062, 5)
+            clon = round(cj * 0.098, 5)
+            url = f"{UH4D_API_BASE}/images?lat={clat}&lon={clon}&r=5000"
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+                    with urllib.request.urlopen(req, timeout=25) as r:
+                        data = json.loads(r.read().decode("utf-8", errors="replace"))
+                    out = []
+                    for row in data:
+                        if "Cultural Heritage Agency of the Netherlands" not in str(row.get("owner") or ""):
+                            continue
+                        if row.get("restrictedAccess"):
+                            continue
+                        cam = row.get("camera") or {}
+                        finfo = row.get("file") or {}
+                        dt = row.get("date") or {}
+                        out.append(
+                            {
+                                "id": row.get("id"),
+                                "t": row.get("title"),
+                                "a": row.get("author"),
+                                "df": dt.get("from"),
+                                "dv": dt.get("value"),
+                                "lat": cam.get("latitude"),
+                                "lon": cam.get("longitude"),
+                                "p": finfo.get("preview") or finfo.get("thumb"),
+                                "w": finfo.get("width") or 400,
+                                "h": finfo.get("height") or 300,
+                            }
+                        )
+                    return out
+                except Exception:
+                    time.sleep(0.6 * (2**attempt))
+            return []
+
+        by_id = {}
+        done = 0
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futs = [pool.submit(fetch_cell, c) for c in cell_list]
+            for fut in as_completed(futs):
+                done += 1
+                for row in fut.result():
+                    rid = row.get("id")
+                    if rid and rid not in by_id:
+                        by_id[rid] = row
+                if done % 60 == 0 or done == len(cell_list):
+                    print(f"    RCE grid {done}/{len(cell_list)} -> {len(by_id):,} unique RCE items", flush=True)
+
+        raw_records = list(by_id.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in raw_records:
+        raw_id = str(r.get("id") or "").strip()
+        m_id = _RCE_ID_RE.search(raw_id)
+        if not m_id:
+            continue
+        pid = m_id.group(1)
+        if pid in seen:
+            continue
+
+        prev_url = str(r.get("p") or "")
+        m_h = _EUR_V3_HASH_RE.search(prev_url)
+        if not m_h:
+            continue
+        img_hash = m_h.group(1).lower()
+
+        lat = r.get("lat")
+        lon = r.get("lon")
+        if lat is None or lon is None:
+            continue
+        try:
+            lat_f = round(float(lat), 6)
+            lng_f = round(float(lon), 6)
+        except Exception:
+            continue
+        if not (50.65 <= lat_f <= 53.65 and 3.25 <= lng_f <= 7.30):
+            continue
+
+        dt_str = str(r.get("df") or r.get("dv") or "").strip()
+        year = extract_year(dt_str)
+        if year is None or not (1850 <= year <= 2004):
+            continue
+        dv = clean_str(r.get("dv"), max_len=24)
+        year_label = dv if dv and len(dv) <= 20 else str(year)
+
+        raw_t = clean_str(r.get("t"), max_len=150).rstrip(" ;,:")
+        if raw_t and raw_t[0].islower():
+            raw_t = raw_t[0].upper() + raw_t[1:]
+        title = raw_t or f"Netherlands Heritage Photograph ({year})"
+
+        notes_parts = ["Netherlands"]
+        auth = clean_str(r.get("a"), max_len=55)
+        if auth and auth.lower() not in ("unknown", "onbekend", "none", "null", "anoniem"):
+            notes_parts.append(auth)
+        notes_parts.append("Rijksdienst voor het Cultureel Erfgoed (RCE) · CC BY-SA 3.0")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat_f, lng_f)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 400), int(r.get("h") or 300), img_hash, None, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "rcenetherlands",
+        "title": "Cultural Heritage Agency of the Netherlands — RCE Monuments Archive (1860–2004)",
+        "shortTitle": "Netherlands Heritage (RCE 1860–2004)",
+        "badge": "NL",
+        "city": "Utrecht, Rotterdam, The Hague, Delft, Haarlem, Leiden, Groningen & Netherlands",
+        "sourceUrl": "https://www.europeana.eu/en/search?query=edm_datasetName%3A2058632_Ag_EU_LoCloud_RCE",
+        "publisher": "Rijksdienst voor het Cultureel Erfgoed (RCE via Europeana & UrbanHistory4D)",
+        "rights": (
+            "Street-level geolocated historical architectural and townscape photographs across all 12 provinces of the "
+            "Netherlands from the Cultural Heritage Agency of the Netherlands (RCE, Europeana dataset 2058632_Ag_EU_LoCloud_RCE), "
+            "licensed under Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)."
+        ),
+        "center": [52.15, 5.29],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://api.europeana.eu/thumbnail/v3/200/{v}.jpg",
+                "preview": "https://api.europeana.eu/thumbnail/v3/400/{v}.jpg",
+                "full": "https://api.europeana.eu/thumbnail/v3/400/{v}.jpg",
+                "page": "https://www.europeana.eu/item/2058632/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 43. University of Colorado Boulder — Colorado Historic Air Photos (1936–1950s)
+# ---------------------------------------------------------------------------
+CU_BOULDER_LAYER_URL = (
+    "https://services.arcgis.com/b3fMqPOmotX6SV4k/arcgis/rest/services/"
+    "HistoricAirPhotoFrames/FeatureServer/0"
+)
+_CU_LUNA_PATH_RE = re.compile(r"mediafile=/Size\d+/([^&]+)$", re.I)
+_CU_DETAIL_ID_RE = re.compile(r"/detail/([^/?#]+)$", re.I)
+
+
+def build_cuboulder(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[43/47] Building CU Boulder Libraries — Colorado Historic Air Photos (1936–1950s)...", flush=True)
+    cache_file = (raw_cache / "cuboulder_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        features = _fetch_arcgis_layer_all(
+            CU_BOULDER_LAYER_URL,
+            where="lnexp_IMAGEURL_1 IS NOT NULL",
+            out_fields=(
+                "OBJECTID,Project_Roll_Frame,Year,Date2,Publisher,Scale,County_1,State_1,"
+                "USGS_Topo_1_24000_Quad_Name,Landmark,DDLat,DDLon,lnexp_IMAGEURL_1,lnexp_PAGEURL"
+            ),
+            order_field="OBJECTID",
+            page_size=2000,
+            label="CU Boulder Colorado Aerials",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for ft in features:
+        attrs = ft.get("attributes") or {}
+        geom = ft.get("geometry") or {}
+
+        img_raw = str(attrs.get("lnexp_IMAGEURL_1") or "").strip()
+        m_img = _CU_LUNA_PATH_RE.search(img_raw)
+        if not m_img:
+            continue
+        luna_path = m_img.group(1).strip()
+
+        page_raw = str(attrs.get("lnexp_PAGEURL") or "").strip()
+        m_det = _CU_DETAIL_ID_RE.search(page_raw)
+        pid = m_det.group(1).strip() if m_det else f"cu_{attrs.get('OBJECTID')}"
+        if pid in seen:
+            continue
+
+        lat_f = attrs.get("DDLat")
+        lng_f = attrs.get("DDLon")
+        if lat_f is None or lng_f is None:
+            rings = geom.get("rings") or []
+            if rings and rings[0]:
+                pts = rings[0][:-1] if len(rings[0]) > 1 and rings[0][0] == rings[0][-1] else rings[0]
+                if pts:
+                    lng_f = sum(float(pt[0]) for pt in pts) / len(pts)
+                    lat_f = sum(float(pt[1]) for pt in pts) / len(pts)
+        if lat_f is None or lng_f is None:
+            continue
+        try:
+            lat = round(float(lat_f), 6)
+            lng = round(float(lng_f), 6)
+        except Exception:
+            continue
+        if not (36.8 <= lat <= 41.2 and -109.2 <= lng <= -101.9):
+            continue
+
+        year = extract_year(str(attrs.get("Year") or attrs.get("Date2") or ""))
+        if year is None or not (1925 <= year <= 2004):
+            continue
+        dt2 = clean_str(attrs.get("Date2"), max_len=20)
+        year_label = dt2 if dt2 else str(year)
+
+        county = clean_str(attrs.get("County_1"), max_len=35)
+        quad = clean_str(attrs.get("USGS_Topo_1_24000_Quad_Name"), max_len=45)
+        lmark = clean_str(attrs.get("Landmark"), max_len=45)
+        prf = clean_str(attrs.get("Project_Roll_Frame"), max_len=32)
+
+        t_parts = []
+        if county:
+            t_parts.append(f"{county} County Aerial")
+        else:
+            t_parts.append("Colorado Historic Aerial")
+        if lmark and lmark.lower() != (county or "").lower():
+            t_parts.append(lmark)
+        elif quad:
+            t_parts.append(f"{quad} Quad")
+        if prf:
+            t_parts.append(prf)
+        title = clean_str(" — ".join(t_parts), max_len=150)
+
+        place = f"{county} County, CO" if county else "Colorado, USA"
+        notes_parts = [place]
+        pub = clean_str(attrs.get("Publisher"), max_len=40)
+        if pub:
+            notes_parts.append(pub)
+        sc = clean_str(attrs.get("Scale"), max_len=18)
+        if sc:
+            notes_parts.append(f"Scale {sc}")
+        notes_parts.append("CU Boulder Libraries · Public Domain")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 768, 768, luna_path, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "cuboulder",
+        "title": "University of Colorado Boulder — Colorado Historic Air Photos (1936–1950s)",
+        "shortTitle": "Colorado Historic Aerials (CU Boulder)",
+        "badge": "CO",
+        "city": "Colorado Front Range, Rockies & Plains, USA",
+        "sourceUrl": "https://cudl.colorado.edu/luna/servlet/UCBOULDERCB1~17~17",
+        "publisher": "University of Colorado Boulder Libraries & USDA Soil Conservation Service (Public Domain)",
+        "rights": (
+            "Public Domain USDA Soil Conservation Service and U.S. Forest Service historical aerial survey photographs "
+            "(1936–1950s) across 10 Colorado counties, digitized by the University of Colorado Boulder Libraries."
+        ),
+        "center": [39.15, -104.8],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://cudl.colorado.edu/MediaManager/srvr?mediafile=/Size1/{v}",
+                "preview": "https://cudl.colorado.edu/MediaManager/srvr?mediafile=/Size3/{v}",
+                "full": "https://cudl.colorado.edu/MediaManager/srvr?mediafile=/Size3/{v}",
+                "page": "https://cudl.colorado.edu/luna/servlet/detail/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 44. Veria Central Public Library — Historic Northern Greece & Macedonia (CC BY 4.0)
+# ---------------------------------------------------------------------------
+def build_veriamacedonia(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[44/47] Building Veria Central Public Library — Historic Northern Greece & Macedonia...", flush=True)
+    cache_file = (raw_cache / "veriamacedonia_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw_items = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_items = _fetch_europeana_cursor(
+            query="pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+            qfs=[
+                'DATA_PROVIDER:"Veria Central Public Library"',
+                "TYPE:IMAGE",
+                'what:("Φωτογραφία" OR photograph)',
+                "YEAR:[1850 TO 2004]",
+            ],
+            max_items=5000,
+            label="Veria Central Public Library",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_items, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    uri_param_re = re.compile(r"[?&]uri=([^&]+)")
+    doc_filter_re = re.compile(
+        r"(?:λογοδοσία|ισολογισμός|κανονισμός|πρακτικά|έγγραφο|εγκύκλιος|απόφαση|νόμος|"
+        r"εφημερίδ|περιοδικό|répertoire|family booklet|report by the|minutes of|ledger|"
+        r"manuscript|statute|bylaws|catalogue de manuscrits|account book)",
+        re.I,
+    )
+
+    for it in raw_items:
+        rec_id = str(it.get("id") or "").strip()
+        pid = rec_id.lstrip("/")
+        if not pid or pid in seen:
+            continue
+
+        coord = _pick_europeana_coord(it)
+        if not coord:
+            continue
+        lat, lng = coord
+        if not (34.5 <= lat <= 42.5 and 19.0 <= lng <= 29.0):
+            continue
+
+        prev_list = it.get("edmPreview") or []
+        prev_url = str(prev_list[0]) if prev_list else ""
+        m_uri = uri_param_re.search(prev_url)
+        if not m_uri:
+            continue
+        enc_uri = m_uri.group(1)
+
+        title_raw = (it.get("title") or [""])[0]
+        title = clean_str(title_raw, max_len=155).rstrip(" ;,:")
+        if title and doc_filter_re.search(title):
+            continue
+        place = _pick_europeana_place(it, "")
+        if not title:
+            title = f"{place} Historical Photograph" if place else f"Northern Greece Photo #{pid}"
+
+        year = None
+        year_label = "Historic"
+        for yv in it.get("year") or []:
+            y = extract_year(yv)
+            if y:
+                year = y
+                year_label = str(y)
+                break
+        if year is None:
+            y2 = extract_year_from_title(title)
+            if y2:
+                year = y2
+                year_label = str(y2)
+        if year is not None and year > 2004:
+            continue
+
+        pl_low = (place or "").lower()
+        if not place or pl_low in ("greece", "ελλάδα"):
+            notes_parts = ["Northern Greece"]
+        elif any(k in pl_low for k in ("istanbul", "constantinople", "turkey", "bulgaria", "albania", "serbia", "egypt")) or (lng > 28.0 and lat > 40.5):
+            notes_parts = [place]
+        elif not pl_low.endswith("greece"):
+            notes_parts = [f"{place}, Greece"]
+        else:
+            notes_parts = [place]
+        creator = clean_str((it.get("dcCreator") or [""])[0], max_len=55)
+        if creator and not creator.startswith(("http://", "https://")) and creator.lower() not in ("unknown", "άγνωστος", "anon"):
+            notes_parts.append(creator)
+        notes_parts.append("Veria Central Public Library · CC BY 4.0")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 500, 380, enc_uri, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "veriamacedonia",
+        "title": "Veria Central Public Library — Historic Northern Greece & Macedonia (1890s–1980s)",
+        "shortTitle": "Northern Greece & Macedonia (Veria)",
+        "badge": "GR",
+        "city": "Veria, Samarina, Avdella, Grevena, Thessaloniki & Northern Greece",
+        "sourceUrl": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Veria%20Central%20Public%20Library%22",
+        "publisher": "Veria Central Public Library — Medusa Digital Repository (via Europeana)",
+        "rights": (
+            "Geolocated historical photographs of Veria, Western Macedonia, Pindus villages, and Northern Greece "
+            "(1890s–1980s) published by Veria Central Public Library under Creative Commons Attribution 4.0 (CC BY 4.0) "
+            "via Europeana Open Access."
+        ),
+        "center": [40.45, 21.85],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_items), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "preview": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "full": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "page": "https://www.europeana.eu/item/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 45. U.S. National Archives (NARA), EPA DOCUMERICA & Detroit Publishing (Commons)
+# ---------------------------------------------------------------------------
+_NARA_PREFIX_RE = re.compile(r"^(?:NARA\s*[-–:]\s*|DOCUMERICA\s*[-–:]\s*)", re.I)
+_NARA_SUFFIX_RE = re.compile(r"\s*[-–]\s*(?:NARA|DPLA)\s*[-–]\s*[0-9a-zA-Z_-]+\s*$", re.I)
+
+
+def build_naraarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[45/47] Building U.S. National Archives (NARA), EPA DOCUMERICA & Detroit Publishing...", flush=True)
+    cache_file = (raw_cache / "naraarchives_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        queries = [
+            ("NARA US National Archives", 'filetype:bitmap nearcoord:20000km,0,0 "National Archives and Records Administration"', "U.S. National Archives (NARA)"),
+            ("EPA DOCUMERICA (1971-77)", 'filetype:bitmap nearcoord:20000km,0,0 "DOCUMERICA"', "EPA DOCUMERICA (NARA)"),
+            ("Detroit Publishing Co", 'filetype:bitmap nearcoord:20000km,0,0 "Detroit Publishing"', "Detroit Publishing Co. (1880–1920)"),
+        ]
+        by_pid = {}
+        for label, q, src in queries:
+            rows = _fetch_commons_search(q, label, max_results=5000)
+            for r in rows:
+                r["src"] = src
+                pid = r["pid"]
+                if pid not in by_pid:
+                    by_pid[pid] = r
+        records = list(by_pid.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        if not raw_dt or raw_dt.lower().startswith(("unknown", "undated")):
+            continue
+        year = extract_year(raw_dt)
+        if year is None or not (1850 <= year <= 1989):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _NARA_SUFFIX_RE.sub("", _NARA_PREFIX_RE.sub("", raw_t)).strip(" -,;:")
+        raw_t = re.sub(r"\s*\(\d{7,12}\)\s*$", "", raw_t).strip(" -,;:")
+        if re.search(r"\b(?:map|plan|chart|diagram|blueprint|sheet|signature|letter|document|certificate|memo)\b", raw_t, re.I):
+            continue
+        title = clean_str(raw_t, max_len=155) or clean_str(r.get("desc"), max_len=155) or f"U.S. National Archives #{pid}"
+
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        year_label = raw_dt_clean if len(raw_dt_clean) <= 22 else str(year)
+        src = r.get("src") or "U.S. National Archives (NARA)"
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        notes_parts = [src]
+        if art and art.lower() not in (
+            "unknown",
+            "unknown author",
+            "anonymous",
+            "the u.s. national archives",
+            "u.s. national archives",
+            "national archives and records administration",
+        ):
+            notes_parts.append(art)
+        notes_parts.append(lic)
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "naraarchives",
+        "title": "U.S. National Archives (NARA), EPA DOCUMERICA & Detroit Publishing (1860s–1989)",
+        "shortTitle": "U.S. National Archives & DOCUMERICA",
+        "badge": "NARA",
+        "city": "Nationwide USA & World (NARA / DOCUMERICA / Detroit Publishing)",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Commons:National_Archives_and_Records_Administration",
+        "publisher": "U.S. National Archives and Records Administration (NARA), EPA DOCUMERICA & Detroit Publishing Co. (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain U.S. Federal archival photographs (1860s–1989), including National Archives (NARA) holdings, "
+            "1971–1977 EPA DOCUMERICA color documentary photography, and Detroit Publishing Company views via Wikimedia Commons."
+        ),
+        "center": [39.5, -98.35],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 46. Seattle Municipal Archives — Historic Seattle (1900–2004, CC BY 2.0)
+# ---------------------------------------------------------------------------
+_SEATTLE_SUFFIX_RE = re.compile(r"\s*\(\d{7,12}\)\s*$")
+
+
+def build_seattlearchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[46/47] Building Seattle Municipal Archives — Historic Seattle (1900–2004)...", flush=True)
+    cache_file = (raw_cache / "seattlearchives_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap nearcoord:400km,47.6,-122.3 "Seattle Municipal Archives"',
+            "Seattle Municipal Archives",
+            max_results=5000,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (46.5 <= lat <= 49.0 and -124.5 <= lng <= -120.5):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        year = extract_year(raw_dt) if raw_dt else None
+        if year is None:
+            year = extract_year_from_title(str(r.get("t") or ""))
+        if year is None or not (1860 <= year <= 2004):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = re.sub(r"\s*[-–]\s*Flickr\s*[-–]\s*Seattle Municipal Archives\s*$", "", raw_t, flags=re.I)
+        raw_t = _SEATTLE_SUFFIX_RE.sub("", raw_t).strip(" -,;:")
+        title = clean_str(raw_t, max_len=155) or f"Seattle Municipal Archives #{pid}"
+
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        year_label = raw_dt_clean if raw_dt_clean and len(raw_dt_clean) <= 22 else str(year)
+        lic = clean_str(r.get("lic"), max_len=35) or "CC BY 2.0"
+        notes = clean_str(f"Seattle, WA · Seattle Municipal Archives · {lic}", max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "seattlearchives",
+        "title": "Seattle Municipal Archives — Historic Seattle (1900–2004)",
+        "shortTitle": "Seattle Municipal Archives (1900–2004)",
+        "badge": "SEA",
+        "city": "Seattle & Puget Sound, WA",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_from_the_Seattle_Municipal_Archives",
+        "publisher": "Seattle Municipal Archives — City of Seattle (via Wikimedia Commons CC BY 2.0)",
+        "rights": (
+            "Geolocated historical photographs of Seattle streets, transit, waterfront, bridges, parks, and civic life "
+            "(1900–2004) from the Seattle Municipal Archives, licensed under Creative Commons Attribution 2.0 (CC BY 2.0) "
+            "or Public Domain via Wikimedia Commons."
+        ),
+        "center": [47.6062, -122.3321],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 47. National Library of Ireland — Historic Ireland Archive (1860–1985)
+# ---------------------------------------------------------------------------
+_NLI_SUFFIX_RE = re.compile(r"\s*\(\d{7,12}\)\s*$")
+
+
+def build_nliireland(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[47/47] Building National Library of Ireland — Historic Ireland Archive (1860–1985)...", flush=True)
+    cache_file = (raw_cache / "nliireland_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap nearcoord:600km,53.3,-8 "National Library of Ireland"',
+            "National Library of Ireland",
+            max_results=5000,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (51.3 <= lat <= 55.5 and -10.8 <= lng <= -5.3):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        if not raw_dt or raw_dt.lower().startswith(("unknown", "undated")):
+            continue
+        year = extract_year(raw_dt)
+        if year is None or not (1850 <= year <= 1989):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _NLI_SUFFIX_RE.sub("", raw_t).strip(" -,;:")
+        title = clean_str(raw_t, max_len=155) or f"National Library of Ireland #{pid}"
+
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        year_label = raw_dt_clean if len(raw_dt_clean) <= 22 else str(year)
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "No known copyright restrictions"
+        notes_parts = ["Ireland"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "national library of ireland on the commons"):
+            notes_parts.append(art)
+        notes_parts.append(f"National Library of Ireland · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nliireland",
+        "title": "National Library of Ireland — Historic Ireland Archive (1860–1985)",
+        "shortTitle": "National Library of Ireland (1860–1985)",
+        "badge": "IE",
+        "city": "Dublin, Cork, Galway, Limerick, Belfast & Ireland",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_from_the_National_Library_of_Ireland",
+        "publisher": "National Library of Ireland (Leabharlann Náisiúnta na hÉireann via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical photographs of Dublin, Cork, Galway, Belfast, and towns across Ireland (1860–1985) "
+            "from the National Library of Ireland (including the Lawrence and Eason collections), published with no known "
+            "copyright restrictions or Public Domain via Wikimedia Commons."
+        ),
+        "center": [53.35, -7.8],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -7046,6 +7960,13 @@ BUILDERS = {
     "geographhistoric": build_geographhistoric,
     "montrealaerials": build_montrealaerials,
     "romaniapostcards": build_romaniapostcards,
+    "gaaerials": build_gaaerials,
+    "rcenetherlands": build_rcenetherlands,
+    "cuboulder": build_cuboulder,
+    "veriamacedonia": build_veriamacedonia,
+    "naraarchives": build_naraarchives,
+    "seattlearchives": build_seattlearchives,
+    "nliireland": build_nliireland,
 }
 
 
