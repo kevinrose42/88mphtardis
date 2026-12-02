@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T02:20:00Z",
+  "updatedAt": "2026-12-02T08:30:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -708,6 +708,93 @@
       "url": "https://dhc.aarome.org/",
       "status": "rejected",
       "reason": "Anti-bot challenge (CrowdSec), HTTP 401/403/404, dropped connections/timeouts, or missing WGS84 coordinates (fails Gates 2–4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Land Tasmania (LISTmap) — Historical Aerial Photography (1940–1979)",
+      "slug": "tasmaniaaerials",
+      "url": "https://maps.thelist.tas.gov.au/listmap/app/list/map",
+      "status": "added",
+      "count": 80103,
+      "reason": "CC BY 3.0 AU analogue historical aerial survey frames (1940–1979, LISTmap layers 68–72; layer 67 1930s excluded due to 100% 404 thumbnails) across 80,092 unique coordinates in Tasmania with UTM Zone 55S -> WGS84 conversion, short-frame zero-padding normalization, and fast 1200–2200px JPEGs from apimages.nre.tas.gov.au (12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "France Ministère de la Culture — Monuments Historiques (1851–1914)",
+      "slug": "francemh",
+      "url": "https://www.data.gouv.fr/datasets/photographies-serie-monuments-historiques-de-1851-a-1914-3/",
+      "status": "added",
+      "count": 33791,
+      "reason": "Licence Ouverte / Etalab v2.0 early French heritage photography (1851–1914, including the 1851 Mission Héliographique, Atget, Baldus, Le Gray, Mieusement & Martin-Sabon) across 3,373 locations via official data.gouv.fr CSV and OVH S3 POP Mémoire CDN (12/12 Chromium PASS, 129ms median)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Aomori Prefectural History Digital Archive — Northern Japan (1880s–1980s)",
+      "slug": "aomoriarchive",
+      "url": "https://kenshi-archives.pref.aomori.lg.jp/",
+      "status": "added",
+      "count": 4785,
+      "reason": "CC BY-SA 4.0 historical photographs and vintage postcards across 1,110 locations in Aomori Prefecture (Northern Japan) queried via Japan Search SPARQL with geohash decoding and direct prefectural JPEG delivery (12/12 Chromium PASS, 167ms median)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Huntsville — Historic Huntsville & Urban Renewal Archive (1860s–2004)",
+      "slug": "huntsvilleal",
+      "url": "https://maps.huntsvilleal.gov/historicimages/",
+      "status": "added",
+      "count": 3216,
+      "reason": "Public municipal historical street & urban renewal photographs across 1,573 locations in Huntsville, Alabama live-verified against public directory listings (Historic Building Inventory, Cemetery Inventory, raw 13.8 MB aerials, and >=2005 records excluded; 12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "State Library of Queensland — John Oxley Library Archive (1860s–2004)",
+      "slug": "slqqueensland",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_State_Library_of_Queensland",
+      "status": "added",
+      "count": 2524,
+      "reason": "Public Domain / No Known Copyright Restrictions archival photographs across 1,209 locations in Queensland, Australia ingested cleanly via Wikimedia Commons incategory:\"Images from the State Library of Queensland\" (strictly 1850–2004, >=300px, non-photo drawings/maps excluded; 12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "IGN France Remonter le Temps (pva:image 4.9M Aerials)",
+      "url": "https://remonterletemps.ign.fr/",
+      "status": "rejected",
+      "reason": "Serves raw Cloud Optimized GeoTIFF (.tif) imagery rendered via client-side OpenLayers GeoTIFF canvas without a direct browser-renderable JPEG preview endpoint (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Huntsville Historic Aerials (GetAerialImage.ashx), Historic Building Inventory & Cemetery Inventory",
+      "url": "https://maps.huntsvilleal.gov/",
+      "status": "rejected",
+      "reason": "Aerials serve raw 13.8 MB (6880x5678) unthumbnailed JPEGs (fails Gate 4); Historic Building Inventory (7,214 undated survey/floor plans) and Cemetery Inventory (2,498 gravestones) fail Gate 1 (street-level Historic Huntsville & Urban Renewal passed and were added as huntsvilleal)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Tasmania LISTmap Layer 67 (1930s Aerials, Film 0001)",
+      "url": "https://maps.thelist.tas.gov.au/listmap/app/list/map",
+      "status": "rejected",
+      "reason": "All 28 1930s film 0001 thumbnails return HTTP 404 (excluded cleanly; layers 68–72 covering 1940–1979 passed and were added as tasmaniaaerials)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wikimedia Commons PikiWiki Israel (30,425 files) & Text-Search IWM / Gallica BnF / Australian War Memorial / SLNSW",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "0–5 of 40–50 sampled items are pre-2005 historical photographs; predominantly modern 2009–2025 tourism or museum-building uploads and/or high single-centroid collapse (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Sweden K-samsök SHFA Rock Carvings & Umeå Kommun Historiska Fotografier",
+      "url": "https://kulturarvsdata.se/ksamsok/api",
+      "status": "rejected",
+      "reason": "SHFA consists of modern petroglyph documentation rather than pre-2005 historical photography; Umeå dataset provides district polygons only without point coordinates under CC BY-NC 4.0 (fails Gates 1–3)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "QImagery, Finna.fi, Stadt Zürich Historische Bilder, AKDOT Alaska USGS Frames, Westchester NY, KGIS Knoxville, Anne Arundel MD, WA SLIP Landgate, Arlington VA & Sèvres Postcards",
+      "url": "https://qimagery.information.qld.gov.au/",
+      "status": "rejected",
+      "reason": "HTTP 499 Token Required / 403 / 401 / WFS 500 / OAuth gates, internal UNC paths, PDF/ZIP-only delivery, missing direct browse JPEG URLs, or duplicate subset of hautsdeseine (fails Gates 2–4)."
     }
   ]
 }

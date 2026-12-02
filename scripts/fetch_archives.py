@@ -31,6 +31,7 @@ Usage:
 """
 
 import argparse
+import csv
 import datetime
 import html as html_lib
 import io
@@ -9615,6 +9616,826 @@ def build_dijonpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Turn 12 Shared Helpers (Stdlib-only UTM Zone 55S & Base32 Geohash decoders)
+# ---------------------------------------------------------------------------
+def _utm55s_to_wgs84(easting: float, northing: float) -> tuple[float, float]:
+    """Convert GDA94 / MGA Zone 55 (UTM 55S, Tasmania) coordinates to WGS84 (lat, lng)."""
+    a = 6378137.0
+    f = 1.0 / 298.257223563
+    k0 = 0.9996
+    e2 = f * (2.0 - f)
+    ep2 = e2 / (1.0 - e2)
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+    x = easting - 500000.0
+    y = northing - 10000000.0
+    m_val = y / k0
+    mu = m_val / (a * (1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0))
+    phi1 = (
+        mu
+        + (3.0 * e1 / 2.0 - 27.0 * (e1**3) / 32.0) * math.sin(2.0 * mu)
+        + (21.0 * (e1**2) / 16.0 - 55.0 * (e1**4) / 32.0) * math.sin(4.0 * mu)
+        + (151.0 * (e1**3) / 96.0) * math.sin(6.0 * mu)
+        + (1097.0 * (e1**4) / 512.0) * math.sin(8.0 * mu)
+    )
+    sinp = math.sin(phi1)
+    cosp = math.cos(phi1)
+    tanp = math.tan(phi1)
+    n1 = a / math.sqrt(1.0 - e2 * sinp * sinp)
+    t1 = tanp * tanp
+    c1 = ep2 * cosp * cosp
+    r1 = a * (1.0 - e2) / ((1.0 - e2 * sinp * sinp) ** 1.5)
+    d = x / (n1 * k0)
+    lat = phi1 - (n1 * tanp / r1) * (
+        d * d / 2.0
+        - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * ep2) * (d**4) / 24.0
+        + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * ep2 - 3.0 * c1 * c1) * (d**6) / 720.0
+    )
+    lon = math.radians(147.0) + (
+        d
+        - (1.0 + 2.0 * t1 + c1) * (d**3) / 6.0
+        + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * ep2 + 24.0 * t1 * t1) * (d**5) / 120.0
+    ) / cosp
+    return round(math.degrees(lat), 5), round(math.degrees(lon), 5)
+
+
+_GEOHASH_B32 = "0123456789bcdefghjkmnpqrstuvwxyz"
+_GEOHASH_MAP = {ch: idx for idx, ch in enumerate(_GEOHASH_B32)}
+
+
+def _decode_geohash(gh: str) -> tuple[float, float] | None:
+    """Decode a Base32 geohash string into (lat, lng)."""
+    s = (gh or "").strip().lower()
+    if not s:
+        return None
+    lat_lo, lat_hi = -90.0, 90.0
+    lng_lo, lng_hi = -180.0, 180.0
+    even_bit = True
+    for ch in s:
+        val = _GEOHASH_MAP.get(ch)
+        if val is None:
+            return None
+        for mask in (16, 8, 4, 2, 1):
+            if even_bit:
+                mid = (lng_lo + lng_hi) * 0.5
+                if val & mask:
+                    lng_lo = mid
+                else:
+                    lng_hi = mid
+            else:
+                mid = (lat_lo + lat_hi) * 0.5
+                if val & mask:
+                    lat_lo = mid
+                else:
+                    lat_hi = mid
+            even_bit = not even_bit
+    return round((lat_lo + lat_hi) * 0.5, 5), round((lng_lo + lng_hi) * 0.5, 5)
+
+
+# ---------------------------------------------------------------------------
+# 58. Land Tasmania (LISTmap) — Historical Aerial Photography (1940–1979)
+# ---------------------------------------------------------------------------
+TAS_INDEX_BASE = "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/Indexes/MapServer"
+TAS_IMG_PREFIX = "https://apimages.nre.tas.gov.au/images/LandTasFilms/"
+TAS_LAYERS = [
+    (68, "1940s", 1945),
+    (69, "1950s", 1955),
+    (70, "1960s", 1965),
+    (72, "1970s", 1975),
+]
+
+
+def build_tasmaniaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[58/62] Building Land Tasmania (LISTmap) Historical Aerial Photography (1940–1979)...", flush=True)
+    cache_file = (raw_cache / "tasmaniaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        layer_rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        layer_rows = []
+        for lid, dec_lbl, fallback_yr in TAS_LAYERS:
+            feats = _fetch_arcgis_query_pages(
+                f"{TAS_INDEX_BASE}/{lid}",
+                where="THUMBNAIL_LINK IS NOT NULL AND EASTING IS NOT NULL AND NORTHING IS NOT NULL",
+                out_fields="OBJECTID,FILM_NO,FRAME,RUN_NO,FLY_DATE,FLY_SEASON,SCALE,PROJ_NAME,IMAGE_TYPE,THUMBNAIL_LINK,EASTING,NORTHING",
+                order_field="OBJECTID",
+                page_size=2000,
+                return_geometry=False,
+                label=f"Tasmania-{dec_lbl}",
+            )
+            for f in feats:
+                a = f.get("attributes") or {}
+                a["_fb_yr"] = fallback_yr
+                a["_lid"] = lid
+                layer_rows.append(a)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(layer_rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    def _pack_for_max_year(max_yr: int):
+        buckets = defaultdict(list)
+        seen_pids = set()
+        seen_img = set()
+        for a in layer_rows:
+            thumb_url = str(a.get("THUMBNAIL_LINK") or "").strip()
+            if not thumb_url.startswith(TAS_IMG_PREFIX):
+                continue
+            rel = thumb_url[len(TAS_IMG_PREFIX):]
+            # Fix upstream zero-padding omissions on 1- or 2-digit alphanumeric frame numbers
+            # (e.g. "0686/Thumbnails/0686_98A_thumb.jpg" -> ".../0686_098A_thumb.jpg").
+            rel = re.sub(
+                r"_(\d{1,2})([A-Za-z]*)_thumb\.jpg$",
+                lambda m: f"_{int(m.group(1)):03d}{m.group(2)}_thumb.jpg",
+                rel,
+                flags=re.I,
+            )
+            if not rel or rel in seen_img or not rel.lower().endswith(".jpg"):
+                continue
+            try:
+                east = float(a.get("EASTING"))
+                north = float(a.get("NORTHING"))
+                if east < 100000 or north < 5000000:
+                    continue
+                lat, lng = _utm55s_to_wgs84(east, north)
+            except Exception:
+                continue
+            if not (-44.0 <= lat <= -39.3 and 143.5 <= lng <= 149.0):
+                continue
+
+            yr = None
+            dt_label = ""
+            fdate = a.get("FLY_DATE")
+            if isinstance(fdate, (int, float)):
+                try:
+                    dt_obj = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(
+                        milliseconds=float(fdate)
+                    )
+                    if 1938 <= dt_obj.year <= 2004:
+                        yr = dt_obj.year
+                        dt_label = dt_obj.strftime("%Y-%m-%d")
+                except Exception:
+                    pass
+            fseason = clean_str(a.get("FLY_SEASON"), max_len=16)
+            if yr is None and fseason:
+                yr = extract_year(fseason)
+            if yr is None:
+                yr = int(a.get("_fb_yr") or 1960)
+            if not (1938 <= yr <= max_yr):
+                continue
+            if not dt_label:
+                dt_label = fseason or str(yr)
+
+            film = clean_str(a.get("FILM_NO"), max_len=16)
+            frame = clean_str(a.get("FRAME"), max_len=16)
+            proj = clean_str(a.get("PROJ_NAME"), max_len=70)
+            if proj and proj.isupper():
+                proj = proj.title()
+            run_no = clean_str(a.get("RUN_NO"), max_len=16)
+            img_type = clean_str(a.get("IMAGE_TYPE"), max_len=24)
+            scale_raw = a.get("SCALE")
+            try:
+                scale_int = int(float(scale_raw)) if scale_raw else 0
+            except Exception:
+                scale_int = 0
+
+            tag = f"{film}/{frame}" if (film and frame) else (film or frame or str(a.get("OBJECTID")))
+            if proj:
+                title = clean_str(f"{proj} — Aerial Frame {tag}", max_len=130)
+                place = f"{proj}, Tasmania" if "tasmania" not in proj.lower() else proj
+            else:
+                title = clean_str(f"Tasmania Aerial Survey Frame {tag}", max_len=130)
+                place = "Tasmania, Australia"
+
+            notes_bits = [place]
+            if run_no:
+                notes_bits.append(f"Run {run_no}")
+            if 500 <= scale_int <= 250000:
+                notes_bits.append(f"1:{scale_int:,}")
+            if img_type:
+                notes_bits.append(img_type)
+            notes_bits.append("Land Tasmania LISTmap (CC BY 3.0 AU)")
+            notes = clean_str(" · ".join(notes_bits), max_len=150)
+
+            oid = int(a.get("OBJECTID") or 0)
+            base_pid = f"{film}_{frame}" if (film and frame) else str(oid)
+            pid = base_pid if base_pid not in seen_pids else f"{base_pid}_{a.get('_lid', 0)}_{oid}"
+            seen_pids.add(pid)
+            seen_img.add(rel)
+            buckets[(lat, lng)].append([pid, title, dt_label, yr, notes, 1600, 1600, rel, None, None])
+
+        locs = pack_locations(buckets)
+        cnt = sum(len(loc[2]) for loc in locs)
+        return locs, cnt
+
+    max_year = 1979
+    locations, count = _pack_for_max_year(max_year)
+    est_bytes = len(json.dumps(locations, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    if est_bytes > 24_000_000:
+        for try_yr in (1975, 1969):
+            print(
+                f"  [Tasmania] 1940–{max_year} size {est_bytes/(1024*1024):.2f} MiB > 22.9 MiB budget; trimming to 1940–{try_yr}...",
+                flush=True,
+            )
+            max_year = try_yr
+            locations, count = _pack_for_max_year(max_year)
+            est_bytes = len(json.dumps(locations, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+            if est_bytes <= 24_000_000:
+                break
+
+    payload = {
+        "slug": "tasmaniaaerials",
+        "title": f"Land Tasmania — Historical Aerial Photography (1940–{max_year})",
+        "shortTitle": f"Tasmania Historic Aerials (1940–{max_year})",
+        "badge": "TAS",
+        "city": "Hobart, Launceston, Cradle Mountain, Port Arthur & All Tasmania, Australia",
+        "sourceUrl": "https://maps.thelist.tas.gov.au/listmap/app/list/map",
+        "publisher": "Land Tasmania — Department of Natural Resources and Environment Tasmania (LISTmap, CC BY 3.0 AU)",
+        "rights": (
+            f"Geolocated analogue historical aerial survey frames across Tasmania (1940–{max_year}) published by "
+            "Land Tasmania / Department of Natural Resources and Environment Tasmania via The LIST (LISTmap) "
+            "under Creative Commons Attribution 3.0 Australia (CC BY 3.0 AU)."
+        ),
+        "center": [-42.05, 146.6],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(layer_rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{TAS_IMG_PREFIX}{{v}}",
+                "preview": f"{TAS_IMG_PREFIX}{{v}}",
+                "full": f"{TAS_IMG_PREFIX}{{v}}",
+                "page": "https://maps.thelist.tas.gov.au/listmap/app/list/map",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 59. France Ministère de la Culture — Monuments Historiques (1851–1914, POP Mémoire)
+# ---------------------------------------------------------------------------
+FRANCE_MH_CSV_URL = (
+    "https://static.data.gouv.fr/resources/photographies-serie-monuments-historiques-de-1851-a-1914-3/"
+    "20250827-122142/photographies-serie-monuments-historiques-de-1851-a-1914.csv"
+)
+POP_OVH_BASE = "https://popcorn-prd-perf-assets.s3.gra.io.cloud.ovh.net/memoire"
+_FR_VIDEO_V_RE = re.compile(r"_v(\.[A-Za-z0-9]+)$", re.I)
+
+
+def build_francemh(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[59/62] Building France Ministère de la Culture — Monuments Historiques (1851–1914)...", flush=True)
+    cache_file = (raw_cache / "francemh_1851_1914.csv") if raw_cache else None
+    raw_bytes = fetch_bytes(FRANCE_MH_CSV_URL, cache_file=cache_file, timeout=90)
+    text = raw_bytes.decode("utf-8-sig", errors="replace")
+    first_line = text.splitlines()[0] if text else ""
+    delim = ";" if first_line.count(";") > first_line.count(",") else ","
+    reader = csv.DictReader(io.StringIO(text), delimiter=delim)
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_rows = 0
+    for row in reader:
+        total_rows += 1
+        ref = clean_str(row.get("REF"), max_len=32)
+        if not ref or ref in seen:
+            continue
+        vid_v = str(row.get("VIDEO-v") or "").strip()
+        if not vid_v or "/" not in vid_v:
+            continue
+        fname = vid_v.rsplit("/", 1)[-1].strip()
+        if not fname:
+            continue
+        fname_p = _FR_VIDEO_V_RE.sub(r"_p\1", fname)
+        if not fname_p.lower().endswith((".jpg", ".jpeg", ".png")):
+            continue
+
+        geoloc = str(row.get("geoloc") or "").strip()
+        if "," not in geoloc:
+            continue
+        try:
+            lat_s, lng_s = geoloc.split(",", 1)
+            lat = round(float(lat_s.strip()), 5)
+            lng = round(float(lng_s.strip()), 5)
+        except Exception:
+            continue
+        if not (-22.0 <= lat <= 51.6 and -62.0 <= lng <= 56.0) or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+
+        datpv = clean_str(row.get("DATPV"), max_len=32)
+        year = extract_year(datpv) if datpv else None
+        if year is not None and year > 2004:
+            continue
+        if year is not None and year < 1840:
+            year = None
+        year_label = datpv if (datpv and year and len(datpv) <= 18) else (str(year) if year else "1851–1914")
+
+        edif = clean_str(row.get("EDIF"), max_len=70)
+        com = clean_str(row.get("COMMUNE"), max_len=55)
+        leg = clean_str(row.get("LEG"), max_len=110)
+        obj = clean_str(row.get("OBJ"), max_len=70)
+        dept = clean_str(row.get("Département") or row.get("Code DPT"), max_len=45)
+        autp = clean_str(row.get("AUTP"), max_len=60)
+        autp = re.sub(r"\s*\(photographe\)\s*$", "", autp, flags=re.I).strip()
+        serie = clean_str(row.get("SERIE"), max_len=55)
+
+        head = ", ".join(p for p in (edif, com) if p) or obj or f"Monument historique ({ref})"
+        if leg and leg.lower() not in head.lower():
+            title = clean_str(f"{head} — {leg}", max_len=150)
+        else:
+            title = clean_str(head, max_len=150)
+
+        loc_str = ", ".join(p for p in (com, dept, "France") if p)
+        notes_bits = [loc_str]
+        if autp and autp.lower() not in ("anonyme", "auteur inconnu"):
+            notes_bits.append(autp)
+        if serie:
+            notes_bits.append(serie)
+        notes_bits.append("Ministère de la Culture / POP Mémoire (Licence Ouverte)")
+        notes = clean_str(" · ".join(notes_bits), max_len=175)
+
+        seen.add(ref)
+        buckets[(lat, lng)].append([ref, title, year_label, year, notes, 1024, 768, fname_p, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "francemh",
+        "title": "France Ministère de la Culture — Monuments Historiques (1851–1914)",
+        "shortTitle": "France Monuments Historiques (1851–1914)",
+        "badge": "MH",
+        "city": "Paris, Reims, Rouen, Poitiers, Dijon, Lyon, Provence & All France",
+        "sourceUrl": "https://www.data.gouv.fr/datasets/photographies-serie-monuments-historiques-de-1851-a-1914-3/",
+        "publisher": "Ministère de la Culture (France) — Médiathèque du Patrimoine et de la Photographie (POP Mémoire)",
+        "rights": (
+            "Early French heritage photographs (1851–1914) from the Série « Monuments historiques » — including the "
+            "1851 Mission Héliographique and works by Médéric Mieusement, Eugène Atget, Édouard Baldus, Gustave Le Gray, "
+            "and Félix Martin-Sabon — published by the French Ministry of Culture under Licence Ouverte / Etalab v2.0."
+        ),
+        "center": [46.7, 2.4],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_rows, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{POP_OVH_BASE}/{{id}}/{{v}}",
+                "preview": f"{POP_OVH_BASE}/{{id}}/{{v}}",
+                "full": f"{POP_OVH_BASE}/{{id}}/{{v}}",
+                "page": "https://pop.culture.gouv.fr/notice/memoire/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 60. Aomori Prefectural History Digital Archive — Northern Japan (Japan Search SPARQL, CC BY-SA 4.0)
+# ---------------------------------------------------------------------------
+JPSEARCH_SPARQL_URL = "https://jpsearch.go.jp/rdf/sparql"
+AOMORI_IMG_PREFIX = "https://kenshi-archives.pref.aomori.lg.jp/il/cont/01/G0000004pic/"
+AOMORI_PAGE_PREFIX = "https://kenshi-archives.pref.aomori.lg.jp/il/meta_pub/"
+
+
+def build_aomoriarchive(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[60/62] Building Aomori Prefectural History Digital Archive (Japan Search SPARQL, CC BY-SA 4.0)...", flush=True)
+    cache_file = (raw_cache / "aomoriarchive_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        bindings = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        bindings = []
+        offset = 0
+        page_size = 2000
+        while True:
+            sparql = f"""
+PREFIX schema: <http://schema.org/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX jps: <https://jpsearch.go.jp/term/property#>
+PREFIX type: <https://jpsearch.go.jp/term/type/>
+SELECT ?s ?label ?type ?img ?geo
+       (SAMPLE(?temporal) AS ?t_desc)
+       (SAMPLE(?start) AS ?t_start)
+       (SAMPLE(?url) AS ?page_url)
+       (SAMPLE(?sdesc) AS ?place)
+WHERE {{
+  VALUES ?type {{ type:写真 type:絵葉書 }}
+  ?s a ?type ;
+     rdfs:label ?label ;
+     jps:spatial ?sp ;
+     schema:image ?img ;
+     jps:accessInfo ?ai .
+  ?sp schema:geo ?geo .
+  OPTIONAL {{ ?sp schema:description ?sdesc . }}
+  ?ai schema:provider <https://jpsearch.go.jp/entity/chname/青森県史デジタルアーカイブシステム> ;
+      schema:license <http://creativecommons.org/licenses/by-sa/4.0/> .
+  OPTIONAL {{ ?ai schema:url ?url . }}
+  OPTIONAL {{ ?s jps:temporal/schema:description ?temporal . }}
+  OPTIONAL {{ ?s jps:temporal/jps:start ?start . }}
+}}
+GROUP BY ?s ?label ?type ?img ?geo
+ORDER BY ?s
+LIMIT {page_size}
+OFFSET {offset}
+"""
+            qurl = JPSEARCH_SPARQL_URL + "?" + urllib.parse.urlencode({"query": sparql})
+            data = None
+            last_err = None
+            for attempt in range(5):
+                try:
+                    req = urllib.request.Request(
+                        qurl,
+                        headers={"User-Agent": APP_USER_AGENT, "Accept": "application/sparql-results+json"},
+                    )
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.5 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"Aomori SPARQL failed at offset {offset}: {last_err}")
+            batch = (data.get("results") or {}).get("bindings") or []
+            if not batch:
+                break
+            bindings.extend(batch)
+            print(f"    [Aomori] fetched {len(bindings):,} SPARQL rows...", flush=True)
+            if len(batch) < page_size:
+                break
+            offset += page_size
+            time.sleep(0.2)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(bindings, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen_subjects = set()
+    seen_pids = set()
+    for row in bindings:
+        subj = (row.get("s") or {}).get("value") or ""
+        if not subj or subj in seen_subjects:
+            continue
+        img_u = (row.get("img") or {}).get("value") or ""
+        if not img_u.startswith(AOMORI_IMG_PREFIX):
+            continue
+        img_rel = img_u[len(AOMORI_IMG_PREFIX):]
+        if not img_rel.lower().endswith((".jpg", ".jpeg", ".png")):
+            continue
+
+        geo_u = (row.get("geo") or {}).get("value") or ""
+        gh = geo_u.rsplit("/", 1)[-1]
+        coords = _decode_geohash(gh)
+        if not coords:
+            continue
+        lat, lng = coords
+        if not (24.0 <= lat <= 46.0 and 122.0 <= lng <= 146.5):
+            continue
+
+        t_desc = clean_str((row.get("t_desc") or {}).get("value"), max_len=60)
+        t_start = clean_str((row.get("t_start") or {}).get("value"), max_len=24)
+        combined_t = f"{t_desc} {t_start}".strip()
+        year = extract_year(combined_t)
+        if year is None:
+            year = _parse_jp_era_year(combined_t)
+        if year is not None and year > 2004:
+            continue
+        if year is not None and year < 1860:
+            year = None
+
+        typ_u = (row.get("type") or {}).get("value") or ""
+        is_postcard = "絵葉書" in typ_u
+        if year:
+            year_label = str(year)
+        elif "近代" in t_desc:
+            year_label = "Meiji–Early Shōwa"
+        else:
+            year_label = "1880s–1980s"
+
+        label = clean_str((row.get("label") or {}).get("value"), max_len=145)
+        if not label:
+            continue
+        place_raw = clean_str((row.get("place") or {}).get("value"), max_len=80)
+        place_clean = re.sub(r"^(?:撮影地|地名|場所)\s*[:：]\s*", "", place_raw).strip()
+
+        page_u = (row.get("page_url") or {}).get("value") or ""
+        if page_u.startswith(AOMORI_PAGE_PREFIX):
+            base_pid = page_u[len(AOMORI_PAGE_PREFIX):].strip()
+        else:
+            base_pid = subj.rsplit("/", 1)[-1]
+        pid = base_pid if base_pid not in seen_pids else f"{base_pid}_{len(seen_pids)}"
+        seen_pids.add(pid)
+        seen_subjects.add(subj)
+
+        kind_lbl = "Vintage Postcard (絵葉書)" if is_postcard else "Historical Photograph (写真)"
+        notes_bits = []
+        if place_clean:
+            notes_bits.append(f"{place_clean}, Aomori, Japan")
+        else:
+            notes_bits.append("Aomori Prefecture, Japan")
+        notes_bits.append(kind_lbl)
+        notes_bits.append("Aomori Prefectural History Digital Archive (CC BY-SA 4.0)")
+        notes = clean_str(" · ".join(notes_bits), max_len=180)
+
+        buckets[(lat, lng)].append([pid, label, year_label, year, notes, 1500, 1000, img_rel, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "aomoriarchive",
+        "title": "Aomori Prefectural History Digital Archive — Northern Japan (1880s–1980s)",
+        "shortTitle": "Aomori Digital Archive (Northern Japan)",
+        "badge": "AOM",
+        "city": "Aomori, Hirosaki, Hachinohe, Mutsu, Tsugaru & Northern Honshu, Japan",
+        "sourceUrl": "https://kenshi-archives.pref.aomori.lg.jp/",
+        "publisher": "Aomori Prefectural History Digital Archive (青森県史デジタルアーカイブシステム via Japan Search)",
+        "rights": (
+            "Geolocated historical photographs (写真) and vintage postcards (絵葉書) of Aomori Prefecture and Northern "
+            "Japan (1880s–1980s) from the Aomori Prefectural History Digital Archive (青森県史デジタルアーカイブシステム), "
+            "indexed via Japan Search under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)."
+        ),
+        "center": [40.82, 140.74],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(bindings), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{AOMORI_IMG_PREFIX}{{v}}",
+                "preview": f"{AOMORI_IMG_PREFIX}{{v}}",
+                "full": f"{AOMORI_IMG_PREFIX}{{v}}",
+                "page": f"{AOMORI_PAGE_PREFIX}{{id}}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 61. City of Huntsville — Historic Huntsville & Urban Renewal Archive (1860s–2004)
+# ---------------------------------------------------------------------------
+HUNTSVILLE_LAYER = "https://services1.arcgis.com/FsRunHWuiGXWVv3B/arcgis/rest/services/HistoricImages/FeatureServer/0"
+HUNTSVILLE_IMG_BASE = "https://maps.huntsvilleal.gov/historicimages"
+_HSV_HREF_RE = re.compile(r'HREF="[^"]+/([^"/]+)\.jpg"', re.I)
+
+
+def build_huntsvilleal(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[61/62] Building City of Huntsville — Historic Huntsville & Urban Renewal (1860s–2004)...", flush=True)
+    cache_file = (raw_cache / "huntsvilleal_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        bundle = json.loads(cache_file.read_text(encoding="utf-8"))
+        feats = bundle["features"]
+        hh_files = set(bundle["hh_files"])
+        ur_files = set(bundle["ur_files"])
+    else:
+        feats = _fetch_arcgis_query_pages(
+            HUNTSVILLE_LAYER,
+            where="Collection IN ('Historic Huntsville', 'Urban Renewal') AND Latitude IS NOT NULL AND Longitude IS NOT NULL",
+            out_fields="OBJECTID,Collection,Subject,Year,Decade,Community,County,Address,Tags,PhotoID,Latitude,Longitude",
+            order_field="OBJECTID",
+            page_size=2000,
+            return_geometry=False,
+            label="Huntsville-AL",
+        )
+        # Verify live image existence from public directory listings so 0% 404s enter the catalog
+        hh_html = fetch_bytes(f"{HUNTSVILLE_IMG_BASE}/HistoricHuntsville/Images/", timeout=30).decode("utf-8", errors="ignore")
+        ur_html = fetch_bytes(f"{HUNTSVILLE_IMG_BASE}/UrbanRenewal/Images/", timeout=30).decode("utf-8", errors="ignore")
+        hh_files = {m.lower() for m in _HSV_HREF_RE.findall(hh_html)}
+        ur_files = {m.lower() for m in _HSV_HREF_RE.findall(ur_html)}
+        print(f"    [Huntsville-AL] verified live files: HistoricHuntsville={len(hh_files):,}, UrbanRenewal={len(ur_files):,}", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(
+                json.dumps(
+                    {"features": feats, "hh_files": sorted(hh_files), "ur_files": sorted(ur_files)},
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+    buckets = defaultdict(list)
+    seen_pids = set()
+    for f in feats:
+        a = f.get("attributes") or {}
+        pid = clean_str(a.get("PhotoID"), max_len=64)
+        if not pid or pid in seen_pids:
+            continue
+        col = clean_str(a.get("Collection"), max_len=40)
+        is_ur = col == "Urban Renewal"
+        if is_ur:
+            if pid.lower() not in ur_files:
+                continue
+            rule_key = "ur"
+        else:
+            if pid.lower() not in hh_files:
+                continue
+            rule_key = None
+
+        try:
+            lat = round(float(a.get("Latitude")), 5)
+            lng = round(float(a.get("Longitude")), 5)
+        except Exception:
+            continue
+        if not (34.45 <= lat <= 35.05 and -86.95 <= lng <= -86.25):
+            continue
+
+        raw_yr = clean_str(a.get("Year"), max_len=30)
+        raw_dec = clean_str(a.get("Decade"), max_len=20)
+        if raw_dec in ("2010s", "2020s"):
+            continue
+        year = extract_year(raw_yr)
+        if year is not None and year > 2004:
+            continue
+        if year is None and raw_dec and raw_dec[0:4].isdigit():
+            d_yr = int(raw_dec[0:4])
+            if d_yr > 2000:
+                continue
+            if 1800 <= d_yr <= 2000:
+                year = d_yr
+        if year is not None and year < 1850:
+            year = None
+
+        if raw_yr and raw_yr.lower() not in ("unknown", "none", "null"):
+            year_label = raw_yr
+        elif raw_dec and raw_dec.lower() not in ("unknown", "none", "null"):
+            year_label = raw_dec
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "1860s–1990s"
+
+        subj = clean_str(a.get("Subject"), max_len=135)
+        addr = clean_str(a.get("Address"), max_len=70)
+        comm = clean_str(a.get("Community"), max_len=45)
+        title = subj or (f"Historic Huntsville — {addr}" if addr else f"Historic Huntsville #{a.get('OBJECTID')}")
+
+        place_parts = [p for p in (addr, comm, "Huntsville, AL") if p and p.lower() != "huntsville"]
+        notes_bits = [", ".join(place_parts)]
+        notes_bits.append(f"{col} · City of Huntsville Archives")
+        notes = clean_str(" · ".join(notes_bits), max_len=175)
+
+        seen_pids.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1200, 900, None, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "huntsvilleal",
+        "title": "City of Huntsville — Historic Huntsville & Urban Renewal Archive (1860s–2004)",
+        "shortTitle": "Historic Huntsville (Alabama)",
+        "badge": "HSV",
+        "city": "Huntsville & Madison County, Alabama, USA",
+        "sourceUrl": "https://maps.huntsvilleal.gov/welcome/historic",
+        "publisher": "City of Huntsville GIS & Historic Preservation Archives (Huntsville, Alabama)",
+        "rights": (
+            "Geolocated historical photographs of Huntsville and Madison County, Alabama (1860s–2004, Historic "
+            "Huntsville and 1950s–1960s Urban Renewal collections) published openly by the City of Huntsville GIS "
+            "and municipal archives for public historical exploration."
+        ),
+        "center": [34.7304, -86.5861],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{HUNTSVILLE_IMG_BASE}/HistoricHuntsville/Thumbnails/{{id}}_thumbnail.jpg",
+                "preview": f"{HUNTSVILLE_IMG_BASE}/HistoricHuntsville/Images/{{id}}.jpg",
+                "full": f"{HUNTSVILLE_IMG_BASE}/HistoricHuntsville/Images/{{id}}.jpg",
+                "page": "https://maps.huntsvilleal.gov/welcome/historic",
+            },
+            "ur": {
+                "thumb": f"{HUNTSVILLE_IMG_BASE}/UrbanRenewal/Thumbnails/{{id}}_thumbnail.jpg",
+                "preview": f"{HUNTSVILLE_IMG_BASE}/UrbanRenewal/Images/{{id}}.jpg",
+                "full": f"{HUNTSVILLE_IMG_BASE}/UrbanRenewal/Images/{{id}}.jpg",
+                "page": "https://maps.huntsvilleal.gov/welcome/historic",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 62. State Library of Queensland — Historic Queensland & Brisbane (1860s–2004, Commons)
+# ---------------------------------------------------------------------------
+_SLQ_PREFIX_RE = re.compile(r"^StateLibQld\s+\d+\s+\d+\s+", re.I)
+_SLQ_FLICKR_RE = re.compile(r"\s*\(\d{7,12}\)\s*$")
+_SLQ_NONPHOTO_RE = re.compile(
+    r"\b(?:map|plan|division|electoral|parish|cadastral|blueprint|sketch|drawing|engraving|lithograph|diagram|chart|poster|coat of arms)\b",
+    re.I,
+)
+
+
+def build_slqqueensland(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[62/62] Building State Library of Queensland — Historic Queensland & Brisbane (1860s–2004)...", flush=True)
+    cache_file = (raw_cache / "slqqueensland_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap incategory:"Images from the State Library of Queensland" nearcoord:3000km,-23.0,146.0',
+            "State Library of Queensland",
+            max_results=5000,
+            use_thumb=False,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (-29.5 <= lat <= -9.0 and 137.5 <= lng <= 154.0):
+            continue
+        w = int(r.get("w") or 0)
+        h = int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _SLQ_PREFIX_RE.sub("", raw_t).strip()
+        raw_t = _SLQ_FLICKR_RE.sub("", raw_t).strip(" -,;:")
+        if not raw_t or _SLQ_NONPHOTO_RE.search(raw_t):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        yr_dt = extract_year(raw_dt) if raw_dt else None
+        yr_ti = extract_year_from_title(raw_t)
+        if yr_dt is not None and 1850 <= yr_dt <= 2004:
+            year = yr_dt
+        elif yr_ti is not None and 1850 <= yr_ti <= 2004:
+            year = yr_ti
+        else:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=155) or f"State Library of Queensland #{pid}"
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        if yr_dt == year and raw_dt_clean and len(raw_dt_clean) <= 22:
+            year_label = raw_dt_clean
+        else:
+            year_label = str(year)
+
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain / No Restrictions"
+        notes_parts = ["Queensland, Australia"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "unidentified", "state library of queensland"):
+            notes_parts.append(art)
+        notes_parts.append(f"State Library of Queensland · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, w, h, img_key, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "slqqueensland",
+        "title": "State Library of Queensland — Historic Queensland & Brisbane (1860s–2004)",
+        "shortTitle": "State Library of Queensland (Australia)",
+        "badge": "QLD",
+        "city": "Brisbane, Cairns, Townsville, Toowoomba, Rockhampton & Queensland, Australia",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_State_Library_of_Queensland",
+        "publisher": "State Library of Queensland — John Oxley Library (via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical photographs across Brisbane and Queensland (1860s–2004) from the State Library of "
+            "Queensland (John Oxley Library), published under Public Domain / No Known Copyright Restrictions via "
+            "Wikimedia Commons."
+        ),
+        "center": [-24.5, 149.0],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -9673,6 +10494,11 @@ BUILDERS = {
     "quabbin": build_quabbin,
     "kyotopostcards": build_kyotopostcards,
     "dijonpostcards": build_dijonpostcards,
+    "tasmaniaaerials": build_tasmaniaaerials,
+    "francemh": build_francemh,
+    "aomoriarchive": build_aomoriarchive,
+    "huntsvilleal": build_huntsvilleal,
+    "slqqueensland": build_slqqueensland,
 }
 
 

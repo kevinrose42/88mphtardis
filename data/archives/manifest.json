@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T07:21:58Z",
-  "totalGeolocated": 1476707,
-  "totalLocations": 819383,
+  "generatedAt": "2026-12-02T08:39:29Z",
+  "totalGeolocated": 1601126,
+  "totalLocations": 906740,
   "archives": [
     {
       "slug": "oldsf",
@@ -1028,6 +1028,96 @@
       "geolocatedCount": 1164,
       "uniqueLocationCount": 320,
       "sizeBytes": 230878
+    },
+    {
+      "slug": "tasmaniaaerials",
+      "file": "data/archives/tasmaniaaerials.json",
+      "title": "Land Tasmania \u2014 Historical Aerial Photography (1940\u20131979)",
+      "shortTitle": "Tasmania Historic Aerials (1940\u20131979)",
+      "badge": "TAS",
+      "city": "Hobart, Launceston, Cradle Mountain, Port Arthur & All Tasmania, Australia",
+      "sourceUrl": "https://maps.thelist.tas.gov.au/listmap/app/list/map",
+      "center": [
+        -42.05,
+        146.6
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 85527,
+      "geolocatedCount": 80103,
+      "uniqueLocationCount": 80092,
+      "sizeBytes": 20133931
+    },
+    {
+      "slug": "francemh",
+      "file": "data/archives/francemh.json",
+      "title": "France Minist\u00e8re de la Culture \u2014 Monuments Historiques (1851\u20131914)",
+      "shortTitle": "France Monuments Historiques (1851\u20131914)",
+      "badge": "MH",
+      "city": "Paris, Reims, Rouen, Poitiers, Dijon, Lyon, Provence & All France",
+      "sourceUrl": "https://www.data.gouv.fr/datasets/photographies-serie-monuments-historiques-de-1851-a-1914-3/",
+      "center": [
+        46.7,
+        2.4
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 38144,
+      "geolocatedCount": 33791,
+      "uniqueLocationCount": 3373,
+      "sizeBytes": 8277912
+    },
+    {
+      "slug": "aomoriarchive",
+      "file": "data/archives/aomoriarchive.json",
+      "title": "Aomori Prefectural History Digital Archive \u2014 Northern Japan (1880s\u20131980s)",
+      "shortTitle": "Aomori Digital Archive (Northern Japan)",
+      "badge": "AOM",
+      "city": "Aomori, Hirosaki, Hachinohe, Mutsu, Tsugaru & Northern Honshu, Japan",
+      "sourceUrl": "https://kenshi-archives.pref.aomori.lg.jp/",
+      "center": [
+        40.82,
+        140.74
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 4794,
+      "geolocatedCount": 4785,
+      "uniqueLocationCount": 1110,
+      "sizeBytes": 1205747
+    },
+    {
+      "slug": "huntsvilleal",
+      "file": "data/archives/huntsvilleal.json",
+      "title": "City of Huntsville \u2014 Historic Huntsville & Urban Renewal Archive (1860s\u20132004)",
+      "shortTitle": "Historic Huntsville (Alabama)",
+      "badge": "HSV",
+      "city": "Huntsville & Madison County, Alabama, USA",
+      "sourceUrl": "https://maps.huntsvilleal.gov/welcome/historic",
+      "center": [
+        34.7304,
+        -86.5861
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 3278,
+      "geolocatedCount": 3216,
+      "uniqueLocationCount": 1573,
+      "sizeBytes": 673732
+    },
+    {
+      "slug": "slqqueensland",
+      "file": "data/archives/slqqueensland.json",
+      "title": "State Library of Queensland \u2014 Historic Queensland & Brisbane (1860s\u20132004)",
+      "shortTitle": "State Library of Queensland (Australia)",
+      "badge": "QLD",
+      "city": "Brisbane, Cairns, Townsville, Toowoomba, Rockhampton & Queensland, Australia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_State_Library_of_Queensland",
+      "center": [
+        -24.5,
+        149.0
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 3047,
+      "geolocatedCount": 2524,
+      "uniqueLocationCount": 1209,
+      "sizeBytes": 783171
     }
   ]
 }

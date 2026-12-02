@@ -76,6 +76,11 @@
     quabbin: { label: "Quabbin Reservoir & Ware River Drowned Towns (1927–1950)", center: { lat: 42.39, lng: -72.25 }, zoom: 10 },
     kyotopostcards: { label: "Kyoto University — Vintage Postcards of Japan (1900s–1930s)", center: { lat: 36.2, lng: 137.8 }, zoom: 5 },
     dijonpostcards: { label: "Archives Municipales de Dijon — Burgundy Postcards (1900–1940s)", center: { lat: 47.322, lng: 5.0415 }, zoom: 13 },
+    tasmaniaaerials: { label: "Land Tasmania — Historical Aerial Photography (1940–1979)", center: { lat: -42.05, lng: 146.6 }, zoom: 7 },
+    francemh: { label: "France Ministère de la Culture — Monuments Historiques (1851–1914)", center: { lat: 46.7, lng: 2.4 }, zoom: 6 },
+    aomoriarchive: { label: "Aomori Prefectural History Digital Archive — Northern Japan", center: { lat: 40.82, lng: 140.74 }, zoom: 9 },
+    huntsvilleal: { label: "City of Huntsville — Historic Huntsville & Urban Renewal (1860s–2004)", center: { lat: 34.7304, lng: -86.5861 }, zoom: 13 },
+    slqqueensland: { label: "State Library of Queensland — Historic Queensland & Brisbane (1860s–2004)", center: { lat: -24.5, lng: 149.0 }, zoom: 5 },
   };
 
   const PIN_COLORS = {
@@ -137,6 +142,11 @@
     quabbin: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     kyotopostcards: { background: "#b91c1c", borderColor: "#7f1d1d", glyphColor: "#fff" },
     dijonpostcards: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
+    tasmaniaaerials: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
+    francemh: { background: "#3730a3", borderColor: "#1e1b4b", glyphColor: "#fff" },
+    aomoriarchive: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
+    huntsvilleal: { background: "#c2410c", borderColor: "#7c2d12", glyphColor: "#fff" },
+    slqqueensland: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -229,7 +239,12 @@
           this._col === "ontarioair" ||
           this._col === "quabbin" ||
           this._col === "kyotopostcards" ||
-          this._col === "dijonpostcards") &&
+          this._col === "dijonpostcards" ||
+          this._col === "tasmaniaaerials" ||
+          this._col === "francemh" ||
+          this._col === "aomoriarchive" ||
+          this._col === "huntsvilleal" ||
+          this._col === "slqqueensland") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -331,6 +346,11 @@
       case "quabbin": return "MA DCR / Digital Commonwealth";
       case "kyotopostcards": return "Kyoto Univ. Postcard DB";
       case "dijonpostcards": return "Archives de Dijon Map";
+      case "tasmaniaaerials": return "Land Tasmania LISTmap";
+      case "francemh": return "POP Mémoire (France)";
+      case "aomoriarchive": return "Aomori Digital Archive";
+      case "huntsvilleal": return "City of Huntsville Archives";
+      case "slqqueensland": return "State Library QLD / Commons";
       default: return "Library Record";
     }
   }
@@ -1255,7 +1275,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201i");
+      const resp = await fetch("data/archives/manifest.json?v=20261201j");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1274,7 +1294,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201i`);
+            const r = await fetch(`${entry.file}?v=20261201j`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
