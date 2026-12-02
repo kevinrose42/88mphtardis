@@ -13262,6 +13262,8 @@ def _query_arcgis_imageserver_oid(
             a = f.get("attributes") or {}
             oid = a.get("OBJECTID")
             if oid is None:
+                oid = a.get("objectid")
+            if oid is None:
                 continue
             rings = (f.get("geometry") or {}).get("rings") or []
             if not rings:
@@ -13283,20 +13285,24 @@ def _query_arcgis_imageserver_oid(
                     bbox_area = max((parts[2] - parts[0]) * (parts[3] - parts[1]), 1e-12)
                     if (poly_area / bbox_area) < min_fill_ratio:
                         continue
+            nm_val = a.get("Name") if a.get("Name") is not None else a.get("name")
             rec = {
                 "id": int(oid),
-                "nm": clean_str(a.get("Name"), max_len=48),
+                "nm": clean_str(nm_val, max_len=48),
                 "lat": lat,
                 "lng": lng,
                 "bb": bbox,
             }
-            if "GroupName" in a and a.get("GroupName"):
-                rec["g"] = clean_str(a.get("GroupName"), max_len=24)
+            grp_val = a.get("GroupName") if a.get("GroupName") is not None else a.get("groupname")
+            if grp_val:
+                rec["g"] = clean_str(grp_val, max_len=24)
             out.append(rec)
         return out
 
     id_url = f"{srv}/query?{urllib.parse.urlencode({'where': 'Category=1', 'returnIdsOnly': 'true', 'f': 'json'})}"
     id_data = _fetch_json(id_url)
+    oid_field = id_data.get("objectIdFieldName") or "OBJECTID"
+    eff_out_fields = out_fields.lower() if oid_field.islower() else out_fields
     oids = sorted(int(x) for x in (id_data.get("objectIds") or []))
     if not oids:
         return []
@@ -13307,9 +13313,9 @@ def _query_arcgis_imageserver_oid(
     def _fetch_range(bounds: tuple[int, int]) -> list[dict]:
         lo, hi = bounds
         qparams = {
-            "where": f"Category=1 AND OBJECTID>={lo} AND OBJECTID<={hi}",
-            "outFields": out_fields,
-            "orderByFields": "OBJECTID ASC",
+            "where": f"Category=1 AND {oid_field}>={lo} AND {oid_field}<={hi}",
+            "outFields": eff_out_fields,
+            "orderByFields": f"{oid_field} ASC",
             "resultRecordCount": str(page_size),
             "returnGeometry": "true",
             "outSR": "4326",
@@ -16414,6 +16420,7 @@ def _build_commons_glam_archive(
     reject_modern_exif: bool = False,
     min_year: int = 1840,
     max_year: int = 2004,
+    pace_sec: float = 0.06,
 ) -> dict:
     print(f"\n[{idx_label}] Building {title}...", flush=True)
     cache_file = (raw_cache / f"{slug}_raw.json") if raw_cache else None
@@ -16423,14 +16430,25 @@ def _build_commons_glam_archive(
     else:
         records = []
         seen_raw = set()
-        for qstr, qmax in queries:
-            sub = _fetch_commons_search(
-                qstr,
-                short_title,
-                max_results=qmax,
-                use_thumb=False,
-                desc_max_len=520,
-            )
+        parts_dir = (raw_cache / f"{slug}_parts") if raw_cache else None
+        if parts_dir:
+            parts_dir.mkdir(parents=True, exist_ok=True)
+        for qidx, (qstr, qmax) in enumerate(queries):
+            part_file = (parts_dir / f"q{qidx}.json") if parts_dir else None
+            if part_file and part_file.exists():
+                sub = json.loads(part_file.read_text(encoding="utf-8"))
+                print(f"  Using cached shard {part_file.name} ({len(sub):,} rows)", flush=True)
+            else:
+                sub = _fetch_commons_search(
+                    qstr,
+                    f"{short_title} [{qidx + 1}/{len(queries)}]",
+                    max_results=qmax,
+                    use_thumb=False,
+                    pace_sec=pace_sec,
+                    desc_max_len=520,
+                )
+                if part_file:
+                    part_file.write_text(json.dumps(sub, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
             for rec in sub:
                 pid = str(rec.get("pid") or "").strip()
                 if pid and pid not in seen_raw:
@@ -16503,6 +16521,7 @@ def _build_commons_glam_archive(
             if min_year <= yr_dt <= max_year:
                 year = yr_dt
                 dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+                dt_clean = re.sub(r"^(\d{4})-01-01$", r"\1", dt_clean)
                 year_label = dt_clean if (dt_clean and len(dt_clean) <= 22) else str(year)
             elif yr_dt > max_year:
                 continue
@@ -16510,7 +16529,12 @@ def _build_commons_glam_archive(
         # Option 3: explicit historical year in title or categories (skip prose desc when prefer_desc_date=True to avoid historical/birth-year false dates)
         if year is None:
             search_haystack = (raw_t + " " + cats[:240]) if prefer_desc_date else (raw_t + " " + desc[:340] + " " + cats[:240])
-            m_hist = re.search(r"\b(18[4-9]\d|19\d\d|200[0-4])\b", search_haystack)
+            m_hist = None
+            for cand_m in re.finditer(r"\b(18[4-9]\d|19\d\d|200[0-4])\b", search_haystack):
+                cy = int(cand_m.group(1))
+                if min_year <= cy <= max_year:
+                    m_hist = cand_m
+                    break
             if m_hist:
                 year = int(m_hist.group(1))
                 year_label = str(year)
@@ -18366,6 +18390,1099 @@ def build_niagaraaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# 142. BEIC Fondo Paolo Monti — Historic Italy Architecture & Street Views (1950–1982)
+# ---------------------------------------------------------------------------
+_PMO_PREFIX_RE = re.compile(
+    r"^\s*Paolo\s+Monti\s*[-–—]\s*(?:Serie\s+fotografica|Servizio\s+fotografico)\s*",
+    re.I,
+)
+_PMO_BEIC_RE = re.compile(r"\s*[-–—]\s*BEIC\s*(\d+)\s*$", re.I)
+_PMO_CITY_YR_RE = re.compile(r"\(([^(),]{2,42})(?:,\s*(?:19\d\d|ca\.?\s*19\d\d))?\)")
+_PMO_SERV_RE = re.compile(r"\b(?:Servizio|Serie)\s+fotografic[oa]\s*:.*$", re.I | re.S)
+
+
+def _paolomonti_place(lat: float, lng: float, desc: str) -> str:
+    if 45.38 <= lat <= 45.55 and 9.05 <= lng <= 9.32:
+        return "Milan (Milano), Lombardy, Italy"
+    if 44.44 <= lat <= 44.56 and 11.25 <= lng <= 11.42:
+        return "Bologna, Emilia-Romagna, Italy"
+    if 45.38 <= lat <= 45.52 and 12.22 <= lng <= 12.42:
+        return "Venice (Venezia), Veneto, Italy"
+    if 43.72 <= lat <= 43.84 and 11.16 <= lng <= 11.34:
+        return "Florence (Firenze), Tuscany, Italy"
+    if 41.80 <= lat <= 42.00 and 12.38 <= lng <= 12.62:
+        return "Rome (Roma), Lazio, Italy"
+    if 44.36 <= lat <= 44.47 and 8.82 <= lng <= 9.04:
+        return "Genoa (Genova), Liguria, Italy"
+    if 40.78 <= lat <= 40.92 and 14.16 <= lng <= 14.34:
+        return "Naples (Napoli), Campania, Italy"
+    if 45.00 <= lat <= 45.14 and 7.58 <= lng <= 7.78:
+        return "Turin (Torino), Piedmont, Italy"
+    if 45.38 <= lat <= 45.49 and 10.92 <= lng <= 11.06:
+        return "Verona, Veneto, Italy"
+    if 44.78 <= lat <= 44.88 and 11.56 <= lng <= 11.68:
+        return "Ferrara, Emilia-Romagna, Italy"
+    if 44.75 <= lat <= 44.85 and 10.26 <= lng <= 10.39:
+        return "Parma, Emilia-Romagna, Italy"
+    if 44.60 <= lat <= 44.70 and 10.86 <= lng <= 10.99:
+        return "Modena, Emilia-Romagna, Italy"
+    if 45.49 <= lat <= 45.59 and 10.15 <= lng <= 10.29:
+        return "Brescia, Lombardy, Italy"
+    if 45.66 <= lat <= 45.74 and 9.61 <= lng <= 9.73:
+        return "Bergamo, Lombardy, Italy"
+    if lat >= 45.00 and lng < 8.60:
+        return "Piedmont & Liguria, Italy"
+    if lat >= 45.00 and lng < 10.70:
+        return "Lombardy, Italy"
+    if lat >= 45.00:
+        return "Veneto & Friuli-Venezia Giulia, Italy"
+    if 44.00 <= lat < 45.00:
+        return "Emilia-Romagna, Italy"
+    if 42.70 <= lat < 44.00 and lng < 12.10:
+        return "Tuscany, Italy"
+    if 42.30 <= lat < 44.00:
+        return "Umbria, Marche & Central Italy"
+    if 40.20 <= lat < 42.30:
+        return "Lazio, Campania & Apulia, Italy"
+    if lat < 38.50 and lng < 15.80:
+        return "Sicily (Sicilia), Italy"
+    if lng < 10.00 and lat < 41.50:
+        return "Sardinia (Sardegna), Italy"
+    return "Italy"
+
+
+def _paolomonti_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    blob = f"{raw_t} {desc} {cats}".lower()
+    if "paolo monti" not in blob:
+        return None, ""
+    beic_m = _PMO_BEIC_RE.search(raw_t)
+    beic_id = beic_m.group(1) if beic_m else ""
+    city_m = _PMO_CITY_YR_RE.search(raw_t)
+    city_hint = city_m.group(1).strip(" .,;-") if city_m else ""
+    # Prefer rich architectural caption before "Servizio fotografico :" boilerplate
+    d_clean = re.sub(r"\s+", " ", desc).strip()
+    d_head = _PMO_SERV_RE.sub("", d_clean).strip(" .,;:-/")
+    d_head = re.sub(r"^(?:Description|Descrizione|Titolo)\s*:\s*", "", d_head, flags=re.I).strip()
+    if len(d_head) >= 12 and not d_head.lower().startswith(("strisce:", "foglio:", "negativo", "diapositiva")):
+        title_out = d_head[:142].rstrip(" .,;-")
+    else:
+        base = _PMO_BEIC_RE.sub("", _PMO_PREFIX_RE.sub("", raw_t)).strip(" ()-,;:")
+        if city_hint:
+            title_out = f"{city_hint} — Architectural & Street Study" + (f" (BEIC {beic_id})" if beic_id else "")
+        elif base:
+            title_out = base + (f" (BEIC {beic_id})" if beic_id else "")
+        else:
+            title_out = f"Paolo Monti Study (BEIC {beic_id})" if beic_id else raw_t
+    extra_place = f"{city_hint}, Italy" if (city_hint and len(city_hint) <= 32 and not re.search(r"\d{4}", city_hint)) else ""
+    return title_out, extra_place
+
+
+def build_paolomonti(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="142/150",
+        slug="paolomonti",
+        title="BEIC Fondo Paolo Monti — Historic Italy Architecture & Street Views (1950–1982)",
+        short_title="BEIC Paolo Monti Italy (1950–1982)",
+        badge="PMO",
+        city="Milan, Bologna, Venice, Florence, Rome, Genoa, Naples, Verona, Ferrara & All Italy",
+        source_url="https://commons.wikimedia.org/wiki/Category:Photographs_by_Paolo_Monti",
+        publisher="BEIC — Biblioteca Europea di Informazione e Cultura · Fondo Paolo Monti (CC BY-SA 4.0 via Commons)",
+        rights=(
+            "Geolocated 1950–1982 Italian architectural and urban documentary photographs by master photographer "
+            "Paolo Monti (1908–1982), digitized from Fondo Paolo Monti by BEIC (CC BY-SA 4.0 via Wikimedia Commons)."
+        ),
+        center=[44.65, 10.95],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" intitle:/195[0-9]/', 800),
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" intitle:/196[0-4]/', 1500),
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" intitle:/196[5-9]/', 1800),
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" intitle:/197[0-3]/', 1800),
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" intitle:/197[4-7]/', 1200),
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" intitle:/197[89]|198[0-2]/', 1800),
+            ('filetype:bitmap nearcoord:900km,42.30,12.50 "Paolo Monti" "BEIC" -intitle:/19[4-8][0-9]/', 2500),
+        ],
+        place_fn=_paolomonti_place,
+        institution_label="BEIC Fondo Paolo Monti",
+        title_clean_fn=_paolomonti_title,
+        prefer_desc_date=False,
+        allow_undated_match_re=re.compile(r"Paolo\s+Monti|BEIC", re.I),
+        undated_label="1950s–1982",
+        suppress_credit_re=re.compile(r"beic|biblioteca\s+europea", re.I),
+        min_year=1945,
+        max_year=1982,
+        pace_sec=0.25,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 143. City of Victoria Archives — Property Assessment Photos (1959–1974, BC, Canada)
+# ---------------------------------------------------------------------------
+VICTORIA_BC_LAYER = "https://maps.victoria.ca/server/rest/services/Archives/AssessmentPhotos/MapServer/0"
+VICTORIA_BC_IMG_BASE = "https://maps.victoria.ca/CustomMaps/images/ArchivesAssessmentPhotos"
+
+
+def _victoria_neighborhood(lat: float, lng: float) -> str:
+    if 48.420 <= lat <= 48.432 and -123.374 <= lng <= -123.356:
+        return "Downtown & Old Town Victoria"
+    if lat < 48.420 and lng < -123.362:
+        return "James Bay, Victoria"
+    if lat < 48.420 and lng >= -123.362:
+        return "Fairfield & Cook Street Village, Victoria"
+    if lat >= 48.425 and lng < -123.374:
+        return "Victoria West & Inner Harbour"
+    if lat >= 48.432 and lng < -123.355:
+        return "Burnside & North Park, Victoria"
+    if lng >= -123.345:
+        return "Fernwood, Oaklands & Jubilee, Victoria"
+    return "Victoria, British Columbia"
+
+
+def build_victoriabc(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[143/150] Building City of Victoria Archives — Property Assessment Photos (1959–1974)...", flush=True)
+    cache_file = (raw_cache / "victoriabc_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        features = []
+        offset = 0
+        while True:
+            qparams = {
+                "where": "1=1",
+                "outFields": "OBJECTID,fullAddres,X,Y,Notes,ScanMaster,Photo,Descriptio,Date_",
+                "returnGeometry": "false",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": "1000",
+                "f": "json",
+            }
+            qurl = f"{VICTORIA_BC_LAYER}/query?{urllib.parse.urlencode(qparams)}"
+            data = json.loads(fetch_bytes(qurl, timeout=45).decode("utf-8"))
+            batch = data.get("features") or []
+            if not batch:
+                break
+            features.extend(batch)
+            print(f"  Fetched {len(features):,} Victoria BC assessment photos...", flush=True)
+            if len(batch) < 1000 and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for feat in features:
+        a = feat.get("attributes") or {}
+        oid = a.get("OBJECTID")
+        photo = str(a.get("Photo") or "").strip()
+        if not oid or not photo or not photo.lower().endswith(".jpg"):
+            continue
+        x_val, y_val = a.get("X"), a.get("Y")
+        if x_val is None or y_val is None:
+            continue
+        lat_f, lng_f = round(float(y_val), 5), round(float(x_val), 5)
+        if not (48.39 <= lat_f <= 48.47 and -123.42 <= lng_f <= -123.30):
+            continue
+        raw_dt = str(a.get("Date_") or "").strip(" []()")
+        if re.fullmatch(r"19[5-7]\d\d", raw_dt):
+            raw_dt = raw_dt[:4]
+        year = extract_year(raw_dt)
+        if year is not None and not (1900 <= year <= 2004):
+            continue
+        year_label = raw_dt if (raw_dt and len(raw_dt) <= 12 and not re.search(r"\d{5}", raw_dt)) else (str(year) if year else "1959–1974")
+
+        addr = re.sub(r"\s+", " ", str(a.get("fullAddres") or "")).strip(" ,")
+        short_addr = re.sub(r",\s*Victoria,\s*BC\s*$", "", addr, flags=re.I).strip()
+        desc = re.sub(r"\s+", " ", str(a.get("Descriptio") or "")).strip(" ,")
+        extra_note = re.sub(r"\s+", " ", str(a.get("Notes") or "")).strip(" ,")
+        scan_id = str(a.get("ScanMaster") or "").strip()
+
+        if desc and short_addr and desc.lower() != short_addr.lower():
+            title_s = clean_str(f"{desc} — {short_addr}", max_len=145)
+        elif desc:
+            title_s = clean_str(desc, max_len=145)
+        elif short_addr:
+            title_s = clean_str(f"{short_addr}, Victoria", max_len=145)
+        else:
+            title_s = f"Victoria Property Assessment #{oid}"
+
+        nbhd = _victoria_neighborhood(lat_f, lng_f)
+        note_parts = [addr or nbhd]
+        if nbhd not in (addr or ""):
+            note_parts.append(nbhd)
+        if extra_note:
+            note_parts.append(extra_note[:65])
+        if scan_id:
+            note_parts.append(f"Archive {scan_id}")
+        note_parts.append("City of Victoria Archives")
+        notes = clean_str(" · ".join(note_parts), max_len=180)
+
+        pid = f"vic_{oid}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        buckets[(lat_f, lng_f)].append(
+            [pid, title_s, year_label, year, notes, 550, 380, urllib.parse.quote(photo), "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "victoriabc",
+        "title": "City of Victoria Archives — Property Assessment Photos (1959–1974)",
+        "shortTitle": "Victoria BC Assessment Photos (1959–1974)",
+        "badge": "VIC",
+        "city": "Downtown, Old Town, James Bay, Fairfield, Fernwood & Victoria West, BC, Canada",
+        "sourceUrl": "https://maps.victoria.ca/server/rest/services/Archives/AssessmentPhotos/MapServer",
+        "publisher": "City of Victoria Archives — Property Assessment Photography (Open GIS)",
+        "rights": (
+            "Address-geolocated 1959–1974 municipal property assessment street photographs documenting historic "
+            "storefronts, hotels, homes, and streetscapes across Victoria, British Columbia, published openly by the City of Victoria."
+        ),
+        "center": [48.426, -123.362],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{VICTORIA_BC_IMG_BASE}/{{v}}",
+                "preview": f"{VICTORIA_BC_IMG_BASE}/{{v}}",
+                "full": f"{VICTORIA_BC_IMG_BASE}/{{v}}",
+                "page": "https://archives.victoria.ca/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 144. Cornell University Library — Historic World Architecture & Views (1850–1960)
+# ---------------------------------------------------------------------------
+_CORNELL_NONPHOTO_RE = re.compile(
+    r"\b(?:elevation|cross\s*section|ground\s*plan|floor\s*plan|site\s*plan|architectural\s+drawing|"
+    r"watercolor|watercolour|engraving|etching|lithograph|woodcut|manuscript|atlas|map\s+of|"
+    r"charter|broadside|frontispiece|title\s+page|bookplate|panoramio)\b",
+    re.I,
+)
+_CORNELL_COLL_PREFIX_RE = re.compile(
+    r"^(?:Collection\s*[-:]\s*(?:A\.?\s*D\.?\s*White\s+Architectural\s+Photographs|[^-]{3,65}\s+Photographs(?:,\s*ca\.?\s*\d{4}\s*[-–]\s*\d{4})?)\s*[-:,.]?\s*|"
+    r"A\.?\s*D\.?\s*White\s+Architectural\s+Photographs\s*[-:,.]?\s*|"
+    r"Cornell\s+University\s+Library\s*[-:,.]?\s*)",
+    re.I,
+)
+
+
+def _cornell_place(lat: float, lng: float, desc: str) -> str:
+    if 63.0 <= lat <= 67.0 and -25.0 <= lng <= -13.0:
+        return "Iceland"
+    if 61.2 <= lat <= 62.5 and -8.0 <= lng <= -6.0:
+        return "Faroe Islands"
+    if 49.5 <= lat <= 61.0 and -11.0 <= lng <= 2.0:
+        return "United Kingdom & Ireland"
+    if 42.0 <= lat <= 51.5 and -5.0 <= lng <= 8.5:
+        return "France"
+    if 36.5 <= lat <= 47.2 and 6.5 <= lng <= 18.8:
+        return "Italy"
+    if 47.0 <= lat <= 55.2 and 5.5 <= lng <= 15.5:
+        return "Germany & Central Europe"
+    if 35.5 <= lat <= 44.0 and -10.0 <= lng <= 4.5:
+        return "Spain & Portugal"
+    if 34.5 <= lat <= 42.5 and 19.0 <= lng <= 30.0:
+        return "Greece & Aegean"
+    if 22.0 <= lat <= 37.5 and 25.0 <= lng <= 45.0:
+        return "Egypt, Turkey & Middle East"
+    if 33.0 <= lat <= 43.0 and 124.0 <= lng <= 131.5:
+        return "Korea"
+    if 20.0 <= lat <= 45.0 and 95.0 <= lng <= 124.0:
+        return "China & East Asia"
+    if 30.0 <= lat <= 46.0 and 129.0 <= lng <= 146.5:
+        return "Japan"
+    if 6.0 <= lat <= 35.0 and 68.0 <= lng <= 95.0:
+        return "India & South Asia"
+    if 42.2 <= lat <= 42.7 and -76.8 <= lng <= -76.2:
+        return "Ithaca & Finger Lakes, New York"
+    if 24.0 <= lat <= 50.0 and -125.0 <= lng <= -66.0:
+        return "United States"
+    if 42.0 <= lat <= 70.0 and -141.0 <= lng <= -52.0:
+        return "Canada"
+    return "Historic World Views"
+
+
+def _cornell_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    blob = f"{desc} {cats}".lower()
+    if "cornell university library" not in blob:
+        return None, ""
+    if "own work" in blob:
+        return None, ""
+    t = re.sub(r"\s*\((?:cropped|crop|detail|restored)\)\s*", " ", raw_t, flags=re.I)
+    t = re.sub(r"\s*\(\d{6,13}\)\s*", " ", t)
+    t = _CORNELL_COLL_PREFIX_RE.sub("", t)
+    t = re.sub(r"\s*[-–]\s*\d{6,12}\s*$", "", t).strip(" ()-,;:")
+    if not t or t.lower() in ("cornell university library", "a. d. white architectural photographs"):
+        m_dt = re.search(r"Title\s*:\s*([^\n]{5,140}?)(?:\s+(?:Creator|Date|Location|Persistent|Accession|Collection)\s*:|$)", desc, re.I)
+        if m_dt:
+            t = m_dt.group(1).strip(" .,;:-()")
+        else:
+            t = re.sub(r"^Collection\s*[-:]\s*", "", raw_t, flags=re.I).strip(" .,;:-()")
+            t = re.sub(r"\s*\(\d{6,13}\)\s*", " ", t).strip(" .,;:-()")
+    if t.endswith(")") and "(" not in t:
+        t = t[:-1].strip()
+    return (t or raw_t), ""
+
+
+def build_cornelllibrary(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="144/150",
+        slug="cornelllibrary",
+        title="Cornell University Library — Historic World Architecture & Views (1850–1960)",
+        short_title="Cornell Univ. Library World Views",
+        badge="COR",
+        city="France, Italy, England, Iceland, Faroe Islands, Korea, China, Egypt & North America",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_the_Cornell_University_Library_Flickr_stream",
+        publisher="Cornell University Library Digital Collections (via Flickr Commons / Wikimedia Commons)",
+        rights=(
+            "Geolocated 19th- and 20th-century architectural and travel photographs from Cornell University Library "
+            "(including the A. D. White Architectural Photographs, Frederick W. W. Howell Icelandic & Faroese Collection, "
+            "and Willard Straight East Asia Collection; Public Domain / No Known Copyright Restrictions)."
+        ),
+        center=[46.5, 5.0],
+        zoom=3,
+        queries=[
+            ('filetype:bitmap nearcoord:4500km,46.0,14.0 "Cornell University Library"', 2000),
+            ('filetype:bitmap nearcoord:5000km,40.0,-92.0 "Cornell University Library"', 1000),
+            ('filetype:bitmap nearcoord:5500km,26.0,90.0 "Cornell University Library"', 600),
+        ],
+        place_fn=_cornell_place,
+        institution_label="Cornell University Library",
+        title_clean_fn=_cornell_title,
+        prefer_desc_date=True,
+        extra_nonphoto_re=_CORNELL_NONPHOTO_RE,
+        suppress_credit_re=re.compile(r"cornell\s+university\s+library", re.I),
+        reject_modern_exif=True,
+        min_year=1840,
+        max_year=2004,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 145. Bay of Plenty Regional Council — Historic Aerials (1959–1995, New Zealand)
+# ---------------------------------------------------------------------------
+BOPNZ_MAPSERVER = "https://gis.boprc.govt.nz/image/rest/services/aerial/HistoricAerialPhoto/MapServer"
+# 24 postwar surveys (1959–1995) — zero overlap with Retrolens (1936–1949)
+BOPNZ_SURVEYS = [
+    (96, 97, 1959, "1959–1963", "Thames–Tauranga (SN1218)"),
+    (91, 92, 1961, "1961–1963", "Tauranga–Whakatāne (SN1409)"),
+    (87, 88, 1961, "1961", "Maketū Coast (SN1328)"),
+    (83, 84, 1966, "1966–1969", "Rotorua–Ōpōtiki (SN1906)"),
+    (79, 80, 1966, "1966", "Whakarewarewa State Forest (SN1818)"),
+    (75, 76, 1968, "1968", "Lake Rotoiti Shoreline (SN2114)"),
+    (71, 72, 1969, "1969", "Rotorua & Lake Rotoiti (SN3190)"),
+    (67, 68, 1969, "1969", "Waihī & Waihī Beach (SN3181)"),
+    (63, 64, 1970, "1970", "Edgecumbe Railway Yards (SN2346)"),
+    (59, 60, 1974, "1974", "Matatā, Lake Tarawera & Ōpōtiki (SN3580)"),
+    (55, 56, 1975, "1975", "Katikati–Waihī (SN3798)"),
+    (51, 52, 1975, "1975", "Kawerau (SN2909)"),
+    (47, 48, 1976, "1976", "Waioeka–Ōtara Flood Control (SN5011)"),
+    (42, 43, 1979, "1979", "Te Puna–Tauranga (SN5327)"),
+    (38, 39, 1981, "1981", "Karapiro, Rotorua & Mangakino (SN5945)"),
+    (34, 35, 1981, "1981", "Maketū–Whakatāne (SN5977)"),
+    (30, 31, 1981, "1981", "Ōpōtiki Tablelands (SN5913)"),
+    (26, 27, 1982, "1982", "Waihī Beach–Matamata (SN5944)"),
+    (22, 23, 1983, "1983", "Maketū, Kawerau & Ōpōtiki (SN8240)"),
+    (18, 19, 1985, "1985", "Kawerau Geothermal Field (SN8525)"),
+    (14, 15, 1985, "1985", "Ōpōtiki & Ōtara River (SN8546)"),
+    (10, 11, 1992, "1992", "Tauranga & Te Puke (SN9213)"),
+    (6, 7, 1994, "1994", "Tauranga Urban (SN9383)"),
+    (2, 3, 1995, "1995", "Karapiro, Mangakino & Rotorua (SN9445)"),
+]
+
+
+def _nztm2000_to_wgs84(easting: float, northing: float) -> tuple[float, float]:
+    """Exact inverse Transverse Mercator from NZTM2000 (EPSG:2193, GRS80) to WGS84 (lat, lng)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e2 = 2.0 * f - f * f
+    k0 = 0.9996
+    fe = 1600000.0
+    fn = 10000000.0
+    lon0 = math.radians(173.0)
+
+    n = f / (2.0 - f)
+    A = (a / (1.0 + n)) * (1.0 + n * n / 4.0 + (n**4) / 64.0)
+    m = (northing - fn) / k0
+    sigma = m / A
+    phi_p = (
+        sigma
+        + (3.0 * n / 2.0 - 27.0 * (n**3) / 32.0) * math.sin(2.0 * sigma)
+        + (21.0 * (n**2) / 16.0 - 55.0 * (n**4) / 32.0) * math.sin(4.0 * sigma)
+        + (151.0 * (n**3) / 96.0) * math.sin(6.0 * sigma)
+        + (1097.0 * (n**4) / 512.0) * math.sin(8.0 * sigma)
+    )
+    sin_p = math.sin(phi_p)
+    cos_p = math.cos(phi_p)
+    tan_p = math.tan(phi_p)
+    rho = a * (1.0 - e2) / ((1.0 - e2 * sin_p * sin_p) ** 1.5)
+    nu = a / math.sqrt(1.0 - e2 * sin_p * sin_p)
+    psi = nu / rho
+    x = (easting - fe) / (k0 * nu)
+
+    lat = (
+        phi_p
+        - (tan_p / (k0 * rho)) * ((easting - fe) * x / 2.0)
+        + (tan_p / (k0 * rho)) * ((easting - fe) * (x**3) / 24.0)
+        * (-4.0 * psi * psi + 9.0 * psi * (1.0 - tan_p * tan_p) + 12.0 * tan_p * tan_p)
+        - (tan_p / (k0 * rho)) * ((easting - fe) * (x**5) / 720.0)
+        * (
+            8.0 * (psi**4) * (11.0 - 24.0 * tan_p * tan_p)
+            - 12.0 * (psi**3) * (21.0 - 71.0 * tan_p * tan_p)
+            + 15.0 * (psi**2) * (15.0 - 98.0 * tan_p * tan_p + 15.0 * (tan_p**4))
+            + 180.0 * psi * (5.0 * tan_p * tan_p - 3.0 * (tan_p**4))
+            + 360.0 * (tan_p**4)
+        )
+    )
+    lng = (
+        lon0
+        + (x / cos_p)
+        - ((x**3) / (6.0 * cos_p)) * (psi + 2.0 * tan_p * tan_p)
+        + ((x**5) / (120.0 * cos_p))
+        * (
+            -4.0 * (psi**3) * (1.0 - 6.0 * tan_p * tan_p)
+            + (psi**2) * (9.0 - 68.0 * tan_p * tan_p)
+            + 72.0 * psi * tan_p * tan_p
+            + 24.0 * (tan_p**4)
+        )
+        - ((x**7) / (5040.0 * cos_p)) * (61.0 + 662.0 * tan_p * tan_p + 1320.0 * (tan_p**4) + 720.0 * (tan_p**6))
+    )
+    return math.degrees(lat), math.degrees(lng)
+
+
+def _bopnz_region(lat: float, lng: float) -> str:
+    if -37.82 <= lat <= -37.55 and 176.00 <= lng <= 176.35:
+        return "Tauranga & Mount Maunganui, Bay of Plenty"
+    if -38.30 <= lat <= -37.98 and 176.10 <= lng <= 176.50:
+        return "Rotorua, Lake Rotoiti & Lake Tarawera"
+    if -38.05 <= lat <= -37.85 and 176.85 <= lng <= 177.15:
+        return "Whakatāne & Edgecumbe, Bay of Plenty"
+    if -38.18 <= lat <= -37.92 and 177.15 <= lng <= 177.55:
+        return "Ōpōtiki & Eastern Bay of Plenty"
+    if -38.18 <= lat <= -37.98 and 176.55 <= lng <= 176.85:
+        return "Kawerau & Matatā, Bay of Plenty"
+    if -37.65 <= lat <= -37.25 and 175.75 <= lng <= 176.10:
+        return "Waihī Beach, Katikati & Western Bay of Plenty"
+    if -37.92 <= lat <= -37.70 and 176.30 <= lng <= 176.68:
+        return "Te Puke & Maketū, Bay of Plenty"
+    if lng < 175.80:
+        return "Waikato, Karapiro & Thames Corridor, NZ"
+    return "Bay of Plenty, North Island, New Zealand"
+
+
+def build_bopnzaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[146/150] Building Bay of Plenty Regional Council — Historic Aerials (1959–1995, NZ)...", flush=True)
+    cache_file = (raw_cache / "bopnzaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for fp_id, im_id, yr, dlbl, sname in BOPNZ_SURVEYS:
+            survey_pts = []
+            offset = 0
+            while True:
+                qparams = {
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name,CenterX,CenterY",
+                    "returnGeometry": "false",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": "1000",
+                    "f": "json",
+                }
+                qurl = f"{BOPNZ_MAPSERVER}/{fp_id}/query?{urllib.parse.urlencode(qparams)}"
+                data = json.loads(fetch_bytes(qurl, timeout=45).decode("utf-8"))
+                feats = data.get("features") or []
+                if not feats:
+                    break
+                for f in feats:
+                    a = f.get("attributes") or {}
+                    cx, cy = a.get("CenterX"), a.get("CenterY")
+                    oid = a.get("OBJECTID")
+                    if oid is None or cx is None or cy is None:
+                        continue
+                    survey_pts.append({
+                        "oid": int(oid),
+                        "nm": clean_str(a.get("Name"), max_len=48),
+                        "cx": float(cx),
+                        "cy": float(cy),
+                    })
+                if len(feats) < 1000 and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(feats)
+            # Estimate native frame half-size from median nearest-neighbor spacing on a sample
+            half_m = 480.0
+            if len(survey_pts) >= 4:
+                sample_p = survey_pts[:120]
+                dists = []
+                for i, p1 in enumerate(sample_p):
+                    best = 1e12
+                    for j, p2 in enumerate(sample_p):
+                        if i == j:
+                            continue
+                        d = math.hypot(p1["cx"] - p2["cx"], p1["cy"] - p2["cy"])
+                        if 50.0 < d < best:
+                            best = d
+                    if best < 5000.0:
+                        dists.append(best)
+                if dists:
+                    dists.sort()
+                    med = dists[len(dists) // 2]
+                    half_m = max(220.0, min(550.0, round(med * 0.52)))
+            print(f"    [BOP {dlbl}] {sname}: {len(survey_pts):,} frames (half={half_m:.0f}m)", flush=True)
+            for p in survey_pts:
+                p["im"] = im_id
+                p["yr"] = yr
+                p["dl"] = dlbl
+                p["sn"] = sname
+                p["hm"] = half_m
+                rows.append(p)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        im_id = int(r["im"])
+        oid = int(r["oid"])
+        pid = f"bop_{im_id}_{oid}"
+        if pid in seen:
+            continue
+        cx, cy = float(r["cx"]), float(r["cy"])
+        lat, lng = _nztm2000_to_wgs84(cx, cy)
+        if not (-39.0 <= lat <= -36.8 and 175.0 <= lng <= 178.2):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        hm = float(r.get("hm") or 480.0)
+        bbox = f"{cx - hm:.1f},{cy - hm:.1f},{cx + hm:.1f},{cy + hm:.1f}"
+        yr = int(r["yr"])
+        dlbl = str(r["dl"])
+        sname = str(r["sn"])
+        nm = str(r.get("nm") or "").strip()
+        region = _bopnz_region(lat, lng)
+        title_s = clean_str(f"{region} — {dlbl} Aerial ({sname})", max_len=145)
+        nm_bit = f"Frame {nm} · " if nm else ""
+        notes = clean_str(f"{region} · {nm_bit}Bay of Plenty Regional Council Historic Aerials", max_len=180)
+        img_key = f"{bbox}|{im_id}"
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append(
+            [pid, title_s, dlbl, yr, notes, 800, 800, img_key, "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bopnzaerials",
+        "title": "Bay of Plenty Regional Council — Historic Aerials (1959–1995, New Zealand)",
+        "shortTitle": "Bay of Plenty NZ Aerials (1959–1995)",
+        "badge": "BOP",
+        "city": "Tauranga, Rotorua, Lake Rotoiti, Lake Tarawera, Whakatāne, Kawerau, Ōpōtiki & Waihī Beach, NZ",
+        "sourceUrl": "https://gis.boprc.govt.nz/image/rest/services/aerial/HistoricAerialPhoto/MapServer",
+        "publisher": "Bay of Plenty Regional Council — Toi Moana Open GIS (New Zealand)",
+        "rights": (
+            "24 postwar historical aerial photography surveys (1959–1995, distinct from Retrolens 1936–1949) "
+            "covering Tauranga, Rotorua, the Rotorua Lakes, Whakatāne, Kawerau, Ōpōtiki, and Waihī Beach, "
+            "served openly by Bay of Plenty Regional Council."
+        ),
+        "center": [-37.90, 176.45],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{BOPNZ_MAPSERVER}/export?bbox={{v0}}&bboxSR=2193&imageSR=2193&size=320,320&format=jpg&layers=show:{{v1}}&f=image",
+                "preview": f"{BOPNZ_MAPSERVER}/export?bbox={{v0}}&bboxSR=2193&imageSR=2193&size=800,800&format=jpg&layers=show:{{v1}}&f=image",
+                "full": f"{BOPNZ_MAPSERVER}/export?bbox={{v0}}&bboxSR=2193&imageSR=2193&size=1200,1200&format=jpg&layers=show:{{v1}}&f=image",
+                "page": "https://www.boprc.govt.nz/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 147. Ontario County NY — Finger Lakes Historic Aerials (1954–1990)
+# ---------------------------------------------------------------------------
+ONTARIONY_FS = "https://oncorng.co.ontario.ny.us/arcgis/rest/services/OnCOR/Historic_Photos/FeatureServer"
+# Layers 1..8 (1954–1990); skip layer 0 (1938 soil-survey index sheets with white page borders)
+ONTARIONY_LAYERS = [
+    (1, 1954, "1954", "1954 USDA Aerial Survey"),
+    (2, 1963, "1963", "1963 Aerial Survey"),
+    (3, 1968, "1968", "1968 Aerial Survey"),
+    (4, 1972, "1971–1972", "1971–1972 Aerial Survey"),
+    (5, 1979, "1979", "1979 Aerial Survey"),
+    (6, 1980, "1980", "1980 Aerial Survey"),
+    (7, 1985, "1985", "1985 Aerial Survey"),
+    (8, 1990, "1990", "1990 Aerial Survey"),
+]
+
+
+def _ontariony_region(lat: float, lng: float) -> str:
+    if 42.84 <= lat <= 42.93 and -77.35 <= lng <= -77.22:
+        return "Canandaigua & Canandaigua Lake, NY"
+    if 42.82 <= lat <= 42.92 and -77.05 <= lng <= -76.93:
+        return "Geneva & Seneca Lake, NY"
+    if lat >= 42.94 and lng <= -77.32:
+        return "Victor & Farmington, NY"
+    if lat >= 42.92 and -77.32 < lng <= -77.12:
+        return "Manchester, Shortsville & Clifton Springs, NY"
+    if lat >= 42.92 and lng > -77.12:
+        return "Phelps & Northern Ontario County, NY"
+    if lat <= 42.78 and lng <= -77.45:
+        return "Honeoye, Honeoye Lake & Richmond, NY"
+    if lat <= 42.73 and -77.45 < lng <= -77.28:
+        return "Naples, Bristol Hills & South Canandaigua Lake, NY"
+    if lat <= 42.83 and lng >= -77.18:
+        return "Gorham, Rushville & Seneca Lake West Shore, NY"
+    return "Ontario County, Finger Lakes, NY"
+
+
+def build_ontariony(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[147/150] Building Ontario County NY — Finger Lakes Historic Aerials (1954–1990)...", flush=True)
+    cache_file = (raw_cache / "ontariony_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for lid, yr, dlbl, slbl in ONTARIONY_LAYERS:
+            feats = []
+            offset = 0
+            while True:
+                qparams = {
+                    "where": "1=1",
+                    "outFields": "OBJECTID,Link_direc,Link",
+                    "returnGeometry": "true",
+                    "outSR": "4326",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": "500",
+                    "f": "json",
+                }
+                qurl = f"{ONTARIONY_FS}/{lid}/query?{urllib.parse.urlencode(qparams)}"
+                data = json.loads(fetch_bytes(qurl, timeout=45).decode("utf-8"))
+                batch = data.get("features") or []
+                if not batch:
+                    break
+                feats.extend(batch)
+                if len(batch) < 500 and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(batch)
+
+            oid_geom = {}
+            for f in feats:
+                a = f.get("attributes") or {}
+                oid = a.get("OBJECTID")
+                rings = (f.get("geometry") or {}).get("rings") or []
+                if oid is None or not rings:
+                    continue
+                parsed = _ring_centroid_and_bbox(rings)
+                if not parsed:
+                    continue
+                lat, lng, _ = parsed
+                nm = clean_str(a.get("Link") or a.get("Link_direc"), max_len=48)
+                oid_geom[int(oid)] = (lat, lng, nm)
+
+            all_oids = sorted(oid_geom.keys())
+            chunks = [all_oids[i : i + 80] for i in range(0, len(all_oids), 80)]
+
+            def _fetch_att_chunk(chunk_oids: list[int], _lid: int = lid) -> dict[int, tuple[int, str]]:
+                aurl = f"{ONTARIONY_FS}/{_lid}/queryAttachments?objectIds={','.join(str(x) for x in chunk_oids)}&f=json"
+                adata = json.loads(fetch_bytes(aurl, timeout=45).decode("utf-8"))
+                res = {}
+                for grp in adata.get("attachmentGroups") or []:
+                    poid = grp.get("parentObjectId")
+                    if poid is None:
+                        continue
+                    for ai in grp.get("attachmentInfos") or []:
+                        if str(ai.get("contentType") or "").lower().startswith("image/") and int(ai.get("size") or 0) > 5000:
+                            res[int(poid)] = (int(ai["id"]), str(ai.get("name") or ""))
+                            break
+                return res
+
+            att_map = {}
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                for sub in pool.map(_fetch_att_chunk, chunks):
+                    att_map.update(sub)
+
+            layer_cnt = 0
+            for oid, (att_id, att_nm) in sorted(att_map.items()):
+                lat, lng, nm = oid_geom[oid]
+                rows.append({
+                    "lid": lid,
+                    "oid": oid,
+                    "aid": att_id,
+                    "nm": clean_str(att_nm or nm, max_len=48),
+                    "lat": lat,
+                    "lng": lng,
+                    "yr": yr,
+                    "dl": dlbl,
+                    "sl": slbl,
+                })
+                layer_cnt += 1
+            print(f"    [ONT {dlbl}] layer {lid}: {layer_cnt:,}/{len(all_oids):,} frames with JPEG attachments", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        lid, oid, aid = int(r["lid"]), int(r["oid"]), int(r["aid"])
+        pid = f"ont_{lid}_{oid}_{aid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (42.55 <= lat <= 43.10 and -77.70 <= lng <= -76.85):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        yr = int(r["yr"])
+        dlbl = str(r["dl"])
+        slbl = str(r["sl"])
+        nm = re.sub(r"\.jpg$", "", str(r.get("nm") or ""), flags=re.I).strip()
+        region = _ontariony_region(lat, lng)
+        title_s = clean_str(f"{region} — {dlbl} Aerial Frame", max_len=145)
+        nm_bit = f"Frame {nm} · " if nm else ""
+        notes = clean_str(f"{region} · {slbl} · {nm_bit}Ontario County NY OnCOR GIS", max_len=180)
+        img_key = f"{lid}|{oid}|{aid}"
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append(
+            [pid, title_s, dlbl, yr, notes, 1200, 1200, img_key, "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ontariony",
+        "title": "Ontario County NY (OnCOR) — Finger Lakes Historic Aerials (1954–1990)",
+        "shortTitle": "Ontario County NY Finger Lakes Aerials",
+        "badge": "ONT",
+        "city": "Canandaigua, Geneva, Seneca Lake, Canandaigua Lake, Honeoye, Victor & Naples, NY",
+        "sourceUrl": "https://oncorng.co.ontario.ny.us/arcgis/rest/services/OnCOR/Historic_Photos/FeatureServer",
+        "publisher": "Ontario County, New York — OnCOR Open GIS Historic Aerial Archive",
+        "rights": (
+            "Eight scanned historical aerial film photography surveys (1954, 1963, 1968, 1971–1972, 1979, 1980, 1985, 1990) "
+            "covering Canandaigua Lake, Seneca Lake, Geneva, Honeoye Lake, and Ontario County in the Finger Lakes of New York."
+        ),
+        "center": [42.85, -77.26],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{ONTARIONY_FS}/{{v0}}/{{v1}}/attachments/{{v2}}?w=360",
+                "preview": f"{ONTARIONY_FS}/{{v0}}/{{v1}}/attachments/{{v2}}?w=900",
+                "full": f"{ONTARIONY_FS}/{{v0}}/{{v1}}/attachments/{{v2}}",
+                "page": "https://www.ontariocountyny.gov/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 148. Leon County & Tallahassee FL — Historic Aerials (1937–2001)
+# ---------------------------------------------------------------------------
+LEONFL_BASE = "https://interraster.leoncountyfl.gov/interraster/rest/services/ImageryServices"
+LEONFL_SERVICES = [
+    ("leo37", 1937, "1937", "TLC_Imagery1937_D_WM", "1937 USDA B&W Aerial Survey"),
+    ("leo41", 1941, "1941", "TLC_Imagery1941_D_WM", "1941 B&W Aerial Survey"),
+    ("leo49", 1949, "1949", "TLC_Imagery1949_D_WM", "1949 B&W Aerial Survey"),
+    ("leo54", 1954, "1954", "TLC_Imagery1954_D_WM", "1954 B&W Aerial Survey"),
+    ("leo66", 1966, "1966", "TLC_Imagery1966_D_WM", "1966 B&W Aerial Survey"),
+    ("leo70", 1970, "1970", "TLC_Imagery1970_D_WM", "1970 B&W Aerial Survey"),
+    ("leo83", 1983, "1983", "TLC_Imagery1983_D_WM", "1983 Aerial Orthophotos"),
+    ("leo90", 1990, "1990", "TLC_Imagery1990_D_WM", "1990 Aerial Orthophotos"),
+    ("leo96", 1996, "1996", "TLC_Imagery1996_D_WM", "1996 High-Res Orthophotos"),
+    ("leo01", 2001, "2001", "TLC_Imagery2001_D_WM", "2001 High-Res Orthophotos"),
+]
+
+
+def _leonfl_region(lat: float, lng: float, _rk: str) -> str:
+    if 30.40 <= lat <= 30.49 and -84.34 <= lng <= -84.22:
+        return "Downtown Tallahassee, State Capitol & FSU"
+    if 30.49 <= lat <= 30.60 and -84.38 <= lng <= -84.26:
+        return "Lake Jackson & North Tallahassee, FL"
+    if 30.50 <= lat <= 30.63 and -84.26 < lng <= -84.13:
+        return "Killearn, Bradfordville & Lake Iamonia, FL"
+    if lat >= 30.48 and lng > -84.13:
+        return "Lake Miccosukee & Eastern Leon County, FL"
+    if lat < 30.40 and lng <= -84.34:
+        return "Apalachicola National Forest & Southwest Leon County"
+    if lat < 30.40 and -84.34 < lng <= -84.18:
+        return "South Tallahassee & Woodville, FL"
+    if lat < 30.48 and lng > -84.18:
+        return "Chaires, Capitola & Southeast Leon County, FL"
+    return "Tallahassee & Leon County, Florida"
+
+
+def build_leonflaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="148/150",
+        slug="leonflaerials",
+        title="Tallahassee–Leon County GIS — Florida Capital Historic Aerials (1937–2001)",
+        short_title="Tallahassee & Leon County FL Aerials",
+        badge="LEO",
+        city="Downtown Tallahassee, State Capitol, FSU, Lake Jackson, Lake Miccosukee & Leon County, FL",
+        source_url="https://interraster.leoncountyfl.gov/interraster/rest/services/ImageryServices",
+        page_url="https://www.tlcgis.org/",
+        publisher="Tallahassee–Leon County GIS (TLCGIS Open Imagery Archive)",
+        rights=(
+            "Ten multi-decade historical aerial photography surveys (1937, 1941, 1949, 1954, 1966, 1970, 1983, 1990, 1996, 2001) "
+            "documenting Florida's state capital Tallahassee and Leon County, served openly by Tallahassee–Leon County GIS."
+        ),
+        center=[30.455, -84.275],
+        zoom=10,
+        base_url=LEONFL_BASE,
+        services=LEONFL_SERVICES,
+        lat_bounds=(30.28, 30.67),
+        lng_bounds=(-84.68, -83.99),
+        region_fn=_leonfl_region,
+        notes_suffix="Leon County, Florida, USA · Tallahassee–Leon County GIS",
+        page_size=250,
+        min_fill_ratio=0.55,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 149. NC OneMap — North Carolina Statewide Historic Orthophotos (1995–2004)
+# ---------------------------------------------------------------------------
+NCONEMAP_BASE = "https://services.nconemap.gov/secure/rest/services/Imagery"
+# Verified crisp surveys (1995, 1998, 2000, 2004); excludes blank 1993 DOQQ & slow 1998 CIR
+NCONEMAP_SERVICES = [
+    ("nc95", 1995, "1995", "Orthoimagery_1995", "1995 NC Statewide Orthophotos"),
+    ("nc98", 1998, "1998", "Orthoimagery_1998", "1998 NC Statewide Orthophotos"),
+    ("nc00", 2000, "2000", "Orthoimagery_2000", "2000 NC Statewide Orthophotos"),
+    ("nc04", 2004, "2004", "Orthoimagery_2004", "2004 NC Statewide Orthophotos"),
+]
+
+
+def _nconemap_region(lat: float, lng: float, _rk: str) -> str:
+    if lng <= -81.50:
+        return "Blue Ridge Mountains & Western North Carolina"
+    if -81.50 < lng <= -80.25 and lat <= 35.65:
+        return "Charlotte, Metrolina & Southern Piedmont, NC"
+    if -81.50 < lng <= -79.40 and lat > 35.65:
+        return "Piedmont Triad & Foothills, NC"
+    if -79.40 < lng <= -78.10 and lat >= 35.40:
+        return "Research Triangle & Central Piedmont, NC"
+    if -79.80 < lng <= -78.30 and lat < 35.40:
+        return "Fayetteville & North Carolina Sandhills"
+    if lng > -78.30 and lat < 34.55:
+        return "Wilmington & Cape Fear Coast, NC"
+    if lng > -77.15 and lat >= 35.55:
+        return "Outer Banks & Albemarle Sound, NC"
+    if lng > -77.50 and 34.55 <= lat < 35.55:
+        return "New Bern, Pamlico Sound & Crystal Coast, NC"
+    return "Eastern North Carolina Coastal Plain"
+
+
+def build_nconemapaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="149/150",
+        slug="nconemapaerials",
+        title="NC OneMap — North Carolina Statewide Historic Orthophotos (1995–2004)",
+        short_title="NC OneMap Statewide Aerials (1995–2004)",
+        badge="NCO",
+        city="Outer Banks, Wilmington, Charlotte, Piedmont, Sandhills, Coastal Plain & Blue Ridge, NC",
+        source_url="https://services.nconemap.gov/secure/rest/services/Imagery",
+        page_url="https://www.nconemap.gov/",
+        publisher="North Carolina Center for Geographic Information and Analysis — NC OneMap",
+        rights=(
+            "Four statewide historical aerial orthophoto surveys (1995, 1998, 2000, and 2004) spanning North Carolina "
+            "from the Blue Ridge Mountains across the Piedmont to the Outer Banks, published openly by NC OneMap."
+        ),
+        center=[35.55, -79.35],
+        zoom=7,
+        base_url=NCONEMAP_BASE,
+        services=NCONEMAP_SERVICES,
+        lat_bounds=(33.80, 36.62),
+        lng_bounds=(-84.35, -75.40),
+        region_fn=_nconemap_region,
+        notes_suffix="North Carolina, USA · NC OneMap Open Imagery Archive",
+        page_size=250,
+        min_fill_ratio=0.45,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 150. Iowa State University GIS — Statewide Historic Orthophotos (1930–2004)
+# ---------------------------------------------------------------------------
+IOWA_BASE = "https://ortho.gis.iastate.edu/arcgis/rest/services/ortho"
+# 8 distinct statewide decade surveys (skips B&W re-renders of identical 1980/2002 CIR flights)
+IOWA_SERVICES = [
+    ("ia30", 1930, "1930s", "ortho_1930", "1930s USDA Statewide B&W Aerials"),
+    ("ia50", 1950, "1950s", "ortho_1950", "1950s USDA Statewide B&W Aerials"),
+    ("ia60", 1960, "1960s", "ortho_1960", "1960s USDA Statewide B&W Aerials"),
+    ("ia70", 1970, "1970s", "ortho_1970", "1970s Statewide B&W Aerials"),
+    ("ia80", 1980, "1980s", "ortho_1980_cir", "1980s NHAP Color-Infrared Aerials"),
+    ("ia90", 1990, "1990s", "ortho_1990", "1990s USGS DOQQ B&W Orthophotos"),
+    ("ia02", 2002, "2002", "ortho_2002_cir", "2002 Statewide Color-Infrared Orthos"),
+    ("ia04", 2004, "2004", "naip_2004_nc", "2004 NAIP Natural-Color Orthophotos"),
+]
+
+_IOWA_COUNTIES_BY_ALPHA = [
+    "Adair", "Adams", "Allamakee", "Appanoose", "Audubon", "Benton", "Black Hawk", "Boone", "Bremer",
+    "Buchanan", "Buena Vista", "Butler", "Calhoun", "Carroll", "Cass", "Cedar", "Cerro Gordo", "Cherokee",
+    "Chickasaw", "Clarke", "Clay", "Clayton", "Clinton", "Crawford", "Dallas", "Davis", "Decatur",
+    "Delaware", "Des Moines", "Dickinson", "Dubuque", "Emmet", "Fayette", "Floyd", "Franklin", "Fremont",
+    "Greene", "Grundy", "Guthrie", "Hamilton", "Hancock", "Hardin", "Harrison", "Henry", "Howard",
+    "Humboldt", "Ida", "Iowa", "Jackson", "Jasper", "Jefferson", "Johnson", "Jones", "Keokuk",
+    "Kossuth", "Lee", "Linn", "Louisa", "Lucas", "Lyon", "Madison", "Mahaska", "Marion",
+    "Marshall", "Mills", "Mitchell", "Monona", "Monroe", "Montgomery", "Muscatine", "O'Brien", "Osceola",
+    "Page", "Palo Alto", "Plymouth", "Pocahontas", "Polk", "Pottawattamie", "Poweshiek", "Ringgold", "Sac",
+    "Scott", "Shelby", "Sioux", "Story", "Tama", "Taylor", "Union", "Van Buren", "Wapello",
+    "Warren", "Washington", "Wayne", "Webster", "Winnebago", "Winneshiek", "Woodbury", "Worth", "Wright",
+]
+
+
+def _iowa_county_from_name(raw_nm: str, lat: float, lng: float) -> str:
+    m_fips = re.search(r"ia(\d{3})", raw_nm, re.I)
+    if m_fips:
+        fips = int(m_fips.group(1))
+        idx = (fips - 1) // 2
+        if fips % 2 == 1 and 0 <= idx < len(_IOWA_COUNTIES_BY_ALPHA):
+            return f"{_IOWA_COUNTIES_BY_ALPHA[idx]} County, Iowa"
+    m_num = re.search(r"_(\d{2})$", raw_nm)
+    if m_num:
+        idx = int(m_num.group(1)) - 1
+        if 0 <= idx < len(_IOWA_COUNTIES_BY_ALPHA):
+            return f"{_IOWA_COUNTIES_BY_ALPHA[idx]} County, Iowa"
+    if 41.4 <= lat <= 41.8 and -94.0 <= lng <= -93.3:
+        return "Des Moines & Central Iowa"
+    if lng >= -91.6 and lat >= 41.4:
+        return "Eastern Iowa & Mississippi Valley"
+    if lng <= -95.2:
+        return "Western Iowa & Loess Hills"
+    if lat >= 42.6:
+        return "Northern Iowa"
+    if lat <= 41.2:
+        return "Southern Iowa"
+    return "Central Iowa"
+
+
+def build_iowaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[150/150] Building Iowa State University GIS — Statewide Historic Orthophotos (1930–2004)...", flush=True)
+    cache_file = (raw_cache / "iowaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in IOWA_SERVICES:
+            srv = f"{IOWA_BASE}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(
+                srv,
+                f"IOW {dlbl}",
+                out_fields="OBJECTID,Name,Category",
+                page_size=200,
+                min_fill_ratio=0.35,
+            )
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["dl"] = dlbl
+                r["sl"] = slbl
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        raw_nm = str(r.get("nm") or "").strip()
+        if raw_nm.startswith("Ov_") or raw_nm.lower().startswith("overview"):
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (40.35 <= lat <= 43.55 and -96.65 <= lng <= -90.10):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        # Focused ~6 km x 6 km county-center crop so farmsteads, roads & towns render crisply
+        bbox = f"{lng - 0.036:.5f},{lat - 0.027:.5f},{lng + 0.036:.5f},{lat + 0.027:.5f}"
+        yr = int(r["yr"])
+        dlbl = str(r["dl"])
+        slbl = str(r["sl"])
+        county = _iowa_county_from_name(raw_nm, lat, lng)
+        title_s = clean_str(f"{county} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{county}, USA · {slbl} · Iowa State University GIS Facility", max_len=180)
+        img_key = f"{bbox}|{oid}"
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append(
+            [pid, title_s, dlbl, yr, notes, 800, 800, img_key, rk, None]
+        )
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in IOWA_SERVICES:
+        srv = f"{IOWA_BASE}/{svc}/ImageServer"
+        mr = urllib.parse.quote('{"mosaicMethod":"esriMosaicLockRaster","lockRasterIds":[', safe="")
+        mr_end = urllib.parse.quote("]}", safe="")
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=320,320&format=jpg&mosaicRule={mr}{{v1}}{mr_end}&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=800,800&format=jpg&mosaicRule={mr}{{v1}}{mr_end}&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=1200,1200&format=jpg&mosaicRule={mr}{{v1}}{mr_end}&f=image",
+            "page": "https://ortho.gis.iastate.edu/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "iowaaerials",
+        "title": "Iowa State University GIS — Statewide Historic Orthophotos (1930–2004)",
+        "shortTitle": "Iowa Statewide Historic Aerials (1930–2004)",
+        "badge": "IOW",
+        "city": "All 99 Iowa Counties — Des Moines, Cedar Rapids, Davenport, Sioux City, Iowa City & Ames, IA",
+        "sourceUrl": "https://ortho.gis.iastate.edu/arcgis/rest/services/ortho",
+        "publisher": "Iowa State University Geographic Information Systems Facility (Iowa Geographic Map Server)",
+        "rights": (
+            "Eight statewide historical aerial orthophoto surveys (1930s, 1950s, 1960s, 1970s, 1980s CIR, 1990s, 2002 CIR, and 2004 NAIP) "
+            "spanning all 99 Iowa counties, published openly by the Iowa State University GIS Facility."
+        ),
+        "center": [42.02, -93.50],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -18508,6 +19625,14 @@ BUILDERS = {
     "landesarchivbw": build_landesarchivbw,
     "texastsla": build_texastsla,
     "niagaraaerials": build_niagaraaerials,
+    "paolomonti": build_paolomonti,
+    "victoriabc": build_victoriabc,
+    "cornelllibrary": build_cornelllibrary,
+    "bopnzaerials": build_bopnzaerials,
+    "ontariony": build_ontariony,
+    "leonflaerials": build_leonflaerials,
+    "nconemapaerials": build_nconemapaerials,
+    "iowaaerials": build_iowaaerials,
 }
 
 

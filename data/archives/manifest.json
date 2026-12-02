@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T20:33:54Z",
-  "totalGeolocated": 2031819,
-  "totalLocations": 1248698,
+  "generatedAt": "2026-12-02T22:09:43Z",
+  "totalGeolocated": 2073378,
+  "totalLocations": 1281994,
   "archives": [
     {
       "slug": "oldsf",
@@ -2540,6 +2540,150 @@
       "geolocatedCount": 344,
       "uniqueLocationCount": 344,
       "sizeBytes": 111127
+    },
+    {
+      "slug": "paolomonti",
+      "file": "data/archives/paolomonti.json",
+      "title": "BEIC Fondo Paolo Monti \u2014 Historic Italy Architecture & Street Views (1950\u20131982)",
+      "shortTitle": "BEIC Paolo Monti Italy (1950\u20131982)",
+      "badge": "PMO",
+      "city": "Milan, Bologna, Venice, Florence, Rome, Genoa, Naples, Verona, Ferrara & All Italy",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_by_Paolo_Monti",
+      "center": [
+        44.65,
+        10.95
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 8213,
+      "geolocatedCount": 8197,
+      "uniqueLocationCount": 6333,
+      "sizeBytes": 2244735
+    },
+    {
+      "slug": "victoriabc",
+      "file": "data/archives/victoriabc.json",
+      "title": "City of Victoria Archives \u2014 Property Assessment Photos (1959\u20131974)",
+      "shortTitle": "Victoria BC Assessment Photos (1959\u20131974)",
+      "badge": "VIC",
+      "city": "Downtown, Old Town, James Bay, Fairfield, Fernwood & Victoria West, BC, Canada",
+      "sourceUrl": "https://maps.victoria.ca/server/rest/services/Archives/AssessmentPhotos/MapServer",
+      "center": [
+        48.426,
+        -123.362
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 2959,
+      "geolocatedCount": 2959,
+      "uniqueLocationCount": 1878,
+      "sizeBytes": 643062
+    },
+    {
+      "slug": "cornelllibrary",
+      "file": "data/archives/cornelllibrary.json",
+      "title": "Cornell University Library \u2014 Historic World Architecture & Views (1850\u20131960)",
+      "shortTitle": "Cornell Univ. Library World Views",
+      "badge": "COR",
+      "city": "France, Italy, England, Iceland, Faroe Islands, Korea, China, Egypt & North America",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Cornell_University_Library_Flickr_stream",
+      "center": [
+        46.5,
+        5.0
+      ],
+      "zoom": 3,
+      "totalCatalogPhotos": 1886,
+      "geolocatedCount": 1388,
+      "uniqueLocationCount": 258,
+      "sizeBytes": 305402
+    },
+    {
+      "slug": "bopnzaerials",
+      "file": "data/archives/bopnzaerials.json",
+      "title": "Bay of Plenty Regional Council \u2014 Historic Aerials (1959\u20131995, New Zealand)",
+      "shortTitle": "Bay of Plenty NZ Aerials (1959\u20131995)",
+      "badge": "BOP",
+      "city": "Tauranga, Rotorua, Lake Rotoiti, Lake Tarawera, Whakat\u0101ne, Kawerau, \u014cp\u014dtiki & Waih\u012b Beach, NZ",
+      "sourceUrl": "https://gis.boprc.govt.nz/image/rest/services/aerial/HistoricAerialPhoto/MapServer",
+      "center": [
+        -37.9,
+        176.45
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 6705,
+      "geolocatedCount": 6705,
+      "uniqueLocationCount": 5696,
+      "sizeBytes": 2234368
+    },
+    {
+      "slug": "ontariony",
+      "file": "data/archives/ontariony.json",
+      "title": "Ontario County NY (OnCOR) \u2014 Finger Lakes Historic Aerials (1954\u20131990)",
+      "shortTitle": "Ontario County NY Finger Lakes Aerials",
+      "badge": "ONT",
+      "city": "Canandaigua, Geneva, Seneca Lake, Canandaigua Lake, Honeoye, Victor & Naples, NY",
+      "sourceUrl": "https://oncorng.co.ontario.ny.us/arcgis/rest/services/OnCOR/Historic_Photos/FeatureServer",
+      "center": [
+        42.85,
+        -77.26
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 3419,
+      "geolocatedCount": 3419,
+      "uniqueLocationCount": 3419,
+      "sizeBytes": 923695
+    },
+    {
+      "slug": "leonflaerials",
+      "file": "data/archives/leonflaerials.json",
+      "title": "Tallahassee\u2013Leon County GIS \u2014 Florida Capital Historic Aerials (1937\u20132001)",
+      "shortTitle": "Tallahassee & Leon County FL Aerials",
+      "badge": "LEO",
+      "city": "Downtown Tallahassee, State Capitol, FSU, Lake Jackson, Lake Miccosukee & Leon County, FL",
+      "sourceUrl": "https://interraster.leoncountyfl.gov/interraster/rest/services/ImageryServices",
+      "center": [
+        30.455,
+        -84.275
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 7999,
+      "geolocatedCount": 7419,
+      "uniqueLocationCount": 4782,
+      "sizeBytes": 2275127
+    },
+    {
+      "slug": "nconemapaerials",
+      "file": "data/archives/nconemapaerials.json",
+      "title": "NC OneMap \u2014 North Carolina Statewide Historic Orthophotos (1995\u20132004)",
+      "shortTitle": "NC OneMap Statewide Aerials (1995\u20132004)",
+      "badge": "NCO",
+      "city": "Outer Banks, Wilmington, Charlotte, Piedmont, Sandhills, Coastal Plain & Blue Ridge, NC",
+      "sourceUrl": "https://services.nconemap.gov/secure/rest/services/Imagery",
+      "center": [
+        35.55,
+        -79.35
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 11651,
+      "geolocatedCount": 10680,
+      "uniqueLocationCount": 10566,
+      "sizeBytes": 3230441
+    },
+    {
+      "slug": "iowaaerials",
+      "file": "data/archives/iowaaerials.json",
+      "title": "Iowa State University GIS \u2014 Statewide Historic Orthophotos (1930\u20132004)",
+      "shortTitle": "Iowa Statewide Historic Aerials (1930\u20132004)",
+      "badge": "IOW",
+      "city": "All 99 Iowa Counties \u2014 Des Moines, Cedar Rapids, Davenport, Sioux City, Iowa City & Ames, IA",
+      "sourceUrl": "https://ortho.gis.iastate.edu/arcgis/rest/services/ortho",
+      "center": [
+        42.02,
+        -93.5
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 792,
+      "geolocatedCount": 792,
+      "uniqueLocationCount": 364,
+      "sizeBytes": 201084
     }
   ]
 }

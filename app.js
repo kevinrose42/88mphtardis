@@ -160,6 +160,14 @@
     landesarchivbw: { label: "Landesarchiv Baden-Württemberg — Historic Southwest Germany Archive (1910–2003)", center: { lat: 48.78, lng: 9.18 }, zoom: 7 },
     texastsla: { label: "Texas State Library & Archives Commission (TSLAC) — Historic Texas (1905–1975)", center: { lat: 30.35, lng: -97.70 }, zoom: 6 },
     niagaraaerials: { label: "Niagara Region GIS — Niagara Falls & Peninsula Historic Aerials (2000)", center: { lat: 43.08, lng: -79.22 }, zoom: 10 },
+    paolomonti: { label: "BEIC Fondo Paolo Monti — Historic Italy Architecture & Street Views (1950–1982)", center: { lat: 44.65, lng: 10.95 }, zoom: 6 },
+    victoriabc: { label: "City of Victoria Archives — Property Assessment Photos (1959–1974)", center: { lat: 48.426, lng: -123.362 }, zoom: 13 },
+    cornelllibrary: { label: "Cornell University Library — Historic World Architecture & Views (1850–1960)", center: { lat: 46.5, lng: 5.0 }, zoom: 3 },
+    bopnzaerials: { label: "Bay of Plenty Regional Council — Historic Aerials (1959–1995, New Zealand)", center: { lat: -37.90, lng: 176.45 }, zoom: 9 },
+    ontariony: { label: "Ontario County NY (OnCOR) — Finger Lakes Historic Aerials (1954–1990)", center: { lat: 42.85, lng: -77.26 }, zoom: 10 },
+    leonflaerials: { label: "Tallahassee–Leon County GIS — Florida Capital Historic Aerials (1937–2001)", center: { lat: 30.455, lng: -84.275 }, zoom: 10 },
+    nconemapaerials: { label: "NC OneMap — North Carolina Statewide Historic Orthophotos (1995–2004)", center: { lat: 35.55, lng: -79.35 }, zoom: 7 },
+    iowaaerials: { label: "Iowa State University GIS — Statewide Historic Orthophotos (1930–2004)", center: { lat: 42.02, lng: -93.50 }, zoom: 7 },
   };
 
   const PIN_COLORS = {
@@ -305,16 +313,24 @@
     landesarchivbw: { background: "#9e6b11", borderColor: "#6e4a0b", glyphColor: "#fff" },
     texastsla: { background: "#243d8c", borderColor: "#17285e", glyphColor: "#fff" },
     niagaraaerials: { background: "#0e6f9c", borderColor: "#084c6b", glyphColor: "#fff" },
+    paolomonti: { background: "#a63a1c", borderColor: "#702612", glyphColor: "#fff" },
+    victoriabc: { background: "#155e99", borderColor: "#0d3f69", glyphColor: "#fff" },
+    cornelllibrary: { background: "#a61c1c", borderColor: "#701212", glyphColor: "#fff" },
+    bopnzaerials: { background: "#13857d", borderColor: "#0c5953", glyphColor: "#fff" },
+    ontariony: { background: "#1f4d99", borderColor: "#143366", glyphColor: "#fff" },
+    leonflaerials: { background: "#991f3b", borderColor: "#661427", glyphColor: "#fff" },
+    nconemapaerials: { background: "#127391", borderColor: "#0c4e63", glyphColor: "#fff" },
+    iowaaerials: { background: "#997013", borderColor: "#664a0c", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
     if (!tpl) return "";
     let out = tpl;
-    if (out.includes("{v0}") || out.includes("{v1}")) {
-      const sep = imgKey.indexOf("|");
-      const v0 = sep >= 0 ? imgKey.slice(0, sep) : imgKey;
-      const v1 = sep >= 0 ? imgKey.slice(sep + 1) : imgKey;
-      out = out.replace(/\{v0\}/g, v0).replace(/\{v1\}/g, v1);
+    if (out.includes("{v0}") || out.includes("{v1}") || out.includes("{v2}")) {
+      const parts = imgKey.split("|");
+      for (let i = 0; i < parts.length; i++) {
+        out = out.replace(new RegExp(`\\{v${i}\\}`, "g"), parts[i]);
+      }
     }
     return out.replace(/\{v\}/g, imgKey).replace(/\{id\}/g, pid);
   }
@@ -481,7 +497,15 @@
           this._col === "bramptonaerials" ||
           this._col === "landesarchivbw" ||
           this._col === "texastsla" ||
-          this._col === "niagaraaerials") &&
+          this._col === "niagaraaerials" ||
+          this._col === "paolomonti" ||
+          this._col === "victoriabc" ||
+          this._col === "cornelllibrary" ||
+          this._col === "bopnzaerials" ||
+          this._col === "ontariony" ||
+          this._col === "leonflaerials" ||
+          this._col === "nconemapaerials" ||
+          this._col === "iowaaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -667,6 +691,14 @@
       case "landesarchivbw": return "Landesarchiv Baden-Württemberg";
       case "texastsla": return "Texas State Archives / Commons";
       case "niagaraaerials": return "Niagara Region Open GIS";
+      case "paolomonti": return "BEIC Fondo Paolo Monti / Commons";
+      case "victoriabc": return "City of Victoria Archives";
+      case "cornelllibrary": return "Cornell University Library / Commons";
+      case "bopnzaerials": return "Bay of Plenty Regional Council GIS";
+      case "ontariony": return "Ontario County NY OnCOR GIS";
+      case "leonflaerials": return "Tallahassee–Leon County GIS";
+      case "nconemapaerials": return "NC OneMap Open GIS";
+      case "iowaaerials": return "Iowa State University GIS";
       default: return "Library Record";
     }
   }
@@ -1591,7 +1623,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202b");
+      const resp = await fetch("data/archives/manifest.json?v=20261202c");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1610,7 +1642,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202b`);
+            const r = await fetch(`${entry.file}?v=20261202c`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
