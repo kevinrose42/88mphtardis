@@ -14462,9 +14462,10 @@ def _build_arcgis_survey_archive(
     page_size: int = 500,
     min_fill_ratio: float = 0.35,
     max_aspect: float = 2.0,
+    parse_name_year: bool = False,
 ) -> dict:
     """Generic builder for open multi-survey ArcGIS ImageServer historic aerial collections.
-    Each tuple in services is (rule_key, year_int, date_label, service_path, survey_label).
+    Each tuple in services is (rule_key, year_int, date_label, service_path_or_full_url, survey_label).
     """
     print(f"\n[{idx_label}] Building {title}...", flush=True)
     cache_file = (raw_cache / f"{slug}_raw.json") if raw_cache else None
@@ -14474,7 +14475,7 @@ def _build_arcgis_survey_archive(
     else:
         rows = []
         for rkey, yr, date_lbl, svc, label in services:
-            srv = f"{base_url}/{svc}/ImageServer"
+            srv = svc if svc.startswith("http") else f"{base_url}/{svc}/ImageServer"
             sub = _query_arcgis_imageserver_oid(
                 srv,
                 f"{badge} {date_lbl}",
@@ -14494,10 +14495,13 @@ def _build_arcgis_survey_archive(
 
     buckets = defaultdict(list)
     seen = set()
+    valid_rks = {s[0] for s in services}
     min_lat, max_lat = lat_bounds
     min_lng, max_lng = lng_bounds
     for r in rows:
         rk = r["rk"]
+        if rk not in valid_rks:
+            continue
         yr = int(r["yr"])
         date_lbl = str(r.get("dl") or yr)
         oid = int(r["id"])
@@ -14507,6 +14511,15 @@ def _build_arcgis_survey_archive(
         raw_nm = str(r.get("nm") or "").strip()
         if raw_nm.startswith("Ov_") or raw_nm.lower().startswith("overview"):
             continue
+        if parse_name_year:
+            nm_sp = raw_nm.replace("_", " ")
+            m_yr = re.search(r"(?<!\d)(19\d\d|20\d\d)(?!\d)", nm_sp) or re.search(r"(?<!\d)(19\d\d|20\d\d)\d{4}(?!\d)", nm_sp)
+            if not m_yr:
+                continue
+            yr = int(m_yr.group(1))
+            if not (1920 <= yr <= 2004):
+                continue
+            date_lbl = str(yr)
         lat, lng = float(r["lat"]), float(r["lng"])
         if not (min_lat <= lat <= max_lat and min_lng <= lng <= max_lng):
             continue
@@ -14520,10 +14533,17 @@ def _build_arcgis_survey_archive(
             except Exception:
                 pass
         region = region_fn(lat, lng, rk)
-        nm = re.sub(r"^(?:ProjectRaster|Clip_ProjectR)_*", "", raw_nm)
-        nm = re.sub(r"(?:_Clip)?_ProjectR(?:aster|as)?$", "", nm, flags=re.I).strip(" _-") or f"Frame {oid}"
+        nm = re.sub(r"^(?:ProjectRaster|Clip_ProjectR|Clip)_+", "", raw_nm)
+        nm = re.sub(r"(?:_Clip)?_ProjectR(?:aster|as)?$", "", nm, flags=re.I)
+        nm = re.sub(r"\.(?:tif|tiff|sid|jp2|ecw|img)$", "", nm, flags=re.I)
+        if parse_name_year:
+            nm = nm.replace("_", " ")
+        nm = re.sub(r"\s+", " ", nm).strip(" _-") or f"Frame {oid}"
         lbl = r.get("lbl") or f"{date_lbl} Aerial"
-        item_title = clean_str(f"{region} {date_lbl} Aerial — {nm}", max_len=130)
+        if parse_name_year:
+            item_title = clean_str(f"{nm} — {region} Historic Aerial", max_len=130)
+        else:
+            item_title = clean_str(f"{region} {date_lbl} Aerial — {nm}", max_len=130)
         notes = clean_str(f"{region} · {lbl} · {notes_suffix}", max_len=175)
         img_key = f"{oid}|{r['bb']}"
         seen.add(pid)
@@ -14531,7 +14551,7 @@ def _build_arcgis_survey_archive(
 
     url_rules = {}
     for rkey, _, _, svc, _ in services:
-        srv = f"{base_url}/{svc}/ImageServer"
+        srv = svc if svc.startswith("http") else f"{base_url}/{svc}/ImageServer"
         url_rules[rkey] = {
             "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
             "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
@@ -15408,6 +15428,918 @@ def build_fondstrutat(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 103. Kansas GIS (DASC / KGS) — Statewide Historic Aerials (1985–2004)
+# ---------------------------------------------------------------------------
+KANSAS_SERVICES = [
+    (
+        "ks1985",
+        1985,
+        "1985",
+        "https://services.kgs.ku.edu/arcgis13/rest/services/IMAGERY_STATEWIDE/NHAP_1985_CIR/ImageServer",
+        "1985 NHAP Color-Infrared Survey",
+    ),
+    (
+        "ks2002",
+        2002,
+        "2002",
+        "https://services.kansasgis.org/arcgis7/rest/services/IMAGERY_STATEWIDE/Kansas_DOQQ_2002/ImageServer",
+        "2002 Statewide B&W DOQQ Orthophoto",
+    ),
+    (
+        "ks2003",
+        2003,
+        "2003",
+        "https://services.kansasgis.org/arcgis7/rest/services/IMAGERY_STATEWIDE/FSA_NAIP_2003/ImageServer",
+        "2003 FSA NAIP Statewide Aerial",
+    ),
+    (
+        "ks2004",
+        2004,
+        "2004",
+        "https://services.kansasgis.org/arcgis7/rest/services/IMAGERY_STATEWIDE/FSA_NAIP_2004/ImageServer",
+        "2004 FSA NAIP Statewide Aerial",
+    ),
+]
+
+
+def _kansas_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 38.75 and lng >= -95.05:
+        return "Kansas City & Overland Park"
+    if lat >= 38.80 and -96.00 <= lng < -95.05:
+        return "Topeka & Lawrence"
+    if lat >= 38.95 and -97.10 <= lng < -96.00:
+        return "Manhattan & Flint Hills"
+    if lat < 38.05 and -97.80 <= lng <= -96.80:
+        return "Wichita & South-Central Kansas"
+    if lat < 38.10 and lng > -96.00:
+        return "Pittsburg & Southeast Kansas"
+    if lng < -99.80 and lat < 38.50:
+        return "Dodge City & Garden City"
+    if lng < -99.00:
+        return "Hays & Northwest Kansas"
+    if 38.40 <= lat < 39.20 and -98.20 <= lng < -97.10:
+        return "Salina & Central Kansas"
+    return "Kansas Plains"
+
+
+def build_kansasaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="103/114",
+        slug="kansasaerials",
+        title="Kansas GIS (DASC / KGS) — Statewide Historic Aerials (1985–2004)",
+        short_title="Kansas Statewide Aerials (1985–2004)",
+        badge="KS",
+        city="Wichita, Kansas City, Topeka, Lawrence, Manhattan, Salina, Dodge City & Statewide Kansas",
+        source_url="https://www.kansasgis.org/",
+        page_url="https://www.kansasgis.org/",
+        publisher="Kansas Data Access and Support Center (DASC) & Kansas Geological Survey (KU)",
+        rights=(
+            "Statewide historical aerial surveys across Kansas (1985 NHAP color-infrared, 2002 USGS B&W DOQQs, "
+            "and 2003–2004 FSA NAIP imagery), published openly by Kansas DASC and the Kansas Geological Survey."
+        ),
+        center=[38.50, -98.35],
+        zoom=7,
+        base_url="https://services.kansasgis.org/arcgis7/rest/services/IMAGERY_STATEWIDE",
+        services=KANSAS_SERVICES,
+        lat_bounds=(36.90, 40.10),
+        lng_bounds=(-102.20, -94.50),
+        region_fn=_kansas_region,
+        notes_suffix="Kansas, USA · Kansas GIS (DASC / KGS Open Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 104. University of Idaho Library (INSIDE Idaho) — Statewide Historic Aerials (1938–2004)
+# ---------------------------------------------------------------------------
+IDAHO_BASE = "https://insideidaho.org/arcgis/rest/services/imagery"
+IDAHO_SERVICES = [
+    ("id38t", 1938, "1938–1939", "treasurevalley_19381939", "1938–1939 Treasure Valley Historic Aerial"),
+    ("id38p", 1943, "1938–1949", "payettevalley_193819431949", "1938–1949 Payette Valley Historic Aerial"),
+    ("id64b", 1965, "1964–1966", "blackfootriverarea_19641966", "1964–1966 Blackfoot River Historic Aerial"),
+    ("id92", 1992, "1992", "multilocation_doq_1992", "1992 Idaho USGS DOQ Survey"),
+    ("id923", 1992, "1992–1993", "multilocation_doq_19921993", "1992–1993 Idaho USGS DOQ Survey"),
+    ("id924", 1993, "1992–1994", "multilocation_doq_19921994", "1992–1994 Idaho USGS DOQ Survey"),
+    ("id925", 1994, "1992–1995", "multilocation_doq_19921995", "1992–1995 Idaho USGS DOQ Survey"),
+    ("id927", 1995, "1992–1997", "multilocation_doq_19921997", "1992–1997 Idaho USGS DOQ Survey"),
+    ("id94t", 1994, "1994", "treasurevalley_1994", "1994 Treasure Valley Aerial Survey"),
+    ("id96", 1996, "1996", "multilocation_doq_1996", "1996 Idaho USGS DOQ Survey"),
+    ("id97p", 1997, "1997", "payettevalley_1997", "1997 Payette Valley Aerial Survey"),
+    ("id978", 1998, "1997–1998", "multilocation_doq_19971998", "1997–1998 Idaho USGS DOQ Survey"),
+    ("id979", 1998, "1997–1999", "multilocation_doq_199719981999", "1997–1999 Idaho USGS DOQ Survey"),
+    ("id970", 1999, "1997–2000", "multilocation_doq_1997199819992000", "1997–2000 Idaho USGS DOQ Survey"),
+    ("id981", 1999, "1998–2001", "multilocation_doq_1998199920002001", "1998–2001 Idaho USGS DOQ Survey"),
+    ("id00t", 2000, "2000", "treasurevalley_2000", "2000 Treasure Valley Aerial Survey"),
+    ("id03b", 2003, "2003", "boise_2003", "2003 Boise Metropolitan Aerial"),
+    ("id03s", 2003, "2003", "southeastidaho_2003", "2003 Southeast Idaho Aerial"),
+    ("id04", 2004, "2004", "idaho_2004", "2004 Statewide NAIP Aerial"),
+]
+
+
+def _idaho_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 47.40:
+        return "Coeur d'Alene & North Idaho Panhandle"
+    if lat >= 46.20:
+        return "Moscow & Lewiston Palouse"
+    if 43.25 <= lat <= 44.10 and lng <= -115.65:
+        return "Boise & Treasure Valley"
+    if 44.10 < lat <= 45.20 and lng <= -115.70:
+        return "Payette Valley & McCall"
+    if lat < 43.10 and -115.40 <= lng <= -113.40:
+        return "Twin Falls & Magic Valley"
+    if lat >= 43.15 and lng >= -112.90:
+        return "Idaho Falls & Upper Snake River"
+    if lat < 43.15 and lng >= -113.10:
+        return "Pocatello & Southeast Idaho"
+    return "Sawtooth & Central Idaho"
+
+
+def build_idahoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="104/114",
+        slug="idahoaerials",
+        title="University of Idaho Library (INSIDE Idaho) — Statewide Historic Aerials (1938–2004)",
+        short_title="INSIDE Idaho Aerials (1938–2004)",
+        badge="ID",
+        city="Boise, Treasure Valley, Payette Valley, Coeur d'Alene, Idaho Falls, Pocatello & Statewide Idaho",
+        source_url="https://insideidaho.org/",
+        page_url="https://insideidaho.org/",
+        publisher="University of Idaho Library — INSIDE Idaho Geospatial Data Clearinghouse",
+        rights=(
+            "Historic aerial surveys across Idaho (1938–1949 Treasure & Payette Valleys, 1964–1966 Blackfoot River, "
+            "1992–2001 statewide USGS DOQs, and 2003–2004 Boise/statewide surveys), served openly by University of Idaho Library."
+        ),
+        center=[44.50, -114.50],
+        zoom=6,
+        base_url=IDAHO_BASE,
+        services=IDAHO_SERVICES,
+        lat_bounds=(41.90, 49.10),
+        lng_bounds=(-117.40, -110.90),
+        region_fn=_idaho_region,
+        notes_suffix="Idaho, USA · INSIDE Idaho / University of Idaho Library",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 105. Montana State Library — 1990s Statewide Orthophoto Quads (DOQQ)
+# ---------------------------------------------------------------------------
+MONTANA90_BASE = "https://gisservice.mt.gov/arcgis/rest/services/MSL"
+MONTANA90_SERVICES = [
+    ("mt90", 1995, "1990s", "DOQQ_1990s", "1990s USGS Statewide B&W DOQQ Orthophoto"),
+]
+
+
+def _montana90_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 47.95 and lng <= -113.30:
+        return "Kalispell & Glacier Country"
+    if 46.55 <= lat < 47.95 and lng <= -113.20:
+        return "Missoula & Bitterroot Valley"
+    if 45.35 <= lat < 46.55 and -113.20 <= lng <= -110.30:
+        return "Bozeman, Butte & Helena"
+    if lat >= 47.10 and -112.50 <= lng <= -109.70:
+        return "Great Falls & North-Central Montana"
+    if lat < 46.40 and -109.70 <= lng <= -107.20:
+        return "Billings & Yellowstone Valley"
+    if lng > -107.20:
+        return "Miles City, Glendive & Eastern Montana"
+    return "Big Sky Country, Montana"
+
+
+def build_montana1990s(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="105/114",
+        slug="montana1990s",
+        title="Montana State Library — 1990s Statewide Orthophoto Quads (DOQQ)",
+        short_title="Montana 1990s DOQQ Aerials",
+        badge="MT90",
+        city="Billings, Missoula, Bozeman, Helena, Great Falls, Kalispell & Statewide Montana",
+        source_url="https://msl.mt.gov/geoinfo/",
+        page_url="https://msl.mt.gov/geoinfo/",
+        publisher="Montana State Library — Geographic Information Services (MSL / USGS)",
+        rights=(
+            "1990s statewide USGS 1-meter black-and-white Digital Orthophoto Quarter Quads (DOQQs) across Montana, "
+            "published in the Public Domain by the Montana State Library."
+        ),
+        center=[46.90, -109.70],
+        zoom=6,
+        base_url=MONTANA90_BASE,
+        services=MONTANA90_SERVICES,
+        lat_bounds=(44.20, 49.10),
+        lng_bounds=(-116.20, -103.90),
+        region_fn=_montana90_region,
+        notes_suffix="Montana, USA · Montana State Library (Public Domain USGS DOQQ)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 106. City of Mississauga — Historic Aerial Photography (1954–2003, Canada)
+# ---------------------------------------------------------------------------
+MISSISSAUGA_BASE = "https://exwai.maps.mississauga.ca/img/rest/services/Imagery"
+MISSISSAUGA_SERVICES = [
+    ("ms1954", 1954, "1954", "1954_Aerial_Imagery", "1954 Historic B&W Aerial Survey"),
+    ("ms1966", 1966, "1966", "1966_Aerial_Imagery", "1966 Historic B&W Aerial Survey"),
+    ("ms1975", 1975, "1975", "1975_Aerial_Imagery", "1975 Historic B&W Aerial Survey"),
+    ("ms1980", 1980, "1980", "1980_Aerial_Imagery", "1980 Historic B&W Aerial Survey"),
+    ("ms1985", 1985, "1985", "1985_Aerial_Imagery", "1985 Historic B&W Aerial Survey"),
+    ("ms1989", 1989, "1989", "1989_Aerial_Imagery", "1989 Historic Aerial Survey"),
+    ("ms1995", 1995, "1995", "1995_Aerial_Imagery", "1995 Historic Aerial Survey"),
+    ("ms2000", 2000, "2000", "2000_Aerial_Imagery", "2000 Municipal Orthoimagery"),
+    ("ms2002", 2002, "2002", "2002_Aerial_Imagery", "2002 Municipal Orthoimagery"),
+    ("ms2003", 2003, "2003", "2003_Aerial_Imagery", "2003 Municipal Orthoimagery"),
+]
+
+
+def _mississauga_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 43.67 and lng >= -79.67:
+        return "Pearson Airport & Malton"
+    if lat >= 43.62 and lng <= -79.68:
+        return "Streetsville & Meadowvale"
+    if lat <= 43.56 and lng >= -79.62:
+        return "Port Credit & Lakeview"
+    if lat <= 43.56 and lng < -79.62:
+        return "Clarkson & Lorne Park"
+    if 43.57 <= lat <= 43.62 and -79.67 <= lng <= -79.60:
+        return "Mississauga City Centre & Cooksville"
+    return "Mississauga, Ontario"
+
+
+def build_mississaugaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="106/114",
+        slug="mississaugaaerials",
+        title="City of Mississauga — Historic Aerial Photography (1954–2003)",
+        short_title="Mississauga Aerials (1954–2003)",
+        badge="MISS",
+        city="Port Credit, Streetsville, Meadowvale, Cooksville, Pearson Airport & Mississauga, ON, Canada",
+        source_url="https://data.mississauga.ca/",
+        page_url="https://data.mississauga.ca/",
+        publisher="City of Mississauga — Open Data & Geomatics (Ontario, Canada)",
+        rights=(
+            "Ten municipal aerial photography surveys (1954, 1966, 1975, 1980, 1985, 1989, 1995, 2000, 2002, 2003) "
+            "documenting the transformation of Toronto Township into Mississauga, published under the City of Mississauga Open Data Licence."
+        ),
+        center=[43.59, -79.64],
+        zoom=11,
+        base_url=MISSISSAUGA_BASE,
+        services=MISSISSAUGA_SERVICES,
+        lat_bounds=(43.48, 43.78),
+        lng_bounds=(-79.86, -79.50),
+        region_fn=_mississauga_region,
+        notes_suffix="Mississauga, Ontario, Canada · City of Mississauga Open Data",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 107. Washington State Geospatial Portal (WaTech) — Historic Aerials (2002–2004)
+# ---------------------------------------------------------------------------
+WATECH_BASE = "https://imagery-public.watech.wa.gov/arcgis/rest/services"
+WATECH_SERVICES = [
+    ("wa2002sn", 2002, "2002", "County/SnohomishCo_2002_1ft_color_wsps_83h_img", "2002 Snohomish County 1ft Color Aerial"),
+    ("wa2002ww", 2002, "2002", "County/WallaWalla_2002_12in_color_wsps_83h_img", "2002 Walla Walla County 1ft Color Aerial"),
+    ("wa2004sj", 2004, "2004", "County/SanJuanCo_2004_18in_color_wsps_83h_img", "2004 San Juan Islands 18in Color Aerial"),
+]
+
+
+def _washington_region(lat: float, lng: float, rk: str) -> str:
+    if rk == "wa2004sj" or (lat >= 48.38 and -123.30 <= lng <= -122.70):
+        return "San Juan Islands"
+    if rk == "wa2002sn" or (47.77 <= lat <= 48.32 and -122.45 <= lng <= -121.00):
+        return "Everett & Snohomish County"
+    if rk == "wa2002ww" or (lat <= 46.45 and -119.15 <= lng <= -117.90):
+        return "Walla Walla Valley"
+    return "Washington State"
+
+
+def build_washingtonaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="107/114",
+        slug="washingtonaerials",
+        title="Washington State Geospatial Portal (WaTech) — Historic Aerials (2002–2004)",
+        short_title="Washington State Aerials (2002–2004)",
+        badge="WA",
+        city="Everett, Snohomish County, San Juan Islands & Walla Walla Valley, WA",
+        source_url="https://geo.wa.gov/",
+        page_url="https://geo.wa.gov/",
+        publisher="Washington State Technology Solutions (WaTech) — Geospatial Open Data Portal",
+        rights=(
+            "High-resolution historical county aerial orthophotos across Washington State (2002 Snohomish County 1ft "
+            "color, 2002 Walla Walla Valley 1ft color, and 2004 San Juan Islands 18in color), published openly via geo.wa.gov."
+        ),
+        center=[47.45, -120.70],
+        zoom=7,
+        base_url=WATECH_BASE,
+        services=WATECH_SERVICES,
+        lat_bounds=(45.45, 49.08),
+        lng_bounds=(-124.85, -116.85),
+        region_fn=_washington_region,
+        notes_suffix="Washington, USA · WaTech Geospatial Open Data",
+        page_size=50,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 108. University of Virginia Library — Charlottesville & Albemarle Aerials (1937–1996)
+# ---------------------------------------------------------------------------
+UVA_BASE = "https://geoportal.lib.virginia.edu/arcgis/rest/services/Aerials"
+UVA_SERVICES = [
+    ("uva1937", 1937, "1937", "Aerials_1937", "1937 Historic B&W Aerial Survey"),
+    ("uva1957", 1957, "1957", "Aerials_1957", "1957 Historic B&W Aerial Survey"),
+    ("uva1966", 1966, "1966", "Aerials_1966", "1966 Historic B&W Aerial Survey"),
+    ("uva1974", 1974, "1974", "Aerials_1974", "1974 Historic B&W Aerial Survey"),
+    ("uva1980", 1980, "1980", "Aerials_1980", "1980 Historic Aerial Survey"),
+    ("uva1990", 1990, "1990", "Aerials_1990", "1990 Historic Aerial Survey"),
+    ("uva1996", 1996, "1996", "Aerials_1996", "1996 Historic Aerial Survey"),
+]
+
+
+def _uva_region(lat: float, lng: float, _rk: str) -> str:
+    if 37.98 <= lat <= 38.09 and -78.55 <= lng <= -78.42:
+        return "Charlottesville & UVA Grounds"
+    if lat < 37.98 and lng >= -78.55:
+        return "Monticello & Scottsville"
+    if lng < -78.60:
+        return "Crozet & Blue Ridge Foothills"
+    if lat >= 38.12:
+        return "Earlysville & Northern Albemarle"
+    return "Albemarle County, Virginia"
+
+
+def build_uvaalbemarle(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="108/114",
+        slug="uvaalbemarle",
+        title="University of Virginia Library — Charlottesville & Albemarle Aerials (1937–1996)",
+        short_title="UVA Albemarle Aerials (1937–1996)",
+        badge="UVA",
+        city="Charlottesville, UVA Grounds, Monticello, Crozet, Scottsville & Albemarle County, VA",
+        source_url="https://geoportal.lib.virginia.edu/",
+        page_url="https://geoportal.lib.virginia.edu/",
+        publisher="University of Virginia Library — Scholars' Lab / Geospatial Data Portal",
+        rights=(
+            "Seven historic aerial surveys (1937, 1957, 1966, 1974, 1980, 1990, 1996) covering Charlottesville, "
+            "the University of Virginia, Monticello, and Albemarle County, openly served by UVA Library."
+        ),
+        center=[38.03, -78.49],
+        zoom=10,
+        base_url=UVA_BASE,
+        services=UVA_SERVICES,
+        lat_bounds=(37.70, 38.35),
+        lng_bounds=(-78.90, -78.15),
+        region_fn=_uva_region,
+        notes_suffix="Albemarle County, Virginia, USA · University of Virginia Library",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 109. Carver County GIS — Twin Cities West Historic Aerials (1937–2002)
+# ---------------------------------------------------------------------------
+CARVER_BASE = "https://gis.co.carver.mn.us/arcgis_ea/rest/services/OpenAccess"
+CARVER_SERVICES = [
+    ("cv1937", 1937, "1937", "CC_Imagery_1937", "1937 USDA Historic B&W Aerial Survey"),
+    ("cv1969", 1969, "1969", "CC_Imagery_1969", "1969 Historic B&W Aerial Survey"),
+    ("cv1979", 1979, "1979", "CC_Imagery_1979", "1979 Historic B&W Aerial Survey"),
+    ("cv1991", 1991, "1991", "CC_Imagery_1991", "1991 Historic Aerial Survey"),
+    ("cv1997", 1997, "1997", "CC_Imagery_1997", "1997 Historic Aerial Survey"),
+    ("cv2000", 2000, "2000", "CC_Imagery_2000", "2000 Countywide Orthoimagery"),
+    ("cv2002", 2002, "2002", "CC_Imagery_2002", "2002 Countywide Orthoimagery"),
+]
+
+
+def _carver_region(lat: float, lng: float, _rk: str) -> str:
+    if lng >= -93.64 and lat >= 44.82:
+        return "Chanhassen & Victoria"
+    if lng >= -93.66 and lat < 44.82:
+        return "Chaska & Carver"
+    if 44.80 <= lat <= 44.92 and -93.85 <= lng < -93.66:
+        return "Waconia & Lake Waconia"
+    if lat >= 44.90 and lng < -93.75:
+        return "Watertown & Mayer"
+    return "Norwood Young America & Carver County"
+
+
+def build_carvermnaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="109/114",
+        slug="carvermnaerials",
+        title="Carver County GIS — Twin Cities West Historic Aerials (1937–2002)",
+        short_title="Carver County MN Aerials (1937–2002)",
+        badge="CARV",
+        city="Chaska, Chanhassen, Waconia, Victoria, Watertown & Carver County, MN",
+        source_url="https://data-carver.opendata.arcgis.com/",
+        page_url="https://data-carver.opendata.arcgis.com/",
+        publisher="Carver County, Minnesota — Geographic Information Systems (Open Access)",
+        rights=(
+            "Seven historic aerial surveys (1937, 1969, 1979, 1991, 1997, 2000, 2002) covering western Twin Cities "
+            "and the Minnesota River Valley, published as open public data by Carver County GIS."
+        ),
+        center=[44.82, -93.79],
+        zoom=10,
+        base_url=CARVER_BASE,
+        services=CARVER_SERVICES,
+        lat_bounds=(44.60, 45.02),
+        lng_bounds=(-94.08, -93.48),
+        region_fn=_carver_region,
+        notes_suffix="Carver County, Minnesota, USA · Carver County GIS (Open Data)",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 110. State Library of New South Wales — Historic Sydney & NSW Photography (1845–2004)
+# ---------------------------------------------------------------------------
+_SLNSW_NONPHOTO_RE = re.compile(
+    r"\b(?:painting|watercolour|watercolor|oil on canvas|drawing|sketch|lithograph|engraving|etching|woodcut|"
+    r"aquatint|manuscript|diary|journal|letter |map of|plan of|chart of|subdivision plan|poster|broadside|"
+    r"cartoon|caricature|illustration|book cover|title page|frontispiece|sheet music|medal|coin|stamp|"
+    r"blueprint|architectural drawing|coat of arms|emblem)\b",
+    re.I,
+)
+_SLNSW_TRAILING_ID_RE = re.compile(r"\s*\((?:SLNSW|FL\d+|\d{5,12})\)\s*$", re.I)
+
+
+def _slnsw_place(lat: float, lng: float) -> str:
+    if -34.05 <= lat <= -33.70 and 151.05 <= lng <= 151.35:
+        return "Sydney Harbour & CBD, NSW"
+    if -34.10 <= lat <= -33.65 and 150.65 <= lng < 151.05:
+        return "Parramatta & Western Sydney, NSW"
+    if -33.90 <= lat <= -33.40 and 150.00 <= lng < 150.65:
+        return "Blue Mountains, NSW"
+    if -33.20 <= lat <= -32.60 and 151.30 <= lng <= 152.00:
+        return "Newcastle & Hunter Valley, NSW"
+    if -34.70 <= lat < -34.05 and 150.60 <= lng <= 151.15:
+        return "Wollongong & Illawarra, NSW"
+    if -37.60 <= lat <= -28.10 and 140.90 <= lng <= 153.70:
+        return "New South Wales, Australia"
+    if -44.0 <= lat <= -9.0 and 112.0 <= lng <= 180.0:
+        return "Australia & Pacific"
+    return "International Views (SLNSW)"
+
+
+def build_slnsw(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[110/114] Building State Library of New South Wales — Historic Sydney & NSW Photography (1845–2004)...", flush=True)
+    cache_file = (raw_cache / "slnsw_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"State Library of New South Wales" nearcoord:20000km,-33.8,151.2',
+            "State Library of New South Wales",
+            max_results=2000,
+            use_thumb=False,
+            desc_max_len=500,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _SLNSW_TRAILING_ID_RE.sub("", raw_t).strip(" -,;:")
+        raw_t = re.sub(r"\s*[-–—]\s*SLNSW\s*$", "", raw_t, flags=re.I).strip()
+        raw_t = re.sub(r"^SLNSW\s+FL\d+\s*", "", raw_t, flags=re.I).strip(" -,;:")
+        desc = str(r.get("desc") or "").strip()
+        cats = str(r.get("cats") or "")
+        art = clean_str(r.get("art"), max_len=65)
+        if not raw_t or _SLNSW_NONPHOTO_RE.search(raw_t) or _SLNSW_NONPHOTO_RE.search(cats) or _SLNSW_NONPHOTO_RE.search(desc[:240]):
+            continue
+
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        raw_dt = re.sub(r"^(?:Taken\s+(?:on|in)\s+|Photographed\s+(?:in|on)\s+)", "", raw_dt, flags=re.I).strip()
+        is_modern_exif = bool(re.search(r"\b20\d\d[-/]\d\d[-/]\d\d\s+\d\d:\d\d", raw_dt))
+        yr_dt = None if is_modern_exif else (extract_year(raw_dt) if raw_dt else None)
+
+        year = None
+        year_label = None
+        if yr_dt is not None and 1845 <= yr_dt <= 2004:
+            year = yr_dt
+            dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+            year_label = dt_clean if (dt_clean and len(dt_clean) <= 22) else str(year)
+        elif yr_dt is not None and yr_dt >= 2005:
+            continue
+        else:
+            m_hist = re.search(r"\b(18[4-9]\d|19\d\d|200[0-4])\b", raw_t + " " + desc[:300])
+            if not m_hist:
+                continue
+            year = int(m_hist.group(1))
+            year_label = str(year)
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=150) or f"State Library of NSW #{pid}"
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        credit = f"{art} · " if (art and "state library" not in art.lower() and "unknown" not in art.lower()) else ""
+        lat_f, lng_f = float(lat), float(lng)
+        lat_r, lng_r = round(lat_f, 5), round(lng_f, 5)
+        # Skip generic Sydney CBD bulk-geocoded centroid (-33.87077, 151.20724) to preserve street-level precision
+        if abs(lat_r - (-33.87077)) < 0.0001 and abs(lng_r - 151.20724) < 0.0001:
+            continue
+        place_lbl = _slnsw_place(lat_f, lng_f)
+        notes = clean_str(f"{place_lbl} · {credit}State Library of New South Wales · {lic}", max_len=175)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "slnsw",
+        "title": "State Library of New South Wales — Historic Sydney & NSW Photography (1845–2004)",
+        "shortTitle": "State Library of NSW",
+        "badge": "SLNSW",
+        "city": "Sydney, Parramatta, Newcastle, Blue Mountains, Wollongong & Historic New South Wales, Australia",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:State_Library_of_New_South_Wales",
+        "publisher": "State Library of New South Wales (Mitchell Library, via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical photographs of Sydney, Sydney Harbour Bridge, and New South Wales (1845–2004) "
+            "from the State Library of New South Wales collections, released in the Public Domain / No Known "
+            "Copyright Restrictions via Wikimedia Commons."
+        ),
+        "center": [-33.86, 151.20],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 111. Will County GIS — South Chicagoland Historic Aerials (1975–1995)
+# ---------------------------------------------------------------------------
+WILL_BASE = "https://gis.willcountyillinois.com/image/rest/services/Orthoimagery"
+WILL_SERVICES = [
+    ("wc1975", 1975, "1975", "AerialBW1975_FT", "1975 Historic B&W Aerial Survey"),
+    ("wc1980", 1980, "1980", "AerialBW1980_FT", "1980 Historic B&W Aerial Survey"),
+    ("wc1985", 1985, "1985", "AerialBW1985_FT", "1985 Historic B&W Aerial Survey"),
+    ("wc1990", 1990, "1990", "AerialBW1990_FT", "1990 Historic B&W Aerial Survey"),
+    ("wc1995", 1995, "1995", "AerialBW1995_FT", "1995 Historic B&W Aerial Survey"),
+]
+
+
+def _will_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 41.62 and lng <= -88.02:
+        return "Bolingbrook, Plainfield & Romeoville"
+    if lat >= 41.57 and lng > -88.02:
+        return "Lockport, Homer Glen & Mokena"
+    if 41.45 <= lat < 41.62 and -88.20 <= lng <= -87.95:
+        return "Joliet & Des Plaines River"
+    if lat < 41.45 and lng <= -88.00:
+        return "Wilmington & Braidwood"
+    if lng > -87.85:
+        return "Frankfort, Monee & Crete"
+    return "Will County, Illinois"
+
+
+def build_willcountyil(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="111/114",
+        slug="willcountyil",
+        title="Will County GIS — South Chicagoland Historic Aerials (1975–1995)",
+        short_title="Will County IL Aerials (1975–1995)",
+        badge="WILL",
+        city="Joliet, Bolingbrook, Plainfield, Lockport, Romeoville, Frankfort & Will County, IL",
+        source_url="https://gis.willcountyillinois.com/",
+        page_url="https://gis.willcountyillinois.com/",
+        publisher="Will County, Illinois — Geographic Information Systems Division",
+        rights=(
+            "Five countywide black-and-white historical aerial photography surveys (1975, 1980, 1985, 1990, 1995) "
+            "across Joliet and southern suburban Chicagoland, published openly by Will County GIS."
+        ),
+        center=[41.45, -87.98],
+        zoom=10,
+        base_url=WILL_BASE,
+        services=WILL_SERVICES,
+        lat_bounds=(41.15, 41.75),
+        lng_bounds=(-88.35, -87.48),
+        region_fn=_will_region,
+        notes_suffix="Will County, Illinois, USA · Will County GIS (Open County Data)",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 112. City of Raleigh / Wake County GIS — Research Triangle Historic Aerials (1981–2004)
+# ---------------------------------------------------------------------------
+RALEIGH_BASE = "https://maps.raleighnc.gov/images/rest/services"
+RALEIGH_SERVICES = [
+    ("ral1981", 1981, "1981", "Orthos1981", "1981 Historic B&W Aerial Survey"),
+    ("ral1988", 1988, "1988", "Orthos1988", "1988 Historic B&W Aerial Survey"),
+    ("ral2004", 2004, "2004", "Orthos2004", "2004 High-Resolution Color Orthoimagery"),
+]
+
+
+def _raleigh_region(lat: float, lng: float, _rk: str) -> str:
+    if 35.75 <= lat <= 35.84 and -78.70 <= lng <= -78.58:
+        return "Downtown Raleigh & NC State"
+    if lat >= 35.84 and lng >= -78.60:
+        return "Wake Forest & North Raleigh"
+    if lat >= 35.84 and lng < -78.60:
+        return "RDU Airport & Northwest Raleigh"
+    if 35.70 <= lat < 35.84 and lng < -78.70:
+        return "Cary, Apex & Morrisville"
+    if lat < 35.72 and lng >= -78.70:
+        return "Garner & Fuquay-Varina"
+    if lng > -78.52:
+        return "Knightdale, Wendell & Zebulon"
+    return "Wake County, North Carolina"
+
+
+def build_raleighnc(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="112/114",
+        slug="raleighnc",
+        title="City of Raleigh / Wake County GIS — Research Triangle Historic Aerials (1981–2004)",
+        short_title="Raleigh & Wake County Aerials (1981–2004)",
+        badge="RAL",
+        city="Raleigh, Cary, Apex, Wake Forest, Garner, Morrisville & Wake County, NC",
+        source_url="https://maps.raleighnc.gov/images/rest/services",
+        page_url="https://data-ral.opendata.arcgis.com/",
+        publisher="City of Raleigh & Wake County GIS (North Carolina Open Data)",
+        rights=(
+            "Three countywide historical aerial orthophoto surveys (1981 B&W, 1988 B&W, and 2004 color) "
+            "capturing Raleigh and Wake County's Research Triangle growth, published openly by City of Raleigh GIS."
+        ),
+        center=[35.79, -78.64],
+        zoom=10,
+        base_url=RALEIGH_BASE,
+        services=RALEIGH_SERVICES,
+        lat_bounds=(35.50, 36.10),
+        lng_bounds=(-79.00, -78.20),
+        region_fn=_raleigh_region,
+        notes_suffix="Wake County, North Carolina, USA · City of Raleigh Open GIS",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 113. Orléans Métropole Archives — WWII & Historic Orléans Photography (1936–1944, France)
+# ---------------------------------------------------------------------------
+ORLEANS_FS = "https://mapo.orleans-metropole.fr/arcgis/rest/services/Portal/projets_geomatique/FeatureServer/106"
+
+
+def build_orleansarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[113/114] Building Orléans Métropole Archives — WWII & Historic Orléans Photography (1936–1944)...", flush=True)
+    cache_file = (raw_cache / "orleansarchives_raw.json") if raw_cache else None
+    att_cache_file = (raw_cache / "orleansarchives_atts.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        qurl = f"{ORLEANS_FS}/query?where=1%3D1&outFields=*&outSR=4326&f=json&resultRecordCount=1000"
+        data = json.loads(fetch_bytes(qurl, timeout=45).decode("utf-8"))
+        features = data.get("features") or []
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    if att_cache_file and att_cache_file.exists():
+        att_by_oid = json.loads(att_cache_file.read_text(encoding="utf-8"))
+    else:
+        all_oids = [str(f["attributes"]["OBJECTID"]) for f in features if (f.get("attributes") or {}).get("OBJECTID")]
+        aurl = f"{ORLEANS_FS}/queryAttachments?objectIds={','.join(all_oids)}&f=json"
+        adata = json.loads(fetch_bytes(aurl, timeout=45).decode("utf-8"))
+        att_by_oid = {}
+        for grp in adata.get("attachmentGroups") or []:
+            p_oid = str(grp.get("parentObjectId") or "")
+            imgs = [
+                str(ai["id"])
+                for ai in (grp.get("attachmentInfos") or [])
+                if str(ai.get("contentType") or "").lower().startswith("image/") and int(ai.get("size") or 0) > 2000
+            ]
+            if p_oid and imgs:
+                att_by_oid[p_oid] = imgs
+        if att_cache_file:
+            att_cache_file.parent.mkdir(parents=True, exist_ok=True)
+            att_cache_file.write_text(json.dumps(att_by_oid, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for feat in features:
+        attrs = feat.get("attributes") or {}
+        geom = feat.get("geometry") or {}
+        lng, lat = geom.get("x"), geom.get("y")
+        if lat is None or lng is None:
+            continue
+        lat_f, lng_f = round(float(lat), 5), round(float(lng), 5)
+        if not (47.75 <= lat_f <= 48.05 and 1.75 <= lng_f <= 2.15):
+            continue
+
+        f_oid = str(attrs.get("OBJECTID") or "")
+        att_ids = att_by_oid.get(f_oid) or []
+        if not att_ids:
+            continue
+
+        annee_raw = str(attrs.get("ANNEE") or "").strip()
+        leg = str(attrs.get("LEG") or "").strip()
+        # Exclude 1936 civil-defense shelter floor plans and handwritten basement inventories (Cave/Carrière/Tranchée)
+        if leg in {"Cave", "Carrière", "Tranchée"}:
+            continue
+        nom = str(attrs.get("NOM") or "").strip().rstrip(".")
+        comm = str(attrs.get("COMMENTAIRE") or "").strip()
+
+        # Determine historical year strictly <= 2004
+        year = None
+        year_label = None
+        if annee_raw:
+            m_a = re.search(r"\b(19\d\d|20\d\d)\b", annee_raw)
+            if m_a:
+                yr_cand = int(m_a.group(1))
+                if yr_cand > 2004:
+                    continue
+                year = yr_cand
+                year_label = str(year)
+        if year is None:
+            if "1944" in leg or "américaine" in leg.lower():
+                year = 1944
+                year_label = "1944"
+            elif "1941-1944" in leg:
+                year = 1942
+                year_label = "1941–1944"
+            elif "1940" in leg or "allemande" in leg.lower() or "remblai" in leg.lower():
+                year = 1940
+                year_label = "1940"
+            else:
+                m_c = re.search(r"\b(19[0-4]\d)\b", comm)
+                if m_c:
+                    year = int(m_c.group(1))
+                    year_label = str(year)
+                else:
+                    year = 1940
+                    year_label = "1940–1944"
+
+        if not nom:
+            if "américaine" in leg.lower():
+                base_title = "Libération d'Orléans — Troupes américaines"
+            elif leg:
+                base_title = f"{leg} — Orléans"
+            else:
+                base_title = "Orléans pendant la Seconde Guerre mondiale"
+        else:
+            base_title = nom
+
+        theme = leg or "Archives photographiques"
+        comm_clean = re.sub(r"\s+", " ", comm).strip()
+        comm_bit = f"{comm_clean[:100].rstrip(' .,;')} · " if comm_clean else ""
+        notes = clean_str(
+            f"Orléans, Loiret, France · {theme} · {comm_bit}Archives municipales et métropolitaines d'Orléans",
+            max_len=175,
+        )
+
+        for idx, att_id in enumerate(att_ids, start=1):
+            pid = f"orl_{f_oid}_{att_id}"
+            if pid in seen:
+                continue
+            seen.add(pid)
+            title = clean_str(f"{base_title} (vue {idx})" if len(att_ids) > 1 else base_title, max_len=140)
+            img_key = f"{f_oid}|{att_id}"
+            buckets[(lat_f, lng_f)].append(
+                [pid, title, year_label, year, notes, 1200, 900, img_key, "default", None]
+            )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "orleansarchives",
+        "title": "Orléans Métropole Archives — WWII Orléans Photography (1940–1944)",
+        "shortTitle": "Orléans WWII Archives (1940–1944)",
+        "badge": "ORL",
+        "city": "Place du Martroi, Rue Royale, Pont George-V, Gare des Aubrais & Orléans, France",
+        "sourceUrl": "https://archives.orleans-metropole.fr/",
+        "publisher": "Archives municipales et métropolitaines d'Orléans (Orléans Métropole Open GIS)",
+        "rights": (
+            "Geolocated World War II archival street photographs of Orléans (1940–1944), documenting the June 1940 "
+            "Battle of Orléans, ruins and reconstruction, 1944 Allied bombings, and the August 1944 Liberation, "
+            "published openly by Orléans Métropole."
+        ),
+        "center": [47.902, 1.906],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{ORLEANS_FS}/{{v0}}/attachments/{{v1}}",
+                "preview": f"{ORLEANS_FS}/{{v0}}/attachments/{{v1}}",
+                "full": f"{ORLEANS_FS}/{{v0}}/attachments/{{v1}}",
+                "page": "https://archives.orleans-metropole.fr/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 114. St. Louis County, Minnesota — 1939 Duluth, Iron Range & Boundary Waters Aerials
+# ---------------------------------------------------------------------------
+STLOUISMN_BASE = "https://gis.stlouiscountymn.gov/portal/sharing/servers/ec3d8d2fcb434522a6495350bd495c8b/rest/services/GeneralUse"
+STLOUISMN_SERVICES = [
+    ("slm1939", 1939, "1939", "Imagery1939", "1939 USDA Historic B&W Aerial Survey"),
+]
+
+
+def _stlouismn_region(lat: float, lng: float, _rk: str) -> str:
+    if lat <= 46.92 and lng >= -92.35:
+        return "Duluth & Lake Superior North Shore"
+    if lat <= 47.05 and lng < -92.35:
+        return "Floodwood & Southern St. Louis County"
+    if 47.25 <= lat <= 47.65 and lng <= -92.75:
+        return "Hibbing, Chisholm & Western Iron Range"
+    if 47.35 <= lat <= 47.68 and lng > -92.75:
+        return "Virginia, Eveleth & Central Iron Range"
+    if lat >= 47.75 and lng >= -92.25:
+        return "Ely & Boundary Waters Canoe Area"
+    if lat >= 48.10:
+        return "Voyageurs National Park & Rainy Lake"
+    return "Lake Vermilion & Arrowhead Region, MN"
+
+
+def build_stlouismn1939(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="114/114",
+        slug="stlouismn1939",
+        title="St. Louis County, Minnesota — 1939 Duluth & Iron Range Historic Aerials",
+        short_title="St. Louis County MN 1939 Aerials",
+        badge="DUL",
+        city="Duluth, Hibbing, Virginia, Ely, Lake Vermilion, Mesabi Iron Range & Voyageurs, MN",
+        source_url="https://gis.stlouiscountymn.gov/portal/sharing/servers/ec3d8d2fcb434522a6495350bd495c8b/rest/services/GeneralUse/Imagery1939/ImageServer",
+        page_url="https://www.stlouiscountymn.gov/departments-a-z/planning-development/gis",
+        publisher="St. Louis County, Minnesota — GIS & Land Records (1939 USDA Survey)",
+        rights=(
+            "1939 Depression-era USDA black-and-white historical aerial film frames covering Duluth, the Mesabi "
+            "Iron Range, Lake Vermilion, Ely, and Voyageurs National Park, served openly by St. Louis County GIS."
+        ),
+        center=[47.55, -92.45],
+        zoom=8,
+        base_url=STLOUISMN_BASE,
+        services=STLOUISMN_SERVICES,
+        lat_bounds=(46.60, 48.70),
+        lng_bounds=(-93.20, -91.70),
+        region_fn=_stlouismn_region,
+        notes_suffix="St. Louis County, Minnesota, USA · St. Louis County GIS (1939 USDA)",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -15511,6 +16443,18 @@ BUILDERS = {
     "santaclara1995": build_santaclara1995,
     "nlwwales": build_nlwwales,
     "fondstrutat": build_fondstrutat,
+    "kansasaerials": build_kansasaerials,
+    "idahoaerials": build_idahoaerials,
+    "montana1990s": build_montana1990s,
+    "mississaugaaerials": build_mississaugaaerials,
+    "washingtonaerials": build_washingtonaerials,
+    "uvaalbemarle": build_uvaalbemarle,
+    "carvermnaerials": build_carvermnaerials,
+    "slnsw": build_slnsw,
+    "willcountyil": build_willcountyil,
+    "raleighnc": build_raleighnc,
+    "orleansarchives": build_orleansarchives,
+    "stlouismn1939": build_stlouismn1939,
 }
 
 

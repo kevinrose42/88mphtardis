@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T15:10:32Z",
-  "totalGeolocated": 1886801,
-  "totalLocations": 1121754,
+  "generatedAt": "2026-12-02T16:46:11Z",
+  "totalGeolocated": 1952417,
+  "totalLocations": 1181702,
   "archives": [
     {
       "slug": "oldsf",
@@ -1838,6 +1838,222 @@
       "geolocatedCount": 450,
       "uniqueLocationCount": 191,
       "sizeBytes": 123310
+    },
+    {
+      "slug": "kansasaerials",
+      "file": "data/archives/kansasaerials.json",
+      "title": "Kansas GIS (DASC / KGS) \u2014 Statewide Historic Aerials (1985\u20132004)",
+      "shortTitle": "Kansas Statewide Aerials (1985\u20132004)",
+      "badge": "KS",
+      "city": "Wichita, Kansas City, Topeka, Lawrence, Manhattan, Salina, Dodge City & Statewide Kansas",
+      "sourceUrl": "https://www.kansasgis.org/",
+      "center": [
+        38.5,
+        -98.35
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 17393,
+      "geolocatedCount": 17357,
+      "uniqueLocationCount": 17356,
+      "sizeBytes": 4972789
+    },
+    {
+      "slug": "idahoaerials",
+      "file": "data/archives/idahoaerials.json",
+      "title": "University of Idaho Library (INSIDE Idaho) \u2014 Statewide Historic Aerials (1938\u20132004)",
+      "shortTitle": "INSIDE Idaho Aerials (1938\u20132004)",
+      "badge": "ID",
+      "city": "Boise, Treasure Valley, Payette Valley, Coeur d'Alene, Idaho Falls, Pocatello & Statewide Idaho",
+      "sourceUrl": "https://insideidaho.org/",
+      "center": [
+        44.5,
+        -114.5
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 17290,
+      "geolocatedCount": 17257,
+      "uniqueLocationCount": 16753,
+      "sizeBytes": 5377466
+    },
+    {
+      "slug": "montana1990s",
+      "file": "data/archives/montana1990s.json",
+      "title": "Montana State Library \u2014 1990s Statewide Orthophoto Quads (DOQQ)",
+      "shortTitle": "Montana 1990s DOQQ Aerials",
+      "badge": "MT90",
+      "city": "Billings, Missoula, Bozeman, Helena, Great Falls, Kalispell & Statewide Montana",
+      "sourceUrl": "https://msl.mt.gov/geoinfo/",
+      "center": [
+        46.9,
+        -109.7
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 14809,
+      "geolocatedCount": 12243,
+      "uniqueLocationCount": 12243,
+      "sizeBytes": 3916627
+    },
+    {
+      "slug": "mississaugaaerials",
+      "file": "data/archives/mississaugaaerials.json",
+      "title": "City of Mississauga \u2014 Historic Aerial Photography (1954\u20132003)",
+      "shortTitle": "Mississauga Aerials (1954\u20132003)",
+      "badge": "MISS",
+      "city": "Port Credit, Streetsville, Meadowvale, Cooksville, Pearson Airport & Mississauga, ON, Canada",
+      "sourceUrl": "https://data.mississauga.ca/",
+      "center": [
+        43.59,
+        -79.64
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 3379,
+      "geolocatedCount": 3272,
+      "uniqueLocationCount": 3236,
+      "sizeBytes": 974408
+    },
+    {
+      "slug": "washingtonaerials",
+      "file": "data/archives/washingtonaerials.json",
+      "title": "Washington State Geospatial Portal (WaTech) \u2014 Historic Aerials (2002\u20132004)",
+      "shortTitle": "Washington State Aerials (2002\u20132004)",
+      "badge": "WA",
+      "city": "Everett, Snohomish County, San Juan Islands & Walla Walla Valley, WA",
+      "sourceUrl": "https://geo.wa.gov/",
+      "center": [
+        47.45,
+        -120.7
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 2345,
+      "geolocatedCount": 2184,
+      "uniqueLocationCount": 2184,
+      "sizeBytes": 626745
+    },
+    {
+      "slug": "uvaalbemarle",
+      "file": "data/archives/uvaalbemarle.json",
+      "title": "University of Virginia Library \u2014 Charlottesville & Albemarle Aerials (1937\u20131996)",
+      "shortTitle": "UVA Albemarle Aerials (1937\u20131996)",
+      "badge": "UVA",
+      "city": "Charlottesville, UVA Grounds, Monticello, Crozet, Scottsville & Albemarle County, VA",
+      "sourceUrl": "https://geoportal.lib.virginia.edu/",
+      "center": [
+        38.03,
+        -78.49
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1370,
+      "geolocatedCount": 1367,
+      "uniqueLocationCount": 1367,
+      "sizeBytes": 423029
+    },
+    {
+      "slug": "carvermnaerials",
+      "file": "data/archives/carvermnaerials.json",
+      "title": "Carver County GIS \u2014 Twin Cities West Historic Aerials (1937\u20132002)",
+      "shortTitle": "Carver County MN Aerials (1937\u20132002)",
+      "badge": "CARV",
+      "city": "Chaska, Chanhassen, Waconia, Victoria, Watertown & Carver County, MN",
+      "sourceUrl": "https://data-carver.opendata.arcgis.com/",
+      "center": [
+        44.82,
+        -93.79
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1429,
+      "geolocatedCount": 1423,
+      "uniqueLocationCount": 1423,
+      "sizeBytes": 439525
+    },
+    {
+      "slug": "slnsw",
+      "file": "data/archives/slnsw.json",
+      "title": "State Library of New South Wales \u2014 Historic Sydney & NSW Photography (1845\u20132004)",
+      "shortTitle": "State Library of NSW",
+      "badge": "SLNSW",
+      "city": "Sydney, Parramatta, Newcastle, Blue Mountains, Wollongong & Historic New South Wales, Australia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:State_Library_of_New_South_Wales",
+      "center": [
+        -33.86,
+        151.2
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 1428,
+      "geolocatedCount": 967,
+      "uniqueLocationCount": 673,
+      "sizeBytes": 356106
+    },
+    {
+      "slug": "willcountyil",
+      "file": "data/archives/willcountyil.json",
+      "title": "Will County GIS \u2014 South Chicagoland Historic Aerials (1975\u20131995)",
+      "shortTitle": "Will County IL Aerials (1975\u20131995)",
+      "badge": "WILL",
+      "city": "Joliet, Bolingbrook, Plainfield, Lockport, Romeoville, Frankfort & Will County, IL",
+      "sourceUrl": "https://gis.willcountyillinois.com/",
+      "center": [
+        41.45,
+        -87.98
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1066,
+      "geolocatedCount": 1066,
+      "uniqueLocationCount": 483,
+      "sizeBytes": 310206
+    },
+    {
+      "slug": "raleighnc",
+      "file": "data/archives/raleighnc.json",
+      "title": "City of Raleigh / Wake County GIS \u2014 Research Triangle Historic Aerials (1981\u20132004)",
+      "shortTitle": "Raleigh & Wake County Aerials (1981\u20132004)",
+      "badge": "RAL",
+      "city": "Raleigh, Cary, Apex, Wake Forest, Garner, Morrisville & Wake County, NC",
+      "sourceUrl": "https://maps.raleighnc.gov/images/rest/services",
+      "center": [
+        35.79,
+        -78.64
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 4914,
+      "geolocatedCount": 4914,
+      "uniqueLocationCount": 2267,
+      "sizeBytes": 1429696
+    },
+    {
+      "slug": "orleansarchives",
+      "file": "data/archives/orleansarchives.json",
+      "title": "Orl\u00e9ans M\u00e9tropole Archives \u2014 WWII Orl\u00e9ans Photography (1940\u20131944)",
+      "shortTitle": "Orl\u00e9ans WWII Archives (1940\u20131944)",
+      "badge": "ORL",
+      "city": "Place du Martroi, Rue Royale, Pont George-V, Gare des Aubrais & Orl\u00e9ans, France",
+      "sourceUrl": "https://archives.orleans-metropole.fr/",
+      "center": [
+        47.902,
+        1.906
+      ],
+      "zoom": 13,
+      "totalCatalogPhotos": 370,
+      "geolocatedCount": 370,
+      "uniqueLocationCount": 210,
+      "sizeBytes": 94684
+    },
+    {
+      "slug": "stlouismn1939",
+      "file": "data/archives/stlouismn1939.json",
+      "title": "St. Louis County, Minnesota \u2014 1939 Duluth & Iron Range Historic Aerials",
+      "shortTitle": "St. Louis County MN 1939 Aerials",
+      "badge": "DUL",
+      "city": "Duluth, Hibbing, Virginia, Ely, Lake Vermilion, Mesabi Iron Range & Voyageurs, MN",
+      "sourceUrl": "https://gis.stlouiscountymn.gov/portal/sharing/servers/ec3d8d2fcb434522a6495350bd495c8b/rest/services/GeneralUse/Imagery1939/ImageServer",
+      "center": [
+        47.55,
+        -92.45
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 3222,
+      "geolocatedCount": 3196,
+      "uniqueLocationCount": 1753,
+      "sizeBytes": 1028888
     }
   ]
 }

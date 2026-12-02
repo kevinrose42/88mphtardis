@@ -1309,6 +1309,135 @@
       "url": "https://www.cartografia.servizirl.it/arcgis2/rest/services/BaseMap/ortofoto1975/ImageServer",
       "status": "rejected",
       "reason": "Lombardia 1975 exhibited 3–6s per-image latency (1998/2003 lack Catalog); DuPage 1956 exhibited 2.5–4.6s latency (1978 empty); ISGS Illinois, Lake County FL, Everett WA, and Regione Sicilia lack ImageServer Catalog capability; Tauranga NZ returned HTTP 403; Queensland TimeSeries (158), VIMS 1937 (38), DCGIS 1927 (119), Harrisonburg (135), Brazos TX (170), NBORTHOS (10), Vanves (93), and Évry (no GPS) failed Gate 2 minimums; Commons IWM & São Paulo DPH were predominantly post-2005 modern photos (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Kansas GIS (DASC / KGS) — Statewide Historic Aerials (1985–2004)",
+      "slug": "kansasaerials",
+      "url": "https://www.kansasgis.org/",
+      "status": "added",
+      "count": 17357,
+      "reason": "Open state GIS statewide historical aerial surveys across 17,356 locations in Kansas spanning 1985 NHAP color-infrared, 2002 USGS B&W DOQQs, and 2003–2004 FSA NAIP surveys (0% overlap, top1=0.01%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "University of Idaho Library (INSIDE Idaho) — Statewide Historic Aerials (1938–2004)",
+      "slug": "idahoaerials",
+      "url": "https://insideidaho.org/",
+      "status": "added",
+      "count": 17257,
+      "reason": "Open university geospatial clearinghouse spanning 19 historic aerial surveys (1938–1949 Treasure & Payette Valleys, 1964–1966 Blackfoot River, 1992–2001 statewide USGS DOQs, 2003 Boise/SE Idaho, and 2004 statewide NAIP) across 16,753 Idaho locations (0% overlap with archivalidaho, top1=0.01%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Montana State Library — 1990s Statewide Orthophoto Quads (DOQQ)",
+      "slug": "montana1990s",
+      "url": "https://msl.mt.gov/geoinfo/",
+      "status": "added",
+      "count": 12243,
+      "reason": "Public Domain 1990s USGS 1-meter B&W statewide orthophoto quarter quads across 12,243 Montana locations (0% overlap with 1940s–1960s montanaaerials, top1=0.01%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Raleigh / Wake County GIS — Research Triangle Historic Aerials (1981–2004)",
+      "slug": "raleighnc",
+      "url": "https://maps.raleighnc.gov/images/rest/services",
+      "status": "added",
+      "count": 4914,
+      "reason": "Open municipal/county GIS aerial surveys (1981 B&W, 1988 B&W, and 2004 high-res color; 1999 & 2002 excluded due to upstream timeouts) across 2,267 locations in Raleigh, Cary, Apex, Wake Forest & Wake County, NC (0% overlap, top1=0.08%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Mississauga — Historic Aerial Photography (1954–2003)",
+      "slug": "mississaugaaerials",
+      "url": "https://data.mississauga.ca/",
+      "status": "added",
+      "count": 3272,
+      "reason": "Open Data Licence Canadian municipal aerial surveys spanning 10 crisp surveys (1954, 1966, 1975, 1980, 1985, 1989, 1995, 2000, 2002, 2003; 2004_Aerial_Imagery excluded after visual inspection caught broken-path checkerboards) across 3,236 locations in Greater Toronto / Mississauga, Ontario (0% overlap with oldto/ontarioair, top1=0.09%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "St. Louis County, Minnesota — 1939 Duluth & Iron Range Historic Aerials",
+      "slug": "stlouismn1939",
+      "url": "https://gis.stlouiscountymn.gov/portal/sharing/servers/ec3d8d2fcb434522a6495350bd495c8b/rest/services/GeneralUse/Imagery1939/ImageServer",
+      "status": "added",
+      "count": 3196,
+      "reason": "Open county GIS 1939 Depression-era USDA B&W historic aerial film frames across 1,753 locations covering Duluth, Hibbing, Virginia, Ely, the Mesabi Iron Range, and Boundary Waters / Voyageurs in northern Minnesota (0% overlap, top1=0.09%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Washington State Geospatial Portal (WaTech) — Historic Aerials (2002–2004)",
+      "slug": "washingtonaerials",
+      "url": "https://geo.wa.gov/",
+      "status": "added",
+      "count": 2184,
+      "reason": "Open state GIS high-resolution historic aerial orthophotos spanning 2002 Snohomish County 1ft color, 2002 Walla Walla Valley 1ft color, and 2004 San Juan Islands 18in color across 2,184 Washington State locations (giant statewide/multi-county mosaic overview tiles excluded, 0% overlap, top1=0.05%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Carver County GIS — Twin Cities West Historic Aerials (1937–2002)",
+      "slug": "carvermnaerials",
+      "url": "https://data-carver.opendata.arcgis.com/",
+      "status": "added",
+      "count": 1423,
+      "reason": "Open county GIS historic aerial surveys spanning 7 flights (1937, 1969, 1979, 1991, 1997, 2000, 2002) across 1,423 locations in Chaska, Chanhassen, Waconia & western Twin Cities, Minnesota (0% overlap, top1=0.07%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "University of Virginia Library — Charlottesville & Albemarle Aerials (1937–1996)",
+      "slug": "uvaalbemarle",
+      "url": "https://geoportal.lib.virginia.edu/",
+      "status": "added",
+      "count": 1367,
+      "reason": "Open university library geospatial portal spanning 7 historic aerial surveys (1937, 1957, 1966, 1974, 1980, 1990, 1996) across 1,367 locations covering Charlottesville, UVA Grounds, Monticello & Albemarle County, Virginia (0% overlap, top1=0.07%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Will County GIS — South Chicagoland Historic Aerials (1975–1995)",
+      "slug": "willcountyil",
+      "url": "https://gis.willcountyillinois.com/",
+      "status": "added",
+      "count": 1066,
+      "reason": "Open county GIS five-survey B&W historical aerial archive (1975, 1980, 1985, 1990, 1995; 1954 & 1970 excluded due to upstream timeouts) across 483 locations in Joliet, Bolingbrook, Lockport & South Chicagoland, Illinois (0% overlap, top1=0.47%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "State Library of New South Wales — Historic Sydney & NSW Photography (1845–2004)",
+      "slug": "slnsw",
+      "url": "https://commons.wikimedia.org/wiki/Category:State_Library_of_New_South_Wales",
+      "status": "added",
+      "count": 967,
+      "reason": "Public Domain / No Known Copyright Restrictions geolocated historical photographs of Sydney, Sydney Harbour & New South Wales (1845–1985) across 673 street-level locations via Wikimedia Commons (318 generic Sydney CBD bulk-centroid rows and non-photo art/maps excluded, 0% overlap across all 20 prior Commons archives, top1=4.34%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Orléans Métropole Archives — WWII Orléans Photography (1940–1944)",
+      "slug": "orleansarchives",
+      "url": "https://archives.orleans-metropole.fr/",
+      "status": "added",
+      "count": 370,
+      "reason": "Open French municipal GIS archival street photography across 210 locations in Orléans (1940–1944, June 1940 Battle of Orléans, ruins, 1944 Allied bombings & August 1944 Liberation; 1936 shelter floor plans/inventories and modern 2019 record excluded; attachments verified live via ArcGIS queryAttachments, top1=4.05%, 12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Cornell University Library Commons (Fiske Icelandic Collection) & Orange County CA (OCGIS Historic_Imagery_v2)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Cornell_University_Library",
+      "status": "rejected",
+      "reason": "Cornell University Library collapsed 78.84% (313/397) onto a single Iceland country centroid (64.9639, -19.0212), leaving only 84 uniquely located items; Orange County OCGIS yielded 244 clean pre-2005 frames after fill-ratio and corridor sliver filtering (below the 250-item Gate 2 minimum)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Mississauga 2004_Aerial_Imagery, City of Tacoma WA, NC OneMap 1993–2004, Lee County FL 1953/1998 & NH_NAIP_2003_RGB",
+      "url": "https://services.nconemap.gov/secure/rest/services/Imagery",
+      "status": "rejected",
+      "reason": "Mississauga 2004 rendered broken-path black-and-white checkerboards on visual inspection (1954–2003 added); Tacoma WA timed out on connect under consecutive requests; NC OneMap 1995–2004 & Lee County FL 1953/1998 exhibited 2.5–13.9s latency/timeouts; NH_NAIP_2003_RGB had only 10 primary Category=1 mosaics (fails Gates 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Geneva SITG, Milwaukee WI, St. Louis MO, Los Alamos NM, Winnebago/Outagamie WI, USF Tampa, Little Rock AR, Chemung NY, Sonoma 2000, Lombardia 1954, Florida DEP WMD, Martin FL, Greenville SC, Frederick MD, MD_USDA_57, Rijksmuseum Commons, New Caledonia Aerials & Noisy-le-Grand ODS",
+      "url": "https://www.arcgis.com/",
+      "status": "rejected",
+      "reason": "ImageServer Catalog capability disabled, single-tile stitched mosaics (<60 primary frames), 5+ second latency/timeouts, 0 records returned, <200 items, or predominantly post-2005 modern museum uploads (fails Gates 1, 2 & 4)."
     }
   ]
 }

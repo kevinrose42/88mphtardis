@@ -121,6 +121,18 @@
     santaclara1995: { label: "Santa Clara County GIS — Silicon Valley 1995 Historic Orthophotos", center: { lat: 37.25, lng: -121.85 }, zoom: 10 },
     nlwwales: { label: "National Library of Wales — Historic Wales Photography (1868–2004)", center: { lat: 52.40, lng: -3.75 }, zoom: 7 },
     fondstrutat: { label: "Bibliothèque de Toulouse — Fonds Eugène Trutat Glass Plates (1858–1910)", center: { lat: 43.55, lng: 1.55 }, zoom: 7 },
+    kansasaerials: { label: "Kansas GIS (DASC / KGS) — Statewide Historic Aerials (1985–2004)", center: { lat: 38.50, lng: -98.35 }, zoom: 7 },
+    idahoaerials: { label: "University of Idaho (INSIDE Idaho) — Statewide Historic Aerials (1938–2004)", center: { lat: 44.50, lng: -114.50 }, zoom: 6 },
+    montana1990s: { label: "Montana State Library — 1990s Statewide Orthophoto Quads (DOQQ)", center: { lat: 46.90, lng: -109.70 }, zoom: 6 },
+    raleighnc: { label: "City of Raleigh / Wake County GIS — Research Triangle Historic Aerials (1981–2004)", center: { lat: 35.79, lng: -78.64 }, zoom: 10 },
+    mississaugaaerials: { label: "City of Mississauga — Historic Aerial Photography (1954–2003)", center: { lat: 43.59, lng: -79.64 }, zoom: 11 },
+    stlouismn1939: { label: "St. Louis County, Minnesota — 1939 Duluth & Iron Range Historic Aerials", center: { lat: 47.55, lng: -92.45 }, zoom: 8 },
+    washingtonaerials: { label: "Washington State Geospatial Portal (WaTech) — Historic Aerials (2002–2004)", center: { lat: 47.45, lng: -120.70 }, zoom: 7 },
+    carvermnaerials: { label: "Carver County GIS — Twin Cities West Historic Aerials (1937–2002)", center: { lat: 44.82, lng: -93.79 }, zoom: 10 },
+    uvaalbemarle: { label: "University of Virginia Library — Charlottesville & Albemarle Aerials (1937–1996)", center: { lat: 38.03, lng: -78.49 }, zoom: 10 },
+    willcountyil: { label: "Will County GIS — South Chicagoland Historic Aerials (1975–1995)", center: { lat: 41.45, lng: -87.98 }, zoom: 10 },
+    slnsw: { label: "State Library of New South Wales — Historic Sydney & NSW Photography (1845–2004)", center: { lat: -33.86, lng: 151.20 }, zoom: 9 },
+    orleansarchives: { label: "Orléans Métropole Archives — WWII Orléans Photography (1940–1944)", center: { lat: 47.902, lng: 1.906 }, zoom: 13 },
   };
 
   const PIN_COLORS = {
@@ -227,6 +239,18 @@
     santaclara1995: { background: "#ab4817", borderColor: "#75300e", glyphColor: "#fff" },
     nlwwales: { background: "#ab231a", borderColor: "#751710", glyphColor: "#fff" },
     fondstrutat: { background: "#782899", borderColor: "#511a69", glyphColor: "#fff" },
+    kansasaerials: { background: "#a36c14", borderColor: "#70490c", glyphColor: "#fff" },
+    idahoaerials: { background: "#147a66", borderColor: "#0c5244", glyphColor: "#fff" },
+    montana1990s: { background: "#186b99", borderColor: "#104969", glyphColor: "#fff" },
+    raleighnc: { background: "#a61c24", borderColor: "#731318", glyphColor: "#fff" },
+    mississaugaaerials: { background: "#194da6", borderColor: "#103473", glyphColor: "#fff" },
+    stlouismn1939: { background: "#137385", borderColor: "#0c4e5b", glyphColor: "#fff" },
+    washingtonaerials: { background: "#187537", borderColor: "#104f25", glyphColor: "#fff" },
+    carvermnaerials: { background: "#5c2ca3", borderColor: "#3f1d70", glyphColor: "#fff" },
+    uvaalbemarle: { background: "#ab4d16", borderColor: "#75340d", glyphColor: "#fff" },
+    willcountyil: { background: "#3c7a1f", borderColor: "#285414", glyphColor: "#fff" },
+    slnsw: { background: "#126d99", borderColor: "#0b4a69", glyphColor: "#fff" },
+    orleansarchives: { background: "#1f3fa3", borderColor: "#142a70", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -364,7 +388,19 @@
           this._col === "swfwmdaerials" ||
           this._col === "santaclara1995" ||
           this._col === "nlwwales" ||
-          this._col === "fondstrutat") &&
+          this._col === "fondstrutat" ||
+          this._col === "kansasaerials" ||
+          this._col === "idahoaerials" ||
+          this._col === "montana1990s" ||
+          this._col === "raleighnc" ||
+          this._col === "mississaugaaerials" ||
+          this._col === "stlouismn1939" ||
+          this._col === "washingtonaerials" ||
+          this._col === "carvermnaerials" ||
+          this._col === "uvaalbemarle" ||
+          this._col === "willcountyil" ||
+          this._col === "slnsw" ||
+          this._col === "orleansarchives") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -511,6 +547,18 @@
       case "santaclara1995": return "Santa Clara County GIS";
       case "nlwwales": return "National Library of Wales";
       case "fondstrutat": return "Bibliothèque de Toulouse";
+      case "kansasaerials": return "Kansas GIS (DASC / KGS)";
+      case "idahoaerials": return "INSIDE Idaho / U of I Library";
+      case "montana1990s": return "Montana State Library GIS";
+      case "raleighnc": return "City of Raleigh Open GIS";
+      case "mississaugaaerials": return "City of Mississauga Open Data";
+      case "stlouismn1939": return "St. Louis County MN GIS";
+      case "washingtonaerials": return "Washington WaTech GIS";
+      case "carvermnaerials": return "Carver County MN GIS";
+      case "uvaalbemarle": return "UVA Library Geospatial Portal";
+      case "willcountyil": return "Will County IL GIS";
+      case "slnsw": return "State Library of NSW / Commons";
+      case "orleansarchives": return "Archives d’Orléans Métropole";
       default: return "Library Record";
     }
   }
@@ -1435,7 +1483,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201o");
+      const resp = await fetch("data/archives/manifest.json?v=20261201p");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1454,7 +1502,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201o`);
+            const r = await fetch(`${entry.file}?v=20261201p`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
