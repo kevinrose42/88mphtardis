@@ -168,6 +168,14 @@
     leonflaerials: { label: "Tallahassee–Leon County GIS — Florida Capital Historic Aerials (1937–2001)", center: { lat: 30.455, lng: -84.275 }, zoom: 10 },
     nconemapaerials: { label: "NC OneMap — North Carolina Statewide Historic Orthophotos (1995–2004)", center: { lat: 35.55, lng: -79.35 }, zoom: 7 },
     iowaaerials: { label: "Iowa State University GIS — Statewide Historic Orthophotos (1930–2004)", center: { lat: 42.02, lng: -93.50 }, zoom: 7 },
+    walloniaaerials: { label: "Géoportail de la Wallonie (SPW) — Belgium Historic Orthophotos (1971–2000)", center: { lat: 50.32, lng: 4.90 }, zoom: 8 },
+    montgomeryhp: { label: "Montgomery Planning — Historic Preservation 35mm Slide Archive (1961–2003)", center: { lat: 39.11, lng: -77.16 }, zoom: 10 },
+    greenvillesc: { label: "Greenville County GIS — Upstate South Carolina Historic Aerials (1989 & 2003)", center: { lat: 34.87, lng: -82.38 }, zoom: 10 },
+    lincolnne: { label: "City of Lincoln & Lancaster County GIS — Nebraska Historic Aerials (1941–2002)", center: { lat: 40.81, lng: -96.69 }, zoom: 10 },
+    brazostx: { label: "City of Bryan / Brazos County GIS — Texas Historic Aerials (1936–1988)", center: { lat: 30.65, lng: -96.34 }, zoom: 10 },
+    jeffersonla: { label: "Jefferson Parish GIS — Pre-Katrina Greater New Orleans Historic Aerials (1995–2003)", center: { lat: 29.88, lng: -90.14 }, zoom: 10 },
+    qhrqueensland: { label: "Queensland Heritage Register — Historic Queensland Places (1964–2004)", center: { lat: -23.50, lng: 147.80 }, zoom: 5 },
+    chartrespostcards: { label: "Chartres Métropole — Vintage Postcards of Chartres (1900s–1930s)", center: { lat: 48.447, lng: 1.489 }, zoom: 14 },
   };
 
   const PIN_COLORS = {
@@ -321,6 +329,14 @@
     leonflaerials: { background: "#991f3b", borderColor: "#661427", glyphColor: "#fff" },
     nconemapaerials: { background: "#127391", borderColor: "#0c4e63", glyphColor: "#fff" },
     iowaaerials: { background: "#997013", borderColor: "#664a0c", glyphColor: "#fff" },
+    walloniaaerials: { background: "#9e6213", borderColor: "#6e420a", glyphColor: "#fff" },
+    montgomeryhp: { background: "#a61d31", borderColor: "#701120", glyphColor: "#fff" },
+    greenvillesc: { background: "#1b7d4e", borderColor: "#105232", glyphColor: "#fff" },
+    lincolnne: { background: "#a82b1b", borderColor: "#731c10", glyphColor: "#fff" },
+    brazostx: { background: "#851f46", borderColor: "#59122d", glyphColor: "#fff" },
+    jeffersonla: { background: "#6b279c", borderColor: "#471869", glyphColor: "#fff" },
+    qhrqueensland: { background: "#167c85", borderColor: "#0e5259", glyphColor: "#fff" },
+    chartrespostcards: { background: "#1b44b0", borderColor: "#102c78", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -505,7 +521,15 @@
           this._col === "ontariony" ||
           this._col === "leonflaerials" ||
           this._col === "nconemapaerials" ||
-          this._col === "iowaaerials") &&
+          this._col === "iowaaerials" ||
+          this._col === "walloniaaerials" ||
+          this._col === "montgomeryhp" ||
+          this._col === "greenvillesc" ||
+          this._col === "lincolnne" ||
+          this._col === "brazostx" ||
+          this._col === "jeffersonla" ||
+          this._col === "qhrqueensland" ||
+          this._col === "chartrespostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -699,6 +723,14 @@
       case "leonflaerials": return "Tallahassee–Leon County GIS";
       case "nconemapaerials": return "NC OneMap Open GIS";
       case "iowaaerials": return "Iowa State University GIS";
+      case "walloniaaerials": return "Géoportail de la Wallonie (SPW)";
+      case "montgomeryhp": return "Montgomery Planning Historic Preservation";
+      case "greenvillesc": return "Greenville County SC Open GIS";
+      case "lincolnne": return "Lincoln & Lancaster County GIS";
+      case "brazostx": return "City of Bryan & Brazos County GIS";
+      case "jeffersonla": return "Jefferson Parish Open GIS";
+      case "qhrqueensland": return "Queensland Heritage Register / Commons";
+      case "chartrespostcards": return "Chartres Métropole Archives";
       default: return "Library Record";
     }
   }
@@ -1623,7 +1655,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202c");
+      const resp = await fetch("data/archives/manifest.json?v=20261202d");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1642,7 +1674,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202c`);
+            const r = await fetch(`${entry.file}?v=20261202d`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

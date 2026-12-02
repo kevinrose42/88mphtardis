@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T22:10:27Z",
+  "updatedAt": "2026-12-02T23:12:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -1803,6 +1803,100 @@
       "url": "https://commons.wikimedia.org/",
       "status": "rejected",
       "reason": "State Library of South Australia Commons yielded only 200 pure pre-2005 institutional photos (<250 gate); City of Toronto Archives Commons overlapped oldto (12% title overlap with same institution); other Commons GLAM queries (SLSA/NLA/NLS/Powerhouse/McCord/IWM/Museu Paulista/BnF/Nordiska/Smithsonian/Finna/Archives départementales) returned predominantly post-2004 user uploads or <250 verified institutional historic photos; Milwaukee & Winnebago WI lacked Catalog capability; Waukesha WI (23 frames), Washington DC (122 frames), Whistler BC (104 frames), and Montana Mid20th (186 frames) fell below 250 genuine frames; Tariximiz lacked an open API/license and included 2026 modern news photos."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Géoportail de la Wallonie (SPW) — Belgium Historic Orthophotos (1971–2000)",
+      "slug": "walloniaaerials",
+      "url": "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE",
+      "status": "added",
+      "geolocatedCount": 7910,
+      "uniqueLocationCount": 7910,
+      "notes": "First Belgium archive: 3 full-bleed interior Maillage regional historic orthophoto surveys (1971 B&W 1m, 1978–1990 color 50cm, 1994–2000 PPNC color 40cm; excluded outer border nodata tiles via 4-neighbor interior filter) with per-tile flight years from DATE_FIRST and Mercator-square crops across Liège, Namur, Charleroi, Mons, Waterloo, Dinant, Bastogne, and Tournai. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Greenville County GIS — Upstate South Carolina Historic Aerials (1989 & 2003)",
+      "slug": "greenvillesc",
+      "url": "https://www.gcgis.org/arcgisim/rest/services/Imagery",
+      "status": "added",
+      "geolocatedCount": 4562,
+      "uniqueLocationCount": 4562,
+      "notes": "First South Carolina archive: 942 full-bleed interior 1989 B&W 1.55 km orthophoto tiles plus 3,620 interior 2x2-grouped 0.78 km 2003 6-inch color macro-tiles (excluded outer county-edge nodata tiles via 4-neighbor interior filter) covering Greenville, Greer, Mauldin, Simpsonville, Travelers Rest, and Blue Ridge foothills. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Montgomery Planning — Historic Preservation 35mm Slide Archive (1961–2003)",
+      "slug": "montgomeryhp",
+      "url": "https://montgomeryplans.org/server/rest/services/Overlays/Assorted_HP_Photos/MapServer/0",
+      "status": "added",
+      "geolocatedCount": 4775,
+      "uniqueLocationCount": 2007,
+      "notes": "Street-level digitized 35mm archival Kodachrome & architectural survey slides across Montgomery County, Maryland (Bethesda, Takoma Park, Rockville, Silver Spring, Glen Echo, Poolesville, Brookeville); excluded ~10,874 unlocated NO ADDR slides collapsed onto a Fairfax VA fallback pin. top1=1.2%, 0 post-2004, 24/24 Chromium images verified in 3.6s."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Lincoln & Lancaster County GIS — Nebraska Historic Aerials (1941–2002)",
+      "slug": "lincolnne",
+      "url": "https://gis.lincoln.ne.gov/image/rest/services/Aerials",
+      "status": "added",
+      "geolocatedCount": 1378,
+      "uniqueLocationCount": 1038,
+      "notes": "First Nebraska archive: 7 multi-decade historical aerial surveys (1941, 1957, 1964, 1993, 1997, 1999, 2002) spanning Lincoln, UNL, Haymarket, Havelock, Waverly, Hickman, and Lancaster County. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Bryan / Brazos County GIS — Texas Historic Aerials (1936–1988)",
+      "slug": "brazostx",
+      "url": "https://maps.bryantx.gov/image/rest/services/Imagery",
+      "status": "added",
+      "geolocatedCount": 1111,
+      "uniqueLocationCount": 1107,
+      "notes": "7 pre-1990 B&W historical aerial surveys (1936, 1940, 1964, 1971, 1973, 1979, 1988) covering Bryan, College Station, Texas A&M, Wellborn, and Brazos County, Texas. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Jefferson Parish GIS — Pre-Katrina Greater New Orleans Historic Aerials (1995–2003)",
+      "slug": "jeffersonla",
+      "url": "https://jpgis.jeffparish.net/imagery/rest/services/AERIALS",
+      "status": "added",
+      "geolocatedCount": 589,
+      "uniqueLocationCount": 390,
+      "notes": "First Louisiana aerial archive: 3 pre-Hurricane Katrina orthophoto surveys (1995, 2000, 2003) across Metairie, Kenner, Gretna, Harvey, Marrero, Barataria Basin, and Grand Isle. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Chartres Métropole — Vintage Postcards of Chartres (1900s–1930s)",
+      "slug": "chartrespostcards",
+      "url": "https://services9.arcgis.com/LdgARIbBHgoBPTKs/arcgis/rest/services/survey123_281d9d999062492dbe74f529219c7e1a/FeatureServer/0",
+      "status": "added",
+      "geolocatedCount": 387,
+      "uniqueLocationCount": 363,
+      "notes": "Street-level early-1900s Belle Époque vintage postcards of Chartres streets, boulevards, bridges, and Cathedral quarter via official Chartres Métropole ArcGIS attachments (?w=600/?w=1200); strictly filtered out all 241 modern 2023–2024 comparison smartphone photos (IMG_/2024_). top1=1.3%, 24/24 Chromium images verified in 2.1s."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Queensland Heritage Register — Historic Queensland Places (1964–2004)",
+      "slug": "qhrqueensland",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Queensland_Heritage_Register",
+      "status": "added",
+      "geolocatedCount": 355,
+      "uniqueLocationCount": 314,
+      "notes": "Street-level pre-2005 architectural and heritage survey photographs across Brisbane, Townsville, Cairns, Rockhampton, Toowoomba, Ipswich, Normanton, and Outback Queensland (CC BY 3.0 AU via Wikimedia Commons); strictly filtered to explicit <=2004 dates, 0% overlap with slqqueensland and all prior Commons archives, top1=0.8%, 24/24 Chromium images verified in 1.0s."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Turn 22 Rejected Digital Commonwealth & Wikimedia Commons GLAM Candidates (Catsimpoolas, Guthrie/Bethune/Shannon, Watertown Arsenal, Wien Museum, Nationalmuseet DK, British Library, Brooklyn Museum, IWM, Calouste Gulbenkian, State Archives NSW, Glucksman Limerick)",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "Digital Commonwealth collections collapsed onto single city/site centroids (Catsimpoolas 26% Athens top1; Guthrie/Bethune/Shannon & Watertown Arsenal 100% top1); Commons Wien Museum, Nationalmuseet DK, British Library, Brooklyn Museum, and IWM matched modern visitor/Popfest photos or overlapped CO 1069; Calouste Gulbenkian (225), Glucksman Library Limerick (192), and State Archives NSW (145) fell below the 250-item gate."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Turn 22 Rejected Municipal GIS & ArcGIS Online Candidates (Harrisonburg VA, Brunswick NC, PASDA PSU, Marin CA, Regina SK, Wellington NZ 1937, Ottawa/Burnaby/Bogotá/Hamilton basemaps, Redlands CA, Dennys River, Brock Univ, Halifax, UA Tucson, CALMIT NE, Texas HC, Hong Kong Graded Buildings, Greenbook, Modernism Points)",
+      "url": "https://www.arcgis.com/sharing/rest/search",
+      "status": "rejected",
+      "reason": "Harrisonburg VA (135 frames) & Redlands CA (104 photos) <250; Brunswick NC had 7–11s export latency; PASDA PSU linked only to .tif downloads; Marin CA & Regina SK disabled ImageServer Catalog capability; Wellington NZ 1937, Ottawa, Burnaby, Bogotá, and Hamilton were raster-only cached basemaps without per-frame catalog footprints; Dennys River & Brock Univ returned HTTP 403; Halifax & UA Tucson linked to HTML pages; CALMIT NE attached PDFs; Texas HC had null images; Hong Kong Graded Buildings were 2009–2019 modern web galleries; Greenbook (68 links) & Modernism Points (0 photos) lacked imagery."
     }
   ]
 }

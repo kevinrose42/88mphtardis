@@ -19483,6 +19483,1356 @@ def build_iowaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Turn 22 helpers & builders (Wallonia BE, Montgomery MD HP, Greenville SC,
+# Lincoln NE, Brazos TX, Jefferson LA, Queensland Heritage Register, Chartres)
+# ---------------------------------------------------------------------------
+
+def _mercator_square_bbox(lat: float, lng: float, bb_str: str, inset: float = 0.94, max_deg_lat: float | None = None) -> str:
+    """Return a Mercator-square WGS84 bbox centered on (lat, lng) sized to the tile's narrower Mercator span."""
+    parts = [float(v) for v in bb_str.split(",")]
+    cos_lat = max(math.cos(math.radians(lat)), 0.15)
+    span_lat = max(parts[3] - parts[1], 1e-4)
+    span_lng_eq = max(parts[2] - parts[0], 1e-4) * cos_lat
+    side_lat = min(span_lat, span_lng_eq) * inset
+    if max_deg_lat is not None and side_lat > max_deg_lat:
+        side_lat = max_deg_lat
+    half_lat = side_lat * 0.5
+    half_lng = half_lat / cos_lat
+    return f"{lng - half_lng:.5f},{lat - half_lat:.5f},{lng + half_lng:.5f},{lat + half_lat:.5f}"
+
+
+def _filter_interior_grid_tiles(items: list[dict], bucket_deg: float = 0.03) -> list[dict]:
+    """Keep only regular-grid tiles that have all 4 cardinal neighbors (N/S/E/W), eliminating border nodata tiles."""
+    bmap: dict[tuple[int, int], list[dict]] = defaultdict(list)
+    for r in items:
+        bx = int(math.floor(float(r["lng"]) / bucket_deg))
+        by = int(math.floor(float(r["lat"]) / bucket_deg))
+        bmap[(bx, by)].append(r)
+    out = []
+    for r in items:
+        parts = [float(v) for v in r["bb"].split(",")]
+        slng = max(parts[2] - parts[0], 1e-4)
+        slat = max(parts[3] - parts[1], 1e-4)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        bx = int(math.floor(lng / bucket_deg))
+        by = int(math.floor(lat / bucket_deg))
+        cands = []
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                cands.extend(bmap.get((bx + dx, by + dy), ()))
+        has_n = any(0.5 * slat < (float(c["lat"]) - lat) < 1.5 * slat and abs(float(c["lng"]) - lng) < 0.6 * slng for c in cands)
+        has_s = any(0.5 * slat < (lat - float(c["lat"])) < 1.5 * slat and abs(float(c["lng"]) - lng) < 0.6 * slng for c in cands)
+        has_e = any(0.5 * slng < (float(c["lng"]) - lng) < 1.5 * slng and abs(float(c["lat"]) - lat) < 0.6 * slat for c in cands)
+        has_w = any(0.5 * slng < (lng - float(c["lng"])) < 1.5 * slng and abs(float(c["lat"]) - lat) < 0.6 * slat for c in cands)
+        if has_n and has_s and has_e and has_w:
+            out.append(r)
+    return out
+
+
+def _query_arcgis_by_objectids(
+    url_base: str,
+    label: str,
+    where: str = "1=1",
+    out_fields: str = "*",
+    batch_size: int = 120,
+    min_fill_ratio: float = 0.0,
+) -> list[dict]:
+    """Fetch ArcGIS MapServer/ImageServer polygon features via returnIdsOnly + batched objectIds (WAF-safe)."""
+    def _fetch_json(u: str) -> dict:
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if "error" in data:
+                    raise RuntimeError(str(data["error"]))
+                return data
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        raise RuntimeError(f"{label} query failed ({u[:120]}): {last_err}")
+
+    id_q = urllib.parse.urlencode({"where": where, "returnIdsOnly": "true", "f": "json"})
+    id_data = _fetch_json(f"{url_base}/query?{id_q}")
+    oids = sorted(int(x) for x in (id_data.get("objectIds") or []))
+    if not oids:
+        return []
+    print(f"    [{label}] catalog has {len(oids):,} features; fetching in {batch_size}-OID batches...", flush=True)
+    batches = [oids[i : i + batch_size] for i in range(0, len(oids), batch_size)]
+
+    def _fetch_batch(oid_list: list[int]) -> list[dict]:
+        q = urllib.parse.urlencode({
+            "objectIds": ",".join(str(x) for x in oid_list),
+            "outFields": out_fields,
+            "returnGeometry": "true",
+            "outSR": "4326",
+            "f": "json",
+        })
+        data = _fetch_json(f"{url_base}/query?{q}")
+        out = []
+        for f in data.get("features") or []:
+            a = f.get("attributes") or {}
+            oid = a.get("OBJECTID")
+            if oid is None:
+                oid = a.get("objectid")
+            if oid is None:
+                continue
+            rings = (f.get("geometry") or {}).get("rings") or []
+            if not rings:
+                continue
+            parsed = _ring_centroid_and_bbox(rings)
+            if not parsed:
+                continue
+            lat, lng, bbox = parsed
+            if min_fill_ratio > 0.0:
+                ring0 = rings[0]
+                if len(ring0) >= 3:
+                    area2 = 0.0
+                    for idx in range(len(ring0)):
+                        x1, y1 = float(ring0[idx][0]), float(ring0[idx][1])
+                        x2, y2 = float(ring0[(idx + 1) % len(ring0)][0]), float(ring0[(idx + 1) % len(ring0)][1])
+                        area2 += x1 * y2 - x2 * y1
+                    poly_area = abs(area2) * 0.5
+                    parts = [float(v) for v in bbox.split(",")]
+                    bbox_area = max((parts[2] - parts[0]) * (parts[3] - parts[1]), 1e-12)
+                    if (poly_area / bbox_area) < min_fill_ratio:
+                        continue
+            out.append({"id": int(oid), "a": a, "lat": lat, "lng": lng, "bb": bbox})
+        return out
+
+    rows = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for batch in pool.map(_fetch_batch, batches):
+            rows.extend(batch)
+    print(f"    [{label}] collected {len(rows):,} valid polygons", flush=True)
+    return rows
+
+
+WALLONIA_BASE = "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE"
+WALLONIA_SURVEYS = [
+    ("w71", 1971, 1971, "1971", "ORTHO_MAILLAGE_TUILAGE_1971/MapServer/1", "ORTHO_1971", "1971 B&W 1 m Orthophoto Survey"),
+    ("w78", 1978, 1990, "1978–1990", "ORTHO_MAILLAGE_TUILAGE_1978_1990/MapServer/1", "ORTHO_1978_1990", "1978–1990 Color 50 cm Orthophoto Survey"),
+    ("w94", 1994, 2000, "1994–2000", "ORTHO_MAILLAGE_1994_2000/MapServer/0", "ORTHO_1994_2000", "1994–2000 PPNC Color 40 cm Orthophoto Survey"),
+]
+
+_WALLONIA_HUBS = [
+    (50.633, 5.567, "Liège, Belgium"),
+    (50.467, 4.867, "Namur, Belgium"),
+    (50.411, 4.444, "Charleroi, Hainaut"),
+    (50.454, 3.952, "Mons, Hainaut"),
+    (50.606, 3.388, "Tournai, Hainaut"),
+    (50.745, 3.214, "Mouscron, Hainaut"),
+    (50.630, 3.778, "Ath, Hainaut"),
+    (50.579, 4.071, "Soignies, Hainaut"),
+    (50.478, 4.188, "La Louvière, Hainaut"),
+    (50.598, 4.328, "Nivelles & Brabant wallon"),
+    (50.715, 4.399, "Waterloo & Brabant wallon"),
+    (50.717, 4.611, "Wavre & Brabant wallon"),
+    (50.519, 5.239, "Huy & Meuse Valley"),
+    (50.589, 5.862, "Verviers & Pays de Herve"),
+    (50.492, 5.864, "Spa & Ardennes liégeoises"),
+    (50.628, 6.031, "Eupen & Hautes Fagnes"),
+    (50.427, 6.026, "Malmedy & High Fens"),
+    (50.261, 4.912, "Dinant & Meuse Valley"),
+    (50.227, 5.344, "Marche-en-Famenne, Luxembourg"),
+    (50.000, 5.718, "Bastogne & Ardennes"),
+    (49.683, 5.816, "Arlon & Gaume, Luxembourg"),
+    (49.567, 5.533, "Virton & Gaume"),
+    (49.794, 5.067, "Bouillon & Semois Valley"),
+    (50.119, 4.316, "Chimay & Entre-Sambre-et-Meuse"),
+    (50.197, 4.544, "Philippeville & Namur"),
+    (50.684, 5.249, "Waremme & Hesbaye"),
+]
+
+
+def _wallonia_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Wallonia, Belgium"
+    for hlat, hlng, lbl in _WALLONIA_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.64) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.16:
+        return best_lbl
+    if lng < 4.45:
+        return "Hainaut, Wallonia, Belgium"
+    if lat > 50.56 and lng < 5.05:
+        return "Brabant wallon, Belgium"
+    if lat > 50.32 and lng >= 5.15:
+        return "Liège Province, Wallonia, Belgium"
+    if lng < 5.25:
+        return "Namur Province, Wallonia, Belgium"
+    return "Belgian Ardennes, Luxembourg Province"
+
+
+def build_walloniaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[150/157] Building Géoportail de la Wallonie (SPW) — Belgium Historic Orthophotos (1971–2000)...", flush=True)
+    cache_file = (raw_cache / "walloniaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, lo_yr, hi_yr, dlbl, poly_layer, _img_svc, slbl in WALLONIA_SURVEYS:
+            sub = _query_arcgis_by_objectids(
+                f"{WALLONIA_BASE}/{poly_layer}",
+                f"WAL {dlbl}",
+                where="1=1",
+                out_fields="OBJECTID,IMAGE_NAME,DATE_FIRST,DATE_LAST,PROVIDER",
+                batch_size=120,
+                min_fill_ratio=0.80,
+            )
+            for r in sub:
+                a = r["a"]
+                yr = None
+                for fld in ("DATE_FIRST", "DATE_LAST"):
+                    val = a.get(fld)
+                    if isinstance(val, (int, float)) and val != 0:
+                        try:
+                            y = datetime.datetime.fromtimestamp(val / 1000.0, tz=datetime.timezone.utc).year
+                            if lo_yr <= y <= hi_yr:
+                                yr = y
+                                break
+                        except Exception:
+                            pass
+                has_exact_yr = yr is not None
+                if yr is None:
+                    yr = lo_yr if lo_yr == hi_yr else (lo_yr + hi_yr) // 2
+                rows.append({
+                    "rk": rkey,
+                    "id": r["id"],
+                    "nm": clean_str(a.get("IMAGE_NAME"), max_len=44),
+                    "yr": yr,
+                    "dl": str(yr) if has_exact_yr or lo_yr == hi_yr else dlbl,
+                    "sl": slbl,
+                    "lat": r["lat"],
+                    "lng": r["lng"],
+                    "bb": r["bb"],
+                })
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    # Keep only interior tiles (all 4 cardinal grid neighbors present) to eliminate white border nodata edges
+    by_survey: dict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        by_survey[r["rk"]].append(r)
+    filtered_rows: list[dict] = []
+    for rk, sub in by_survey.items():
+        bdeg = 0.05 if rk == "w71" else 0.03
+        filtered_rows.extend(_filter_interior_grid_tiles(sub, bucket_deg=bdeg))
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in filtered_rows:
+        rk = r["rk"]
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (49.48 <= lat <= 50.82 and 2.82 <= lng <= 6.42):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        bbox = _mercator_square_bbox(lat, lng, r["bb"], inset=0.90)
+        yr = int(r["yr"])
+        dlbl = str(r["dl"])
+        slbl = str(r["sl"])
+        place = _wallonia_place(lat, lng)
+        tile_ref = re.sub(r"^ORTHO_\d+(?:_\d+)?_+", "", str(r.get("nm") or "")).strip("_")
+        title_s = clean_str(f"{place} — {dlbl} Historic Orthophoto", max_len=145)
+        ref_txt = f"Tile {tile_ref} · " if tile_ref else ""
+        notes = clean_str(f"{place} · {ref_txt}{slbl} · Service Public de Wallonie (SPW)", max_len=180)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, dlbl, yr, notes, 800, 800, bbox, rk, None])
+
+    url_rules = {}
+    for rkey, _lo, _hi, _dlbl, _poly, img_svc, _slbl in WALLONIA_SURVEYS:
+        srv = f"{WALLONIA_BASE}/{img_svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://geoportail.wallonie.be/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "walloniaaerials",
+        "title": "Géoportail de la Wallonie (SPW) — Belgium Historic Orthophotos (1971–2000)",
+        "shortTitle": "Wallonia Belgium Historic Orthophotos (1971–2000)",
+        "badge": "WAL",
+        "city": "Wallonia, Belgium — Liège, Namur, Charleroi, Mons, Waterloo, Dinant, Bastogne & Tournai",
+        "sourceUrl": "https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE",
+        "publisher": "Service Public de Wallonie (SPW) — Géoportail de la Wallonie",
+        "rights": (
+            "Open historic orthophoto mosaics covering Wallonia across three regional aerial surveys "
+            "(1971 B&W, 1978–1990 color, and 1994–2000 PPNC color), published openly by Service Public de Wallonie."
+        ),
+        "center": [50.32, 4.90],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+MHP_SERVICE = "https://montgomeryplans.org/server/rest/services/Overlays/Assorted_HP_Photos/MapServer/0"
+MHP_IMG_PREFIX = "https://mcatlas.org/tiles/06_HistoricPreservation_PhotoArchives/"
+
+_MHP_COMMUNITIES = [
+    (38.9847, -77.0947, "Bethesda, MD"),
+    (38.9896, -77.0714, "Chevy Chase, MD"),
+    (38.9779, -77.0075, "Takoma Park, MD"),
+    (38.9907, -77.0261, "Silver Spring, MD"),
+    (39.0257, -77.0764, "Kensington, MD"),
+    (39.0376, -77.0933, "Garrett Park, MD"),
+    (38.9662, -77.1394, "Glen Echo, MD"),
+    (39.0840, -77.1528, "Rockville, MD"),
+    (39.1434, -77.2014, "Gaithersburg, MD"),
+    (39.0182, -77.2086, "Potomac, MD"),
+    (39.1459, -77.4169, "Poolesville, MD"),
+    (39.2884, -77.2039, "Damascus, MD"),
+    (39.1532, -77.0669, "Olney, MD"),
+    (39.1501, -77.0286, "Sandy Spring, MD"),
+    (39.1795, -77.0589, "Brookeville, MD"),
+    (39.1859, -77.3164, "Boyds, MD"),
+    (39.2387, -77.2794, "Clarksburg, MD"),
+    (39.1032, -77.2953, "Darnestown, MD"),
+    (39.1732, -77.2717, "Germantown, MD"),
+    (39.0398, -77.0553, "Wheaton, MD"),
+    (39.2087, -77.3769, "Barnesville, MD"),
+    (39.1995, -77.1169, "Laytonsville, MD"),
+]
+
+
+def _mhp_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Montgomery County, MD"
+    for clat, clng, lbl in _MHP_COMMUNITIES:
+        d = ((lat - clat) ** 2 + ((lng - clng) * 0.78) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= 0.065 else "Montgomery County, MD"
+
+
+def _parse_mhp_filename(fname: str) -> tuple[str, int | None, str]:
+    """Parse Montgomery HP slide filename into (clean_title, year_or_none, date_label)."""
+    stem = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", fname).strip()
+    stem = re.sub(r"_img\d+[A-Za-z0-9-]*$", "", stem, flags=re.I).strip("_ ")
+    parts = [p.strip() for p in stem.split("_") if p.strip()]
+
+    year = None
+    date_label = "1970s–2002"
+
+    # Extract date ONLY from final date token (never from Atlas site codes like 12-21 or 11-24)
+    if parts:
+        dt_tok = parts[-1]
+        if re.fullmatch(r"NO\s*DATE|ND|N\.?D\.?|UNDATED", dt_tok, re.I):
+            parts.pop()
+        else:
+            m4 = re.search(r"\b(19[6-9]\d|200[0-4])\b", dt_tok)
+            m_bldg = re.search(r"\b(18\d\d|19[0-5]\d)\b", dt_tok)
+            m_post = re.search(r"\b(200[5-9]|20[12]\d)\b", dt_tok)
+            m_mmyy = re.fullmatch(r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|[01]?\d)[-./](\d{2})", dt_tok, re.I)
+            m_mdyy = re.fullmatch(r"\d{1,2}[-./]\d{1,2}[-./](\d{2})", dt_tok)
+            m_mon = re.fullmatch(r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*", dt_tok, re.I)
+            if m_post:
+                return ("", 9999, "")
+            elif m4:
+                year = int(m4.group(1))
+                date_label = dt_tok if len(dt_tok) <= 18 else str(year)
+                parts.pop()
+            elif m_bldg:
+                # Pre-1960 year in final token is the building's construction date, not the 35mm slide photo date
+                parts.pop()
+            elif m_mmyy or m_mdyy:
+                yy = int((m_mmyy or m_mdyy).group(1))
+                if yy <= 4 or yy >= 60:
+                    y_full = (2000 + yy) if yy <= 4 else (1900 + yy)
+                    if 1960 <= y_full <= 2004:
+                        year = y_full
+                        date_label = dt_tok if len(dt_tok) <= 18 else str(year)
+                parts.pop()
+            elif m_mon:
+                parts.pop()
+
+    # Drop generic/internal Atlas area & site code prefixes while preserving meaningful titles
+    cleaned = []
+    for idx, p in enumerate(parts):
+        if re.fullmatch(r"NO\s*(?:ADDR|AREA|SITE|NAME|TITLE|DESC|DATA)", p, re.I):
+            continue
+        if idx == 0 and re.fullmatch(
+            r"PA\s*\d+(?:[A-Za-z]?|-\d+[A-Za-z]?)|Loose\s+Slides?|Architecture of Montgomery County|Assorted|HP\d*|Misc",
+            p,
+            re.I,
+        ):
+            continue
+        if idx <= 2 and re.fullmatch(r"\d{1,3}[-/]\d{1,3}[A-Za-z]?|\d{1,4}", p):
+            continue
+        cleaned.append(p)
+
+    # Merge cleaned tokens nicely: Subject — Address when both present
+    cleaned = [re.sub(r"\s+", " ", c).strip(" -,;:") for c in cleaned if c.strip(" -,;:")]
+    if len(cleaned) >= 2 and re.match(r"^\d+\s+[A-Za-z]", cleaned[0]):
+        # First token is street address, remaining tokens are subject
+        addr = cleaned[0]
+        subj = " — ".join(cleaned[1:])
+        if re.fullmatch(r"\(\d{4}s?\)", subj):
+            title = f"{addr} {subj}"
+        else:
+            title = f"{subj} ({addr})"
+    elif cleaned:
+        title = " — ".join(cleaned)
+    else:
+        title = "Historic Preservation 35mm Slide"
+
+    title = re.sub(r"\bw-([a-z])", r"with \1", title)
+    return (title, year, date_label)
+
+
+def build_montgomeryhp(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[151/157] Building Montgomery Planning — Historic Preservation 35mm Slide Archive (1961–2003)...", flush=True)
+    cache_file = (raw_cache / "montgomeryhp_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        offset = 0
+        page_size = 2000
+        while True:
+            q = urllib.parse.urlencode({
+                "where": "1=1",
+                "outFields": "OBJECTID,PIC_URL",
+                "outSR": "4326",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "f": "json",
+            })
+            req = urllib.request.Request(f"{MHP_SERVICE}/query?{q}", headers={"User-Agent": APP_USER_AGENT})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            feats = data.get("features") or []
+            if not feats:
+                break
+            for f in feats:
+                g = f.get("geometry") or {}
+                a = f.get("attributes") or {}
+                x, y = g.get("x"), g.get("y")
+                pic = str(a.get("PIC_URL") or "").strip()
+                oid = a.get("OBJECTID")
+                if x is None or y is None or not pic or oid is None:
+                    continue
+                # Exclude the Fairfax VA fallback dummy centroid (~10,874 unlocated NO ADDR slides)
+                if abs(float(y) - 38.929095) < 0.0025 and abs(float(x) - (-77.394881)) < 0.0025:
+                    continue
+                if not (38.93 <= float(y) <= 39.36 and -77.54 <= float(x) <= -76.88):
+                    continue
+                rows.append({"id": int(oid), "lat": float(y), "lng": float(x), "u": pic})
+            print(f"    [MHP] fetched offset={offset:,} (+{len(feats):,} raw, {len(rows):,} geolocated)", flush=True)
+            if not data.get("exceededTransferLimit") and len(feats) < page_size:
+                break
+            offset += len(feats)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        oid = int(r["id"])
+        pid = f"mhp_{oid}"
+        if pid in seen:
+            continue
+        pic = r["u"]
+        if pic.startswith("http://mcatlas.org/"):
+            pic = "https://" + pic[len("http://"):]
+        if not pic.startswith(MHP_IMG_PREFIX):
+            continue
+        rel = pic[len(MHP_IMG_PREFIX):].lstrip("/")
+        if not rel or not re.search(r"\.(?:jpe?g|png|webp)$", rel, re.I):
+            continue
+        fname = rel.split("/")[-1]
+        title_raw, yr, dlbl = _parse_mhp_filename(fname)
+        if yr is not None and yr > 2004:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        place = _mhp_place(lat, lng)
+        title_s = clean_str(title_raw, max_len=148) or f"Historic Slide — {place}"
+        notes = clean_str(f"{place} · 35mm Archival Slide · Montgomery County Planning Historic Preservation", max_len=180)
+        enc_rel = urllib.parse.quote(rel, safe="/:%")
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, dlbl, yr, notes, 1000, 700, enc_rel, "hp", None])
+
+    url_rules = {
+        "hp": {
+            "thumb": f"{MHP_IMG_PREFIX}{{v0}}",
+            "preview": f"{MHP_IMG_PREFIX}{{v0}}",
+            "full": f"{MHP_IMG_PREFIX}{{v0}}",
+            "page": "https://montgomeryplanning.org/planning/historic/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "montgomeryhp",
+        "title": "Montgomery Planning — Historic Preservation 35mm Slide Archive (1961–2003)",
+        "shortTitle": "Montgomery County MD Historic Slides (1961–2003)",
+        "badge": "MHP",
+        "city": "Montgomery County, Maryland — Bethesda, Takoma Park, Rockville, Silver Spring, Glen Echo & Poolesville",
+        "sourceUrl": MHP_SERVICE,
+        "publisher": "Montgomery County Planning Department — Historic Preservation Office (M-NCPPC)",
+        "rights": (
+            "Digitized 35mm archival slides and historic architectural survey photographs across Montgomery County, Maryland "
+            "(1961–2003), published openly by the Montgomery County Planning Department."
+        ),
+        "center": [39.11, -77.16],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+GREENVILLE_BASE = "https://www.gcgis.org/arcgisim/rest/services/Imagery"
+_GREENVILLE_HUBS = [
+    (34.8526, -82.3940, "Downtown Greenville, SC"),
+    (34.9387, -82.2271, "Greer, SC"),
+    (34.7787, -82.3101, "Mauldin, SC"),
+    (34.7371, -82.2543, "Simpsonville, SC"),
+    (34.6935, -82.2001, "Fountain Inn, SC"),
+    (34.9679, -82.4432, "Travelers Rest, SC"),
+    (34.8893, -82.4540, "Berea & West Greenville, SC"),
+    (34.9204, -82.3107, "Taylors & Wade Hampton, SC"),
+    (34.8051, -82.2382, "Five Forks, SC"),
+    (35.0332, -82.5015, "Marietta & Slater, SC"),
+    (35.1065, -82.6251, "Caesar's Head & Blue Ridge Escarpment, SC"),
+    (35.1462, -82.3712, "Gowensville & Northern Greenville County, SC"),
+    (34.6029, -82.3390, "Fork Shoals & Southern Greenville County, SC"),
+    (34.7254, -82.3735, "Piedmont & Saluda River, SC"),
+]
+
+
+def _greenville_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Greenville County, SC"
+    for hlat, hlng, lbl in _GREENVILLE_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.82) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.085:
+        return best_lbl
+    if lat >= 35.02:
+        return "Blue Ridge Foothills, Greenville County, SC"
+    if lat <= 34.68:
+        return "Southern Greenville County, SC"
+    return "Greenville County, SC"
+
+
+def build_greenvillesc(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[152/157] Building Greenville County GIS — Upstate South Carolina Historic Aerials (1989 & 2003)...", flush=True)
+    cache_file = (raw_cache / "greenvillesc_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows89 = _query_arcgis_imageserver_oid(
+            f"{GREENVILLE_BASE}/HIST1989/ImageServer",
+            "GSC 1989",
+            out_fields="OBJECTID,Name,Category",
+            page_size=500,
+            min_fill_ratio=0.70,
+        )
+        rows03 = _query_arcgis_imageserver_oid(
+            f"{GREENVILLE_BASE}/ORTHO2003/ImageServer",
+            "GSC 2003",
+            out_fields="OBJECTID,Name,Category",
+            page_size=1000,
+            min_fill_ratio=0.70,
+        )
+        raw = {"1989": rows89, "2003": rows03}
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+
+    # 1. All interior 1989 1.55 km x 1.55 km B&W survey tiles (exclude outer county-edge nodata tiles)
+    for r in _filter_interior_grid_tiles(raw["1989"], bucket_deg=0.025):
+        oid = int(r["id"])
+        pid = f"g89_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (34.45 <= lat <= 35.25 and -82.80 <= lng <= -82.05):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        bbox = _mercator_square_bbox(lat, lng, r["bb"], inset=0.95)
+        place = _greenville_place(lat, lng)
+        nm = str(r.get("nm") or "").strip()
+        title_s = clean_str(f"{place} — 1989 Historic Aerial", max_len=145)
+        ref_txt = f"Tile {nm} · " if nm else ""
+        notes = clean_str(f"{place} · {ref_txt}1989 B&W Orthophoto Survey · Greenville County GIS", max_len=180)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, "1989", 1989, notes, 800, 800, bbox, "g89", None])
+
+    # 2. Group 16,480 tiny 0.39 km 2003 6-inch tiles into interior 2x2 (~0.78 km) macro-tiles (full 4 subtiles + 4 cardinal neighbors)
+    cells: dict[tuple[int, int], list[dict]] = defaultdict(list)
+    dlat_cell, dlng_cell = 0.0070, 0.0084
+    for r in raw["2003"]:
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (34.45 <= lat <= 35.25 and -82.80 <= lng <= -82.05):
+            continue
+        gx = int(math.floor((lng + 83.0) / dlng_cell))
+        gy = int(math.floor((lat - 34.4) / dlat_cell))
+        cells[(gx, gy)].append(r)
+
+    full_cells = {k for k, v in cells.items() if len(v) >= 4}
+    for (gx, gy), items in sorted(cells.items()):
+        if (gx, gy) not in full_cells:
+            continue
+        if not all((gx + dx, gy + dy) in full_cells for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            continue
+        xs0, ys0, xs1, ys1 = [], [], [], []
+        for it in items:
+            p = [float(v) for v in it["bb"].split(",")]
+            xs0.append(p[0]); ys0.append(p[1]); xs1.append(p[2]); ys1.append(p[3])
+        lat = (min(ys0) + max(ys1)) * 0.5
+        lng = (min(xs0) + max(xs1)) * 0.5
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        union_bb = f"{min(xs0):.5f},{min(ys0):.5f},{max(xs1):.5f},{max(ys1):.5f}"
+        bbox = _mercator_square_bbox(lat, lng, union_bb, inset=0.96)
+        pid = f"g03_{gx}_{gy}"
+        if pid in seen:
+            continue
+        place = _greenville_place(lat, lng)
+        title_s = clean_str(f"{place} — 2003 Color Orthophoto", max_len=145)
+        notes = clean_str(f"{place} · 2003 6-inch Color Orthophoto Survey · Greenville County GIS", max_len=180)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, "2003", 2003, notes, 800, 800, bbox, "g03", None])
+
+    url_rules = {
+        "g89": {
+            "thumb": f"{GREENVILLE_BASE}/HIST1989/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{GREENVILLE_BASE}/HIST1989/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{GREENVILLE_BASE}/HIST1989/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.gcgis.org/",
+        },
+        "g03": {
+            "thumb": f"{GREENVILLE_BASE}/ORTHO2003/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{GREENVILLE_BASE}/ORTHO2003/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{GREENVILLE_BASE}/ORTHO2003/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.gcgis.org/",
+        },
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "greenvillesc",
+        "title": "Greenville County GIS — Upstate South Carolina Historic Aerials (1989 & 2003)",
+        "shortTitle": "Greenville County SC Historic Aerials (1989–2003)",
+        "badge": "GSC",
+        "city": "Greenville County, South Carolina — Greenville, Greer, Mauldin, Simpsonville, Travelers Rest & Blue Ridge Foothills",
+        "sourceUrl": GREENVILLE_BASE,
+        "publisher": "Greenville County Geographic Information Systems (GCGIS)",
+        "rights": (
+            "Countywide historical aerial orthophoto surveys of Greenville County and Upstate South Carolina "
+            "(1989 B&W and 2003 6-inch color), published openly by Greenville County GIS."
+        ),
+        "center": [34.87, -82.38],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+LINCOLN_BASE = "https://gis.lincoln.ne.gov/image/rest/services/Aerials"
+LINCOLN_SERVICES = [
+    ("l41", 1941, "1941", "Aerial1941", "1941 B&W Historic Aerial Survey"),
+    ("l57", 1957, "1957", "Aerial1957", "1957 B&W Lancaster County Aerial Survey"),
+    ("l64", 1964, "1964", "Aerial1964", "1964 B&W Historic Aerial Survey"),
+    ("l93", 1993, "1993", "Aerial1993", "1993 B&W Orthophoto Survey"),
+    ("l97", 1997, "1997", "Aerial1997", "1997 B&W Orthophoto Survey"),
+    ("l99", 1999, "1999", "Aerial1999", "1999 Orthophoto Survey"),
+    ("l02", 2002, "2002", "Aerial2002", "2002 Color Orthophoto Survey"),
+]
+
+_LINCOLN_HUBS = [
+    (40.8136, -96.7026, "Downtown Lincoln & Haymarket, NE"),
+    (40.8202, -96.7005, "UNL & Central Lincoln, NE"),
+    (40.8297, -96.6660, "East Campus & University Place, Lincoln, NE"),
+    (40.8586, -96.6336, "Havelock & Northeast Lincoln, NE"),
+    (40.8510, -96.7592, "Lincoln Airport & Air Park, NE"),
+    (40.7689, -96.6850, "South Lincoln & Country Club, NE"),
+    (40.7600, -96.7300, "Wilderness Park & Southwest Lincoln, NE"),
+    (40.9153, -96.5292, "Waverly, NE"),
+    (40.6219, -96.6289, "Hickman, NE"),
+    (40.9078, -96.8639, "Malcolm, NE"),
+    (40.6808, -96.5072, "Bennet, NE"),
+    (40.9564, -96.7833, "Raymond, NE"),
+    (40.7378, -96.8439, "Denton, NE"),
+    (40.5381, -96.7867, "Hallam & Southern Lancaster County, NE"),
+    (40.5381, -96.5789, "Firth & Panama, NE"),
+]
+
+
+def _lincoln_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Lancaster County, NE"
+    for hlat, hlng, lbl in _LINCOLN_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.76) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.065:
+        return best_lbl
+    if lat >= 40.92:
+        return "Northern Lancaster County, NE"
+    if lat <= 40.65:
+        return "Southern Lancaster County, NE"
+    return "Lincoln & Lancaster County, NE"
+
+
+def build_lincolnne(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[153/157] Building City of Lincoln & Lancaster County GIS — Nebraska Historic Aerials (1941–2002)...", flush=True)
+    cache_file = (raw_cache / "lincolnne_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in LINCOLN_SERVICES:
+            sub = _query_arcgis_imageserver_oid(
+                f"{LINCOLN_BASE}/{svc}/ImageServer",
+                f"LNE {dlbl}",
+                out_fields="OBJECTID,Name,Category",
+                page_size=250,
+                min_fill_ratio=0.45,
+            )
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["dl"] = dlbl
+                r["sl"] = slbl
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (40.48 <= lat <= 41.10 and -97.00 <= lng <= -96.40):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        yr = int(r["yr"])
+        inset = 0.88 if yr <= 1964 else 0.94
+        bbox = _mercator_square_bbox(lat, lng, r["bb"], inset=inset)
+        dlbl = str(r["dl"])
+        slbl = str(r["sl"])
+        place = _lincoln_place(lat, lng)
+        nm = str(r.get("nm") or "").strip()
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        ref_txt = f"Frame {nm} · " if nm else ""
+        notes = clean_str(f"{place} · {ref_txt}{slbl} · City of Lincoln & Lancaster County GIS", max_len=180)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, dlbl, yr, notes, 800, 800, bbox, rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in LINCOLN_SERVICES:
+        srv = f"{LINCOLN_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.lincoln.ne.gov/City/Departments/LTU/GIS",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "lincolnne",
+        "title": "City of Lincoln & Lancaster County GIS — Nebraska Historic Aerials (1941–2002)",
+        "shortTitle": "Lincoln & Lancaster County NE Aerials (1941–2002)",
+        "badge": "LNE",
+        "city": "Lincoln & Lancaster County, Nebraska — Downtown Lincoln, UNL, Havelock, Waverly, Hickman & Malcolm",
+        "sourceUrl": LINCOLN_BASE,
+        "publisher": "City of Lincoln & Lancaster County Geographic Information Systems",
+        "rights": (
+            "Seven multi-decade historical aerial photography surveys across Lincoln and Lancaster County, Nebraska "
+            "(1941, 1957, 1964, 1993, 1997, 1999, and 2002), published openly by Lincoln-Lancaster County GIS."
+        ),
+        "center": [40.81, -96.69],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+BRAZOS_BASE = "https://maps.bryantx.gov/image/rest/services/Imagery"
+BRAZOS_SERVICES = [
+    ("b36", 1936, "1936", "BRAZOS_1936_cached", "1936 B&W Historic Aerial Survey"),
+    ("b40", 1940, "1940", "BRAZOS_1940_cached", "1940 USDA B&W Aerial Survey"),
+    ("b64", 1964, "1964", "BRAZOS_1964_cached", "1964 B&W Historic Aerial Survey"),
+    ("b71", 1971, "1971", "BRAZOS_1971_cached", "1971 B&W Historic Aerial Survey"),
+    ("b73", 1973, "1973", "BRAZOS_1973_cached", "1973 B&W Historic Aerial Survey"),
+    ("b79", 1979, "1979", "BRAZOS_1979", "1979 B&W Historic Aerial Survey"),
+    ("b88", 1988, "1988", "BRAZOS_1988_cached", "1988 B&W Historic Aerial Survey"),
+]
+
+_BRAZOS_HUBS = [
+    (30.6744, -96.3700, "Downtown Bryan, TX"),
+    (30.6187, -96.3365, "Texas A&M & College Station, TX"),
+    (30.5886, -96.3638, "Easterwood & West College Station, TX"),
+    (30.7156, -96.3314, "North Bryan & Coulter Field, TX"),
+    (30.7935, -96.2669, "Kurten & Northeast Brazos County, TX"),
+    (30.5335, -96.3016, "Wellborn & South College Station, TX"),
+    (30.4649, -96.2044, "Millican & Navasota Valley, TX"),
+    (30.6300, -96.4750, "Brazos River Valley, TX"),
+    (30.8650, -96.4250, "Benchley & Northern Brazos County, TX"),
+]
+
+
+def _brazos_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Brazos County, TX"
+    for hlat, hlng, lbl in _BRAZOS_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.86) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.085:
+        return best_lbl
+    if lat >= 30.76:
+        return "Northern Brazos County, TX"
+    if lat <= 30.50:
+        return "Southern Brazos County, TX"
+    return "Bryan–College Station, Brazos County, TX"
+
+
+def build_brazostx(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[154/157] Building City of Bryan / Brazos County GIS — Texas Historic Aerials (1936–1988)...", flush=True)
+    cache_file = (raw_cache / "brazostx_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in BRAZOS_SERVICES:
+            sub = _query_arcgis_imageserver_oid(
+                f"{BRAZOS_BASE}/{svc}/ImageServer",
+                f"BRZ {dlbl}",
+                out_fields="OBJECTID,Name,Category",
+                page_size=250,
+                min_fill_ratio=0.45,
+            )
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["dl"] = dlbl
+                r["sl"] = slbl
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (30.30 <= lat <= 31.05 and -96.70 <= lng <= -96.00):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        yr = int(r["yr"])
+        inset = 0.88 if yr <= 1973 else 0.92
+        bbox = _mercator_square_bbox(lat, lng, r["bb"], inset=inset)
+        dlbl = str(r["dl"])
+        slbl = str(r["sl"])
+        place = _brazos_place(lat, lng)
+        nm = str(r.get("nm") or "").strip()
+        if nm.lower().startswith("band_"):
+            nm = ""
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        ref_txt = f"Frame {nm} · " if nm else ""
+        notes = clean_str(f"{place} · {ref_txt}{slbl} · City of Bryan & Brazos County GIS", max_len=180)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, dlbl, yr, notes, 800, 800, bbox, rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in BRAZOS_SERVICES:
+        srv = f"{BRAZOS_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.bryantx.gov/geographic-information-systems/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "brazostx",
+        "title": "City of Bryan / Brazos County GIS — Texas Historic Aerials (1936–1988)",
+        "shortTitle": "Bryan–College Station TX Aerials (1936–1988)",
+        "badge": "BRZ",
+        "city": "Brazos County, Texas — Bryan, College Station, Texas A&M, Wellborn, Kurten & Brazos River Valley",
+        "sourceUrl": BRAZOS_BASE,
+        "publisher": "City of Bryan & Brazos County Geographic Information Systems",
+        "rights": (
+            "Seven pre-1990 historical B&W aerial photography surveys covering Bryan, College Station, Texas A&M, "
+            "and Brazos County (1936, 1940, 1964, 1971, 1973, 1979, and 1988), published openly by City of Bryan GIS."
+        ),
+        "center": [30.65, -96.34],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+JEFFERSON_BASE = "https://jpgis.jeffparish.net/imagery/rest/services/AERIALS"
+JEFFERSON_SERVICES = [
+    ("j95", 1995, "1995", "AERIALS_1995_IMG", "1995 Pre-Katrina Orthophoto Survey"),
+    ("j00", 2000, "2000", "AERIALS_2000_IMG", "2000 Pre-Katrina Color Orthophoto Survey"),
+    ("j03", 2003, "2003", "AERIALS_2003_IMG", "2003 Pre-Katrina Color Orthophoto Survey"),
+]
+
+_JEFFERSON_HUBS = [
+    (29.9941, -90.1778, "Metairie & Lake Pontchartrain, LA"),
+    (29.9941, -90.2417, "Kenner & New Orleans Airport, LA"),
+    (29.9410, -90.2034, "Harahan & River Ridge, LA"),
+    (29.9635, -90.1650, "Old Jefferson & Elmwood, LA"),
+    (29.9146, -90.0539, "Gretna & Mississippi River, LA"),
+    (29.9035, -90.0773, "Harvey & Terrytown, LA"),
+    (29.8994, -90.1003, "Marrero, LA"),
+    (29.9060, -90.1423, "Westwego, LA"),
+    (29.9122, -90.2037, "Avondale & Bridge City, LA"),
+    (29.7366, -90.1112, "Jean Lafitte & Barataria, LA"),
+    (29.2366, -89.9873, "Grand Isle & Gulf Coast, LA"),
+]
+
+
+def _jefferson_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Jefferson Parish, Greater New Orleans, LA"
+    for hlat, hlng, lbl in _JEFFERSON_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.87) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.065:
+        return best_lbl
+    if lat < 29.45:
+        return "Grand Isle & Barataria Bay, LA"
+    if lat < 29.82:
+        return "Barataria Basin, Jefferson Parish, LA"
+    return "Jefferson Parish, Greater New Orleans, LA"
+
+
+def build_jeffersonla(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[155/157] Building Jefferson Parish GIS — Pre-Katrina Greater New Orleans Historic Aerials (1995–2003)...", flush=True)
+    cache_file = (raw_cache / "jeffersonla_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in JEFFERSON_SERVICES:
+            sub = _query_arcgis_by_objectids(
+                f"{JEFFERSON_BASE}/{svc}/ImageServer",
+                f"JLA {dlbl}",
+                where="CATEGORY=1",
+                out_fields="OBJECTID,NAME,CATEGORY",
+                batch_size=80,
+                min_fill_ratio=0.55,
+            )
+            for r in sub:
+                a = r["a"]
+                nm = a.get("NAME") or a.get("Name") or a.get("name") or ""
+                rows.append({
+                    "rk": rkey,
+                    "id": r["id"],
+                    "nm": clean_str(nm, max_len=40),
+                    "yr": yr,
+                    "dl": dlbl,
+                    "sl": slbl,
+                    "lat": r["lat"],
+                    "lng": r["lng"],
+                    "bb": r["bb"],
+                })
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (29.15 <= lat <= 30.12 and -90.40 <= lng <= -89.85):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        bbox = _mercator_square_bbox(lat, lng, r["bb"], inset=0.94)
+        yr = int(r["yr"])
+        dlbl = str(r["dl"])
+        slbl = str(r["sl"])
+        place = _jefferson_place(lat, lng)
+        nm = str(r.get("nm") or "").strip()
+        title_s = clean_str(f"{place} — {dlbl} Pre-Katrina Aerial", max_len=145)
+        ref_txt = f"Tile {nm} · " if nm else ""
+        notes = clean_str(f"{place} · {ref_txt}{slbl} · Jefferson Parish GIS", max_len=180)
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, dlbl, yr, notes, 800, 800, bbox, rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in JEFFERSON_SERVICES:
+        srv = f"{JEFFERSON_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.jeffparish.gov/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "jeffersonla",
+        "title": "Jefferson Parish GIS — Pre-Katrina Greater New Orleans Historic Aerials (1995–2003)",
+        "shortTitle": "Greater New Orleans Pre-Katrina Aerials (1995–2003)",
+        "badge": "JLA",
+        "city": "Jefferson Parish, Greater New Orleans, Louisiana — Metairie, Kenner, Gretna, Harvey, Barataria & Grand Isle",
+        "sourceUrl": JEFFERSON_BASE,
+        "publisher": "Jefferson Parish Geographic Information Systems (JPGIS)",
+        "rights": (
+            "Pre-Hurricane Katrina aerial orthophoto surveys (1995, 2000, and 2003) across Metairie, Kenner, "
+            "West Bank, Barataria Basin, and Grand Isle, published openly by Jefferson Parish GIS."
+        ),
+        "center": [29.88, -90.14],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+_QHR_HUBS = [
+    (-27.4698, 153.0251, "Brisbane, Queensland"),
+    (-19.2590, 146.8169, "Townsville, Queensland"),
+    (-16.9186, 145.7781, "Cairns, Queensland"),
+    (-23.3791, 150.5100, "Rockhampton, Queensland"),
+    (-27.5598, 151.9507, "Toowoomba, Queensland"),
+    (-27.6167, 152.7667, "Ipswich, Queensland"),
+    (-25.5372, 152.7019, "Maryborough, Queensland"),
+    (-24.8661, 152.3489, "Bundaberg, Queensland"),
+    (-21.1411, 149.1860, "Mackay, Queensland"),
+    (-20.0769, 146.2614, "Charters Towers, Queensland"),
+    (-20.7256, 139.4927, "Mount Isa, Queensland"),
+    (-15.4758, 145.2471, "Cooktown, Queensland"),
+    (-28.2153, 152.0353, "Warwick, Queensland"),
+    (-26.1897, 152.6657, "Gympie, Queensland"),
+    (-28.0167, 153.4000, "Gold Coast, Queensland"),
+    (-26.6500, 153.0667, "Sunshine Coast, Queensland"),
+    (-17.6706, 141.0792, "Normanton & Gulf Country, Queensland"),
+    (-23.4422, 144.2489, "Longreach & Outback Queensland"),
+    (-26.5733, 148.7869, "Roma & Darling Downs, Queensland"),
+]
+
+
+def _qhr_place(lat: float, lng: float, _desc: str) -> str:
+    best_d = 999.0
+    best_lbl = "Queensland, Australia"
+    for hlat, hlng, lbl in _QHR_HUBS:
+        d = ((lat - hlat) ** 2 + (lng - hlng) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.65:
+        return best_lbl
+    if lat > -18.5:
+        return "Far North Queensland, Australia"
+    if lng < 146.0:
+        return "Outback Queensland, Australia"
+    if lat > -24.5:
+        return "Central Queensland, Australia"
+    return "South East Queensland, Australia"
+
+
+def _qhr_clean_title(raw_t: str, _desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t + " " + cats):
+        return (None, "")
+    if re.match(r"^\d{4}\s+playshed\b", raw_t, re.I):
+        return (None, "")
+    t = re.sub(r"\s*\((?:18\d\d|19\d\d|200[0-4])\)\s*$", "", raw_t).strip()
+    t = re.sub(r",\s*(?:18\d\d|19\d\d|200[0-4])\s*$", "", t).strip()
+    t = re.sub(r"\s*\(QHR\s*\d+\)\s*", " ", t, flags=re.I).strip()
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_qhrqueensland(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="156/157",
+        slug="qhrqueensland",
+        title="Queensland Heritage Register — Historic Queensland Places (1964–2004)",
+        short_title="Queensland Heritage Register (1964–2004)",
+        badge="QHR",
+        city="Queensland, Australia — Brisbane, Townsville, Cairns, Rockhampton, Toowoomba, Charters Towers & Outback",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_the_Queensland_Heritage_Register",
+        publisher="State of Queensland (Department of Environment, Science and Innovation) via Wikimedia Commons",
+        rights=(
+            "Geolocated pre-2005 architectural and heritage survey photographs from the Queensland Heritage Register "
+            "(1964–2004, CC BY 3.0 AU) via Wikimedia Commons."
+        ),
+        center=[-23.5, 147.8],
+        zoom=5,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from the Queensland Heritage Register" nearcoord:20000km,0,0', 3000),
+        ],
+        place_fn=_qhr_place,
+        institution_label="Queensland Heritage Register",
+        title_clean_fn=_qhr_clean_title,
+        prefer_desc_date=False,
+        allow_undated_match_re=None,
+        reject_modern_exif=True,
+        min_year=1850,
+        max_year=2004,
+        pace_sec=0.14,
+    )
+
+
+CHARTRES_LAYER = (
+    "https://services9.arcgis.com/LdgARIbBHgoBPTKs/arcgis/rest/services/"
+    "survey123_281d9d999062492dbe74f529219c7e1a/FeatureServer/0"
+)
+_CHARTRES_MODERN_RE = re.compile(
+    r"^(?:IMG_|PXL_|DSC_|DCIM|202\d|201\d|photo_?20)|actuel|comparaison|\b202[0-6]\b",
+    re.I,
+)
+_CHARTRES_ABBR = [
+    (r"^Bd\b", "Boulevard"),
+    (r"^Pl\b", "Place"),
+    (r"^Fbg\b", "Faubourg"),
+    (r"^Fg\b", "Faubourg"),
+    (r"^Av\b", "Avenue"),
+    (r"^Sq\b", "Square"),
+    (r"^Carref\b", "Carrefour"),
+    (r"^Imp\b", "Impasse"),
+    (r"^Quai\b", "Quai"),
+    (r"^Porte\b", "Porte"),
+    (r"^Vue\b", "Vue"),
+    (r"\bSt-", "Saint-"),
+    (r"\bSte-", "Sainte-"),
+    (r"\bSt\b", "Saint"),
+    (r"\bSte\b", "Sainte"),
+    (r"\bfg-", "du Faubourg "),
+]
+
+
+def _chartres_clean_title(fname: str) -> str:
+    stem = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", fname).strip()
+    # Remove trailing duplicate/index numbers like _1, -369, (1)
+    stem = re.sub(r"\s*\(\d+\)\s*$", "", stem)
+    stem = re.sub(r"[_-]\d{1,4}$", "", stem)
+    stem = stem.replace("_", " ").strip(" -")
+    # Convert hyphenated slugs (when mostly lowercase) to spaces while keeping Saint-X / Hotel-Dieu
+    if " " not in stem and "-" in stem:
+        stem = re.sub(r"(?<!St)(?<!Ste)(?<!Saint)(?<!Sainte)-", " ", stem)
+    for pat, repl in _CHARTRES_ABBR:
+        stem = re.sub(pat, repl, stem, flags=re.I)
+    # Polish common Chartres street names
+    stem = re.sub(r"^Rue ([a-zà-ÿ])", lambda m: "Rue " + m.group(1).upper(), stem)
+    stem = re.sub(r"^Boulevard ([A-Za-zÀ-ÿ])", lambda m: "Boulevard " + m.group(1).upper(), stem)
+    stem = re.sub(r"^Place ([A-Za-zÀ-ÿ])", lambda m: "Place " + m.group(1).upper(), stem)
+    stem = re.sub(r"^Faubourg ([A-Za-zÀ-ÿ])", lambda m: "Faubourg " + m.group(1).upper(), stem)
+    stem = re.sub(r"\bhotel dieu\b", "Hôtel-Dieu", stem, flags=re.I)
+    stem = re.sub(r"\bcathedrale\b", "Cathédrale", stem, flags=re.I)
+    stem = re.sub(r"\bmarche\b", "Marché", stem, flags=re.I)
+    stem = re.sub(r"\bcloître\b|\bcloitre\b", "Cloître", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-andre\b", "Saint-André", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-cheron\b", "Saint-Chéron", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-brice\b", "Saint-Brice", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-jean\b", "Saint-Jean", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-pierre\b", "Saint-Pierre", stem, flags=re.I)
+    stem = re.sub(r"\bSainte-foy\b", "Sainte-Foy", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-aignan\b", "Saint-Aignan", stem, flags=re.I)
+    stem = re.sub(r"\bSaint-michel\b", "Saint-Michel", stem, flags=re.I)
+    stem = re.sub(r"\bPlace Gare\b", "Place de la Gare", stem, flags=re.I)
+    stem = re.sub(r"\bdassises\b", "d'Assises", stem, flags=re.I)
+    stem = re.sub(r"\bentree\b", "Entrée", stem, flags=re.I)
+    stem = re.sub(r"\s+", " ", stem).strip(" -,;:")
+    if stem and stem[0].islower():
+        stem = stem[0].upper() + stem[1:]
+    if not stem:
+        return "Vue ancienne de Chartres"
+    if "chartres" not in stem.lower():
+        return f"{stem}, Chartres"
+    return stem
+
+
+def build_chartrespostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[157/157] Building Chartres Métropole — Vintage Postcards of Chartres (1900s–1930s)...", flush=True)
+    cache_file = (raw_cache / "chartrespostcards_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        q = urllib.parse.urlencode({
+            "where": "1=1",
+            "outFields": "objectid",
+            "outSR": "4326",
+            "resultRecordCount": "2000",
+            "f": "json",
+        })
+        req = urllib.request.Request(f"{CHARTRES_LAYER}/query?{q}", headers={"User-Agent": APP_USER_AGENT})
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            feats = json.loads(resp.read().decode("utf-8", errors="replace")).get("features") or []
+        coords_by_oid = {}
+        for f in feats:
+            g = f.get("geometry") or {}
+            oid = (f.get("attributes") or {}).get("objectid")
+            if oid is None or g.get("x") is None or g.get("y") is None:
+                continue
+            coords_by_oid[int(oid)] = (float(g["y"]), float(g["x"]))
+        oids = sorted(coords_by_oid.keys())
+        rows = []
+        for i in range(0, len(oids), 60):
+            batch = oids[i : i + 60]
+            aq = urllib.parse.urlencode({"objectIds": ",".join(str(x) for x in batch), "f": "json"})
+            areq = urllib.request.Request(f"{CHARTRES_LAYER}/queryAttachments?{aq}", headers={"User-Agent": APP_USER_AGENT})
+            with urllib.request.urlopen(areq, timeout=45) as resp:
+                att_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            for grp in att_data.get("attachmentGroups") or []:
+                oid = int(grp["parentObjectId"])
+                lat, lng = coords_by_oid[oid]
+                for info in grp.get("attachmentInfos") or []:
+                    ctype = str(info.get("contentType") or "").lower()
+                    if not ctype.startswith("image/"):
+                        continue
+                    rows.append({
+                        "oid": oid,
+                        "aid": int(info["id"]),
+                        "nm": str(info.get("name") or "").strip(),
+                        "sz": int(info.get("size") or 0),
+                        "lat": lat,
+                        "lng": lng,
+                    })
+        print(f"    [CHR] fetched {len(coords_by_oid):,} points and {len(rows):,} image attachments", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        oid, aid = int(r["oid"]), int(r["aid"])
+        pid = f"chr_{oid}_{aid}"
+        if pid in seen:
+            continue
+        nm = r["nm"]
+        if not nm or _CHARTRES_MODERN_RE.search(nm):
+            continue
+        if int(r.get("sz") or 0) < 15000:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (48.35 <= lat <= 48.55 and 1.35 <= lng <= 1.65):
+            continue
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        title_s = clean_str(_chartres_clean_title(nm), max_len=145)
+        notes = clean_str("Chartres, Eure-et-Loir, France · Belle Époque Vintage Postcard · Chartres Métropole Archives", max_len=180)
+        img_key = f"{oid}|{aid}"
+        seen.add(pid)
+        buckets[(lat_r, lng_r)].append([pid, title_s, "c. 1900–1930", None, notes, 1200, 770, img_key, "chr", None])
+
+    url_rules = {
+        "chr": {
+            "thumb": f"{CHARTRES_LAYER}/{{v0}}/attachments/{{v1}}?w=600",
+            "preview": f"{CHARTRES_LAYER}/{{v0}}/attachments/{{v1}}?w=1200",
+            "full": f"{CHARTRES_LAYER}/{{v0}}/attachments/{{v1}}",
+            "page": "https://www.chartres.fr/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "chartrespostcards",
+        "title": "Chartres Métropole — Vintage Postcards of Chartres (1900s–1930s)",
+        "shortTitle": "Chartres France Vintage Postcards (1900s–1930s)",
+        "badge": "CHR",
+        "city": "Chartres, Eure-et-Loir, France — Cathedral Quarter, Eure River, Boulevards & Historic Faubourgs",
+        "sourceUrl": CHARTRES_LAYER,
+        "publisher": "Chartres Métropole — Ville de Chartres (SIG Agglomération)",
+        "rights": (
+            "Geolocated early 20th-century Belle Époque postcards of Chartres streets, boulevards, bridges, and "
+            "the Cathedral quarter, published openly by Chartres Métropole."
+        ),
+        "center": [48.447, 1.489],
+        "zoom": 14,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -19633,6 +20983,14 @@ BUILDERS = {
     "leonflaerials": build_leonflaerials,
     "nconemapaerials": build_nconemapaerials,
     "iowaaerials": build_iowaaerials,
+    "walloniaaerials": build_walloniaaerials,
+    "montgomeryhp": build_montgomeryhp,
+    "greenvillesc": build_greenvillesc,
+    "lincolnne": build_lincolnne,
+    "brazostx": build_brazostx,
+    "jeffersonla": build_jeffersonla,
+    "qhrqueensland": build_qhrqueensland,
+    "chartrespostcards": build_chartrespostcards,
 }
 
 
