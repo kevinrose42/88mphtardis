@@ -10436,6 +10436,867 @@ def build_slqqueensland(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Turn 13 Shared Helper (Stdlib-only ETRS89 / UTM Zone 30N -> WGS84)
+# ---------------------------------------------------------------------------
+def _utm30n_to_wgs84(easting: float, northing: float) -> tuple[float, float]:
+    """Convert ETRS89 / UTM Zone 30N (EPSG:25830, Northern Spain / Basque Country) to WGS84 (lat, lng)."""
+    a = 6378137.0
+    f = 1.0 / 298.257223563
+    k0 = 0.9996
+    e2 = f * (2.0 - f)
+    ep2 = e2 / (1.0 - e2)
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+    x = easting - 500000.0
+    y = northing
+    m_val = y / k0
+    mu = m_val / (a * (1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0))
+    phi1 = (
+        mu
+        + (3.0 * e1 / 2.0 - 27.0 * (e1**3) / 32.0) * math.sin(2.0 * mu)
+        + (21.0 * (e1**2) / 16.0 - 55.0 * (e1**4) / 32.0) * math.sin(4.0 * mu)
+        + (151.0 * (e1**3) / 96.0) * math.sin(6.0 * mu)
+        + (1097.0 * (e1**4) / 512.0) * math.sin(8.0 * mu)
+    )
+    sinp = math.sin(phi1)
+    cosp = math.cos(phi1)
+    tanp = math.tan(phi1)
+    n1 = a / math.sqrt(1.0 - e2 * sinp * sinp)
+    t1 = tanp * tanp
+    c1 = ep2 * cosp * cosp
+    r1 = a * (1.0 - e2) / ((1.0 - e2 * sinp * sinp) ** 1.5)
+    d = x / (n1 * k0)
+    lat = phi1 - (n1 * tanp / r1) * (
+        d * d / 2.0
+        - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * ep2) * (d**4) / 24.0
+        + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * ep2 - 3.0 * c1 * c1) * (d**6) / 720.0
+    )
+    lon = math.radians(-3.0) + (
+        d
+        - (1.0 + 2.0 * t1 + c1) * (d**3) / 6.0
+        + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * ep2 + 24.0 * t1 * t1) * (d**5) / 120.0
+    ) / cosp
+    return round(math.degrees(lat), 5), round(math.degrees(lon), 5)
+
+
+# ---------------------------------------------------------------------------
+# 63. Maine Geological Survey — Historic Aerial Photography (1938–1979)
+# ---------------------------------------------------------------------------
+MAINE_MGS_LAYER = "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/ArcGIS/rest/services/MGS_Aerial_Photos/FeatureServer/1"
+DIGITALMAINE_BASE = "https://digitalmaine.com/mgs_aerial_photos"
+_DM_PID_RE = re.compile(r"/mgs_aerial_photos/(\d+)/?$")
+_DM_ART_RE = re.compile(r"digitalmaine\.com/mgs_aerial_photos/(\d+)/preview\.jpg", re.I)
+
+
+def _discover_digitalmaine_steps(min_pid: int, max_pid: int) -> tuple[int, list[list[int]]]:
+    """Discover the exact monotonic page_id -> (article_id - page_id) step table via binary search."""
+    diff_cache: dict[int, int | None] = {}
+
+    def get_diff(pid: int) -> int | None:
+        if pid in diff_cache:
+            return diff_cache[pid]
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(f"{DIGITALMAINE_BASE}/{pid}", headers={"User-Agent": APP_USER_AGENT})
+                with urllib.request.urlopen(req, timeout=18) as resp:
+                    html = resp.read().decode("utf-8", errors="ignore")
+                m = _DM_ART_RE.search(html)
+                if m:
+                    diff_cache[pid] = int(m.group(1)) - pid
+                    return diff_cache[pid]
+                diff_cache[pid] = None
+                return None
+            except Exception:
+                time.sleep(0.5 * (attempt + 1))
+        diff_cache[pid] = None
+        return None
+
+    def get_valid(pid: int) -> tuple[int, int | None]:
+        for delta in (0, 1, -1, 2, -2, 3, -3):
+            p = pid + delta
+            if p < 1:
+                continue
+            d = get_diff(p)
+            if d is not None:
+                return p, d
+        return pid, None
+
+    p_lo, d_lo = get_valid(min_pid)
+    p_hi, d_hi = get_valid(max_pid)
+    if d_lo is None or d_hi is None:
+        raise RuntimeError(f"DigitalMaine endpoint probe failed for [{min_pid}, {max_pid}]")
+
+    steps: list[list[int]] = []
+
+    def recurse(lo: int, hi: int, dl: int, dh: int) -> None:
+        if dl == dh or hi - lo <= 1:
+            if dl != dh:
+                steps.append([hi, dh])
+            return
+        mid = (lo + hi) // 2
+        mp, dm = get_valid(mid)
+        if dm is None or mp <= lo or mp >= hi:
+            steps.append([hi, dh])
+            return
+        if dm != dl:
+            recurse(lo, mp, dl, dm)
+        if dm != dh:
+            recurse(mp, hi, dm, dh)
+
+    recurse(p_lo, p_hi, d_lo, d_hi)
+    steps.sort(key=lambda x: x[0])
+    print(f"    [Maine-MGS] mapped DigitalMaine offset steps ({len(steps)} jumps in {len(diff_cache)} probes): base={d_lo}, steps={steps}", flush=True)
+    return d_lo, steps
+
+
+def build_maineaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[63/67] Building Maine Geological Survey — Historic Aerial Photography (1938–1979)...", flush=True)
+    cache_file = (raw_cache / "maineaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        bundle = json.loads(cache_file.read_text(encoding="utf-8"))
+        rows = bundle["rows"]
+        base_diff = int(bundle["base_diff"])
+        steps = bundle["steps"]
+    else:
+        feats = _fetch_arcgis_query_pages(
+            MAINE_MGS_LAYER,
+            where="Digital_Location_MSL IS NOT NULL AND Photo_Date IS NOT NULL AND Photo_Date < DATE '1980-01-01'",
+            out_fields="OBJECTID,Source_Name,Client,Flown_By,Photo_Scale,Photo_Date,Flight_Line,Flight_Line_Photo_Number,Digital_Location_MSL",
+            order_field="OBJECTID",
+            page_size=2000,
+            return_geometry=False,
+            return_centroid=True,
+            label="Maine-MGS",
+        )
+        rows = []
+        min_pid, max_pid = 999999999, 0
+        for f in feats:
+            a = f.get("attributes") or {}
+            dm_url = str(a.get("Digital_Location_MSL") or "").strip()
+            m_pid = _DM_PID_RE.search(dm_url)
+            if not m_pid:
+                continue
+            pid_num = int(m_pid.group(1))
+            cent = f.get("centroid") or {}
+            cx = cent.get("x")
+            cy = cent.get("y")
+            if cx is None or cy is None:
+                continue
+            min_pid = min(min_pid, pid_num)
+            max_pid = max(max_pid, pid_num)
+            rows.append(
+                {
+                    "pid": pid_num,
+                    "lat": round(float(cy), 5),
+                    "lng": round(float(cx), 5),
+                    "src": clean_str(a.get("Source_Name"), max_len=30),
+                    "cli": clean_str(a.get("Client"), max_len=55),
+                    "fly": clean_str(a.get("Flown_By"), max_len=45),
+                    "sc": clean_str(a.get("Photo_Scale"), max_len=20),
+                    "dt": a.get("Photo_Date"),
+                    "fl": clean_str(a.get("Flight_Line"), max_len=24),
+                    "fn": clean_str(a.get("Flight_Line_Photo_Number"), max_len=16),
+                }
+            )
+        base_diff, steps = _discover_digitalmaine_steps(max(1, min_pid), max_pid)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(
+                json.dumps({"rows": rows, "base_diff": base_diff, "steps": steps}, separators=(",", ":"), ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    def _pid_to_art(pid_num: int) -> int:
+        d = base_diff
+        for sp, d_new in steps:
+            if pid_num >= sp:
+                d = d_new
+        return pid_num + d
+
+    def _pack_for_max_year(max_yr: int):
+        buckets = defaultdict(list)
+        seen = set()
+        for r in rows:
+            pid_num = int(r["pid"])
+            pid = str(pid_num)
+            if pid in seen:
+                continue
+            lat, lng = float(r["lat"]), float(r["lng"])
+            if not (42.8 <= lat <= 47.65 and -71.3 <= lng <= -66.75):
+                continue
+            dt_ms = r.get("dt")
+            if not isinstance(dt_ms, (int, float)):
+                continue
+            try:
+                dt_obj = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(
+                    milliseconds=float(dt_ms)
+                )
+            except Exception:
+                continue
+            yr = dt_obj.year
+            if not (1935 <= yr <= max_yr):
+                continue
+            dt_label = dt_obj.strftime("%Y-%m-%d")
+
+            src = r.get("src") or ""
+            fl = r.get("fl") or ""
+            fn = r.get("fn") or ""
+            tag = "-".join(p for p in (src, fl, fn) if p) or f"Frame #{pid}"
+            title = clean_str(f"Maine Aerial Survey — {tag}", max_len=130)
+
+            notes_bits = ["Maine, USA"]
+            if r.get("sc"):
+                notes_bits.append(r["sc"])
+            if r.get("cli"):
+                notes_bits.append(r["cli"])
+            elif r.get("fly"):
+                notes_bits.append(r["fly"])
+            notes_bits.append("Maine Geological Survey / DigitalMaine")
+            notes = clean_str(" · ".join(notes_bits), max_len=165)
+
+            art_id = str(_pid_to_art(pid_num))
+            seen.add(pid)
+            buckets[(lat, lng)].append([pid, title, dt_label, yr, notes, 400, 400, art_id, None, None])
+
+        locs = pack_locations(buckets)
+        cnt = sum(len(loc[2]) for loc in locs)
+        return locs, cnt
+
+    max_year = 1979
+    locations, count = _pack_for_max_year(max_year)
+    est_bytes = len(json.dumps(locations, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    if est_bytes > 24_000_000:
+        for try_yr in (1975, 1972, 1969):
+            print(f"  [Maine-MGS] size {est_bytes/(1024*1024):.2f} MiB > 22.9 MiB budget; trimming to 1938–{try_yr}...", flush=True)
+            max_year = try_yr
+            locations, count = _pack_for_max_year(max_year)
+            est_bytes = len(json.dumps(locations, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+            if est_bytes <= 24_000_000:
+                break
+
+    payload = {
+        "slug": "maineaerials",
+        "title": f"Maine Geological Survey — Historic Aerial Photography (1938–{max_year})",
+        "shortTitle": f"Maine Historic Aerials (1938–{max_year})",
+        "badge": "ME",
+        "city": "Portland, Acadia, Bangor, Augusta, Aroostook & All Maine, USA",
+        "sourceUrl": "https://digitalmaine.com/mgs_aerial_photos/",
+        "publisher": "Maine Geological Survey & Maine State Library (DigitalMaine / USDA)",
+        "rights": (
+            f"Geolocated historical vertical aerial survey frames across all 16 counties of Maine (1938–{max_year}) "
+            "from USDA and Maine DOT / Maine Geological Survey collections published publicly via MGS ArcGIS and "
+            "DigitalMaine (Maine State Library)."
+        ),
+        "center": [45.25, -69.15],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{DIGITALMAINE_BASE}/{{v}}/thumbnail.jpg",
+                "preview": f"{DIGITALMAINE_BASE}/{{v}}/preview.jpg",
+                "full": f"{DIGITALMAINE_BASE}/{{v}}/preview.jpg",
+                "page": f"{DIGITALMAINE_BASE}/{{id}}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 64. Boston Public Library — Tichnor Brothers Postcard Collection (1930–1945)
+# ---------------------------------------------------------------------------
+def build_tichnorpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[64/67] Building Boston Public Library — Tichnor Brothers Postcard Collection (1930–1945)...", flush=True)
+    cache_file = (raw_cache / "tichnorpostcards_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        def fetch_tich_page(page_num: int) -> dict:
+            qs = urllib.parse.urlencode(
+                [
+                    ("f[reuse_allowed_ssi][]", "no restrictions"),
+                    ("f[collection_name_ssim][]", "Tichnor Brothers Postcard Collection"),
+                    ("q", "subject_coordinates_geospatial:*"),
+                    ("per_page", "100"),
+                    ("page", str(page_num)),
+                ]
+            )
+            return _fetch_json_app(f"{DIGITALCOMMONWEALTH_SEARCH_URL}?{qs}", timeout=30)
+
+        def _slim_tich(item: dict) -> dict | None:
+            a = item.get("attributes") or {}
+            eid = str(a.get("exemplary_image_ssi") or "").strip()
+            if not eid:
+                return None
+            lat, lng, place = _dc_parse_best_geo(a)
+            if lat is None or lng is None:
+                return None
+            return {
+                "id": str(item.get("id") or "").strip(),
+                "eid": eid,
+                "t": clean_str(a.get("title_info_primary_tsi"), max_len=160),
+                "d": (a.get("date_tsim") or [None])[0],
+                "y": (a.get("date_start_tsim") or [None])[0],
+                "pl": clean_str(place, max_len=90),
+                "lat": lat,
+                "lng": lng,
+            }
+
+        first = fetch_tich_page(1)
+        pages_info = (first.get("meta") or {}).get("pages") or {}
+        total_pages = int(pages_info.get("total_pages") or 1)
+        total_count = int(pages_info.get("total_count") or 0)
+        print(f"  [Tichnor] {total_count:,} geolocated postcards across {total_pages} pages", flush=True)
+
+        records = []
+        for item in first.get("data") or []:
+            slim = _slim_tich(item)
+            if slim:
+                records.append(slim)
+
+        if total_pages > 1:
+            with ThreadPoolExecutor(max_workers=6) as ex:
+                futs = {ex.submit(fetch_tich_page, p): p for p in range(2, total_pages + 1)}
+                done = 1
+                for fut in as_completed(futs):
+                    done += 1
+                    try:
+                        res = fut.result()
+                        for item in res.get("data") or []:
+                            slim = _slim_tich(item)
+                            if slim:
+                                records.append(slim)
+                    except Exception as exc:
+                        print(f"    [Tichnor] page {futs[fut]} failed: {exc}", flush=True)
+                    if done % 50 == 0 or done == total_pages:
+                        print(f"    [Tichnor] fetched {done}/{total_pages} pages ({len(records):,} items)...", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        raw_id = str(r.get("id") or "").strip()
+        raw_eid = str(r.get("eid") or "").strip()
+        if not raw_id or not raw_eid:
+            continue
+        pid = raw_id.replace("commonwealth:", "")
+        eid = raw_eid.replace("commonwealth:", "")
+        if not pid or not eid or pid in seen:
+            continue
+        lat, lng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+        if not (-60.0 <= lat <= 72.0 and -170.0 <= lng <= 180.0) or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+
+        raw_d = clean_str(r.get("d"), max_len=36)
+        raw_y = clean_str(r.get("y"), max_len=16)
+        yr = extract_year(raw_y) or extract_year(raw_d)
+        if yr is not None and yr > 2004:
+            continue
+        if yr is not None and yr < 1880:
+            yr = None
+        if raw_d:
+            year_label = raw_d.strip("[]")
+        elif yr:
+            year_label = str(yr)
+        else:
+            year_label = "ca. 1930–1945"
+
+        title = clean_str(r.get("t"), max_len=155) or f"Tichnor Brothers Postcard ({pid})"
+        place = clean_str(r.get("pl"), max_len=85)
+        notes_bits = [p for p in (place, "Tichnor Brothers Postcard Collection · Boston Public Library (Public Domain)") if p]
+        notes = clean_str(" · ".join(notes_bits), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, yr, notes, 1400, 890, eid, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "tichnorpostcards",
+        "title": "Boston Public Library — Tichnor Brothers Postcard Collection (1930–1945)",
+        "shortTitle": "Tichnor Brothers Postcards (BPL)",
+        "badge": "TICH",
+        "city": "All 50 U.S. States, Canada, Cuba & Caribbean",
+        "sourceUrl": "https://www.digitalcommonwealth.org/collections/commonwealth:4t64gn25x",
+        "publisher": "Boston Public Library — Print Department (via Digital Commonwealth IIIF)",
+        "rights": (
+            "Full-color vintage linen postcards (ca. 1930–1945) produced by Tichnor Brothers, Inc. of Boston and "
+            "held by the Boston Public Library Print Department, published via Digital Commonwealth under "
+            "No Known Copyright Restrictions / Public Domain."
+        ),
+        "center": [39.5, -96.0],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://iiif.digitalcommonwealth.org/iiif/2/commonwealth:{v}/full/400,/0/default.jpg",
+                "preview": "https://iiif.digitalcommonwealth.org/iiif/2/commonwealth:{v}/full/800,/0/default.jpg",
+                "full": "https://iiif.digitalcommonwealth.org/iiif/2/commonwealth:{v}/full/1400,/0/default.jpg",
+                "page": "https://www.digitalcommonwealth.org/search/commonwealth:{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 65. Basque Country Government (Spain) — geoEuskadi Fototeca Digital (1942–2004)
+# ---------------------------------------------------------------------------
+GEOEUSKADI_IMG_SRV = "https://www.geo.euskadi.eus/server/rest/services/Fototeca/MD_Master_Fototeca_EJIE/ImageServer"
+
+
+def build_basqueaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[65/67] Building Basque Country Government (geoEuskadi) — Fototeca Digital (1942–2004)...", flush=True)
+    cache_file = (raw_cache / "basqueaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        offset = 0
+        page_size = 1000
+        while True:
+            qparams = {
+                "where": "Fecha IS NOT NULL AND Fecha < DATE '2005-01-01'",
+                "outFields": "OBJECTID,Name,Dataset_ID,Fecha,CenterX,CenterY",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "returnGeometry": "true",
+                "outSR": "25830",
+                "f": "json",
+            }
+            url = f"{GEOEUSKADI_IMG_SRV}/query?{urllib.parse.urlencode(qparams)}"
+            data = None
+            last_err = None
+            for attempt in range(5):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if "error" in data:
+                        raise RuntimeError(str(data["error"]))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.0 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"geoEuskadi fetch failed at offset {offset}: {last_err}")
+            batch = data.get("features") or []
+            if not batch:
+                break
+            for f in batch:
+                a = f.get("attributes") or {}
+                oid = a.get("OBJECTID")
+                cx = a.get("CenterX")
+                cy = a.get("CenterY")
+                rings = (f.get("geometry") or {}).get("rings") or []
+                if oid is None or cx is None or cy is None or not rings:
+                    continue
+                xs = [pt[0] for ring in rings for pt in ring]
+                ys = [pt[1] for ring in rings for pt in ring]
+                if not xs or not ys:
+                    continue
+                rows.append(
+                    {
+                        "id": int(oid),
+                        "nm": clean_str(a.get("Name"), max_len=36),
+                        "ds": clean_str(a.get("Dataset_ID"), max_len=70),
+                        "dt": a.get("Fecha"),
+                        "cx": float(cx),
+                        "cy": float(cy),
+                        "bb": f"{min(xs):.0f},{min(ys):.0f},{max(xs):.0f},{max(ys):.0f}",
+                    }
+                )
+            if len(rows) % 5000 < len(batch) or len(batch) < page_size:
+                print(f"    [geoEuskadi] fetched {len(rows):,} pre-2005 frames...", flush=True)
+            if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+            time.sleep(0.05)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        try:
+            lat, lng = _utm30n_to_wgs84(float(r["cx"]), float(r["cy"]))
+        except Exception:
+            continue
+        if not (42.3 <= lat <= 43.6 and -3.65 <= lng <= -1.6):
+            continue
+        dt_ms = r.get("dt")
+        if not isinstance(dt_ms, (int, float)):
+            continue
+        try:
+            dt_obj = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(
+                milliseconds=float(dt_ms)
+            )
+        except Exception:
+            continue
+        yr = dt_obj.year
+        if not (1935 <= yr <= 2004):
+            continue
+        dt_label = dt_obj.strftime("%Y-%m-%d") if (dt_obj.month != 1 or dt_obj.day != 1) else str(yr)
+
+        ds_raw = r.get("ds") or ""
+        ds_clean = re.sub(r"^Mosaico_\d{4}_(?:C_COG_)?", "", ds_raw, flags=re.I).replace("_", " ").strip()
+        nm = r.get("nm") or pid
+        title = clean_str(f"Euskadi Aerial {yr} ({ds_clean}) — Frame {nm}" if ds_clean else f"Basque Country Aerial {yr} — Frame {nm}", max_len=135)
+        notes = clean_str(f"Basque Country (Euskadi), Spain · {ds_raw or 'Fototeca Digital'} · geoEuskadi / Gobierno Vasco (CC BY 4.0)", max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, dt_label, yr, notes, 1000, 1000, r["bb"], None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "basqueaerials",
+        "title": "Basque Country Government (geoEuskadi) — Fototeca Digital (1942–2004)",
+        "shortTitle": "Basque Country Aerials (Spain)",
+        "badge": "EUS",
+        "city": "Bilbao, San Sebastián (Donostia), Vitoria-Gasteiz, Guernica & Basque Country, Spain",
+        "sourceUrl": "https://www.geo.euskadi.eus/geoeuskadi-fototeca-digital/webgeo00-dataset/es/",
+        "publisher": "Eusko Jaurlaritza / Gobierno Vasco — geoEuskadi Fototeca Digital (CC BY 4.0)",
+        "rights": (
+            "Geolocated historical aerial photogrammetric frames across the Basque Country, Northern Spain (1942–2004) "
+            "— including the 1942 San Sebastián, 1945 Bilbao/Gipuzkoa, and 1956–57 American Flight surveys — published "
+            "by the Basque Government (geoEuskadi) under Creative Commons Attribution 4.0 (CC BY 4.0)."
+        ),
+        "center": [43.05, -2.62],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{GEOEUSKADI_IMG_SRV}/{{id}}/thumbnail",
+                "preview": f"{GEOEUSKADI_IMG_SRV}/{{id}}/image?bbox={{v}}&size=800,800&format=jpg&f=image",
+                "full": f"{GEOEUSKADI_IMG_SRV}/{{id}}/image?bbox={{v}}&size=1200,1200&format=jpg&f=image",
+                "page": "https://www.geo.euskadi.eus/geoeuskadi-fototeca-digital/webgeo00-dataset/es/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 66. Brück & Sohn Kunstverlag Meissen — Central Europe Vintage Postcards (1897–1989)
+# ---------------------------------------------------------------------------
+_BS_TITLE_RE = re.compile(r"^\d{3,6}[A-Za-z]?-(.+?)-((?:18|19|20)\d{2})-(.+?)(?:-Brück\s*&\s*Sohn.*)?$", re.I)
+_BS_CAT_YEAR_RE = re.compile(r"^Category:(\d{4}) postcards published by Brück & Sohn$")
+
+
+def _fetch_commons_category_geo(cat_title: str, pace_sec: float = 0.12) -> list[dict]:
+    """Fetch all geolocated bitmap files in a Commons category via generator=categorymembers (500/req)."""
+    pages_by_id: dict[int, dict] = {}
+    cont: dict[str, str] = {}
+    while True:
+        params = {
+            "action": "query",
+            "generator": "categorymembers",
+            "gcmtitle": cat_title,
+            "gcmtype": "file",
+            "gcmlimit": "500",
+            "prop": "coordinates|imageinfo",
+            "colimit": "max",
+            "iiprop": "url|size|mime",
+            "format": "json",
+            "formatversion": "2",
+        }
+        params.update(cont)
+        url = f"{COMMONS_API_URL}?{urllib.parse.urlencode(params)}"
+        data = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                break
+            except Exception:
+                time.sleep(0.8 * (2**attempt))
+        if not data:
+            break
+        for p in (data.get("query") or {}).get("pages") or []:
+            pid = p.get("pageid")
+            if not pid:
+                continue
+            rec = pages_by_id.setdefault(int(pid), {"pid": str(pid), "t": p.get("title") or ""})
+            coords = p.get("coordinates") or []
+            if coords and "lat" not in rec:
+                c0 = coords[0]
+                if c0.get("lat") is not None and c0.get("lon") is not None:
+                    rec["lat"] = float(c0["lat"])
+                    rec["lng"] = float(c0["lon"])
+            iis = p.get("imageinfo") or []
+            if iis and "ou" not in rec:
+                ii = iis[0]
+                rec["ou"] = ii.get("url") or ""
+                rec["w"] = int(ii.get("width") or 0)
+                rec["h"] = int(ii.get("height") or 0)
+                rec["mime"] = ii.get("mime") or ""
+        nxt = data.get("continue")
+        if not nxt:
+            break
+        cont = {k: str(v) for k, v in nxt.items()}
+        time.sleep(pace_sec)
+    return [r for r in pages_by_id.values() if "lat" in r and r.get("ou")]
+
+
+def build_brucksohn(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[66/67] Building Brück & Sohn Kunstverlag Meissen — Central Europe Vintage Postcards (1897–1989)...", flush=True)
+    cache_file = (raw_cache / "brucksohn_raw.json") if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        cached = json.loads(cache_file.read_text(encoding="utf-8"))
+        if cached:
+            print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+            records = cached
+    if records is None:
+        cat_url = f"{COMMONS_API_URL}?" + urllib.parse.urlencode(
+            {
+                "action": "query",
+                "list": "categorymembers",
+                "cmtitle": "Category:Postcards published by Brück & Sohn by year",
+                "cmtype": "subcat",
+                "cmlimit": "500",
+                "format": "json",
+            }
+        )
+        cat_data = _fetch_json_app(cat_url, timeout=30)
+        year_cats = []
+        for cm in (cat_data.get("query") or {}).get("categorymembers") or []:
+            ct = str(cm.get("title") or "")
+            m = _BS_CAT_YEAR_RE.match(ct)
+            if m and 1897 <= int(m.group(1)) <= 1989:
+                year_cats.append((int(m.group(1)), ct))
+        year_cats.sort()
+        print(f"    [BruckSohn] scanning {len(year_cats)} year subcategories (1897–1989)...", flush=True)
+
+        records = []
+        seen_pids = set()
+        for idx, (yr_cat, cat_title) in enumerate(year_cats, 1):
+            batch = _fetch_commons_category_geo(cat_title, pace_sec=0.1)
+            added = 0
+            for r in batch:
+                pid = str(r.get("pid") or "").strip()
+                if pid and pid not in seen_pids:
+                    r["cat_yr"] = yr_cat
+                    seen_pids.add(pid)
+                    records.append(r)
+                    added += 1
+            if idx % 10 == 0 or idx == len(year_cats):
+                print(f"    [BruckSohn] {idx}/{len(year_cats)} years (through {yr_cat}): {len(records):,} geolocated postcards", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (35.0 <= lat <= 62.0 and -10.0 <= lng <= 30.0):
+            continue
+        w = int(r.get("w") or 0)
+        h = int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+
+        place = ""
+        year = None
+        m = _BS_TITLE_RE.match(raw_t)
+        if m:
+            place = m.group(1).strip(" -,")
+            year = int(m.group(2))
+            subj = m.group(3).strip(" -,")
+            title = clean_str(f"{subj} — {place}" if (subj and place and place.lower() not in subj.lower()) else (subj or place), max_len=155)
+        else:
+            year = r.get("cat_yr") or extract_year_from_title(raw_t)
+            title = clean_str(re.sub(r"-Brück\s*&\s*Sohn.*$", "", raw_t, flags=re.I).strip(" -"), max_len=155)
+
+        if year is None or not (1895 <= int(year) <= 1989):
+            continue
+        year = int(year)
+        if not title:
+            title = f"Brück & Sohn Postcard ({year})"
+
+        parsed = _parse_wm_image(r.get("tu") or r.get("ou") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        notes_parts = [p for p in (place or "Central Europe", "Kunstverlag Brück & Sohn (Meißen) · CC0 / CC BY-SA 3.0") if p]
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, str(year), year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "brucksohn",
+        "title": "Brück & Sohn Kunstverlag Meissen — Central Europe Postcards (1897–1989)",
+        "shortTitle": "Brück & Sohn Postcards (Central Europe)",
+        "badge": "B&S",
+        "city": "Saxony, Meissen, Dresden, Berlin, Leipzig, Silesia/Poland & Bohemia",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Commons:Br%C3%BCck_%26_Sohn",
+        "publisher": "Kunstverlag Brück & Sohn (Meißen, Saxony) via Wikimedia Commons",
+        "rights": (
+            "Geolocated historical topographical postcards (1897–1989) from Kunstverlag Brück & Sohn of Meissen "
+            "(founded 1793), spanning 1,300+ towns across Germany, Poland, Czechia, and Central Europe and released "
+            "openly via Wikimedia Commons under CC0 / CC BY-SA 3.0 / Public Domain."
+        ),
+        "center": [51.1, 13.45],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 67. Swedish National Museum of Science & Technology — Tekniska museet (1870s–2004)
+# ---------------------------------------------------------------------------
+_TEK_FLICKR_RE = re.compile(r"\s*\(\d{7,12}\)\s*$")
+_TEK_NONPHOTO_RE = re.compile(
+    r"\b(?:drawing|ritning|sketch|blueprint|diagram|map|karta|patent|poster|affisch|logo)\b",
+    re.I,
+)
+
+
+def build_tekniskamuseet(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[67/67] Building Tekniska museet — Swedish Museum of Science & Technology (1870s–2004)...", flush=True)
+    cache_file = (raw_cache / "tekniskamuseet_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap incategory:"Images from Tekniska museet" nearcoord:4000km,58.0,15.0',
+            "Tekniska museet",
+            max_results=2000,
+            use_thumb=False,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w = int(r.get("w") or 0)
+        h = int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _TEK_FLICKR_RE.sub("", raw_t).strip(" -,;:")
+        if not raw_t or _TEK_NONPHOTO_RE.search(raw_t):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        yr_dt = extract_year(raw_dt) if raw_dt else None
+        yr_ti = extract_year_from_title(raw_t)
+        if yr_dt is not None and 1850 <= yr_dt <= 2004:
+            year = yr_dt
+        elif yr_ti is not None and 1850 <= yr_ti <= 2004:
+            year = yr_ti
+        else:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=155) or f"Tekniska museet #{pid}"
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        year_label = raw_dt_clean if (yr_dt == year and raw_dt_clean and len(raw_dt_clean) <= 20) else str(year)
+
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "CC BY 2.0"
+        notes_parts = ["Sweden & Europe"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "tekniska museet"):
+            notes_parts.append(art)
+        notes_parts.append(f"Tekniska museet · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "tekniskamuseet",
+        "title": "Tekniska museet — Swedish Museum of Science & Technology (1870s–2004)",
+        "shortTitle": "Tekniska museet (Sweden)",
+        "badge": "TEK",
+        "city": "Stockholm, Gothenburg, Malmö, Industrial Heritage & Railways across Sweden",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Tekniska_museet",
+        "publisher": "Tekniska museet — National Museum of Science and Technology (Sweden, via Commons)",
+        "rights": (
+            "Geolocated historical photographs of Swedish and European canals, railways, bridges, industry, aviation, "
+            "and engineering landmarks (1870s–2004) from Tekniska museet (Swedish National Museum of Science and "
+            "Technology), published under CC BY 2.0 / CC BY 4.0 / Public Domain via Wikimedia Commons."
+        ),
+        "center": [59.33, 16.5],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -10499,6 +11360,11 @@ BUILDERS = {
     "aomoriarchive": build_aomoriarchive,
     "huntsvilleal": build_huntsvilleal,
     "slqqueensland": build_slqqueensland,
+    "maineaerials": build_maineaerials,
+    "tichnorpostcards": build_tichnorpostcards,
+    "basqueaerials": build_basqueaerials,
+    "brucksohn": build_brucksohn,
+    "tekniskamuseet": build_tekniskamuseet,
 }
 
 

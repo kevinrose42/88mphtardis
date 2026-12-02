@@ -81,6 +81,11 @@
     aomoriarchive: { label: "Aomori Prefectural History Digital Archive — Northern Japan", center: { lat: 40.82, lng: 140.74 }, zoom: 9 },
     huntsvilleal: { label: "City of Huntsville — Historic Huntsville & Urban Renewal (1860s–2004)", center: { lat: 34.7304, lng: -86.5861 }, zoom: 13 },
     slqqueensland: { label: "State Library of Queensland — Historic Queensland & Brisbane (1860s–2004)", center: { lat: -24.5, lng: 149.0 }, zoom: 5 },
+    maineaerials: { label: "Maine Geological Survey — Historic Aerial Photography (1938–1979)", center: { lat: 45.25, lng: -69.15 }, zoom: 7 },
+    tichnorpostcards: { label: "Boston Public Library — Tichnor Brothers Postcards (1930–1945)", center: { lat: 39.5, lng: -96.0 }, zoom: 4 },
+    basqueaerials: { label: "Basque Country (geoEuskadi) — Fototeca Digital Aerials (1942–2004)", center: { lat: 43.05, lng: -2.62 }, zoom: 9 },
+    brucksohn: { label: "Brück & Sohn Kunstverlag — Central Europe Postcards (1897–1989)", center: { lat: 51.1, lng: 13.45 }, zoom: 7 },
+    tekniskamuseet: { label: "Tekniska museet — Swedish Science & Industry Archive (1870s–2004)", center: { lat: 59.33, lng: 16.5 }, zoom: 5 },
   };
 
   const PIN_COLORS = {
@@ -147,6 +152,11 @@
     aomoriarchive: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
     huntsvilleal: { background: "#c2410c", borderColor: "#7c2d12", glyphColor: "#fff" },
     slqqueensland: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
+    maineaerials: { background: "#1a7347", borderColor: "#135434", glyphColor: "#fff" },
+    tichnorpostcards: { background: "#1c57b0", borderColor: "#133d7d", glyphColor: "#fff" },
+    basqueaerials: { background: "#a61d24", borderColor: "#78141a", glyphColor: "#fff" },
+    brucksohn: { background: "#183b94", borderColor: "#102866", glyphColor: "#fff" },
+    tekniskamuseet: { background: "#a36014", borderColor: "#73420c", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -244,7 +254,12 @@
           this._col === "francemh" ||
           this._col === "aomoriarchive" ||
           this._col === "huntsvilleal" ||
-          this._col === "slqqueensland") &&
+          this._col === "slqqueensland" ||
+          this._col === "maineaerials" ||
+          this._col === "tichnorpostcards" ||
+          this._col === "basqueaerials" ||
+          this._col === "brucksohn" ||
+          this._col === "tekniskamuseet") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -351,6 +366,11 @@
       case "aomoriarchive": return "Aomori Digital Archive";
       case "huntsvilleal": return "City of Huntsville Archives";
       case "slqqueensland": return "State Library QLD / Commons";
+      case "maineaerials": return "DigitalMaine / MGS Record";
+      case "tichnorpostcards": return "Boston Public Library / DC";
+      case "basqueaerials": return "geoEuskadi Fototeca";
+      case "brucksohn": return "Brück & Sohn / Commons";
+      case "tekniskamuseet": return "Tekniska museet / Commons";
       default: return "Library Record";
     }
   }
@@ -1275,7 +1295,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201j");
+      const resp = await fetch("data/archives/manifest.json?v=20261201k");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1294,7 +1314,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201j`);
+            const r = await fetch(`${entry.file}?v=20261201k`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

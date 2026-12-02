@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T08:39:29Z",
-  "totalGeolocated": 1601126,
-  "totalLocations": 906740,
+  "generatedAt": "2026-12-02T09:59:03Z",
+  "totalGeolocated": 1726820,
+  "totalLocations": 983482,
   "archives": [
     {
       "slug": "oldsf",
@@ -1118,6 +1118,96 @@
       "geolocatedCount": 2524,
       "uniqueLocationCount": 1209,
       "sizeBytes": 783171
+    },
+    {
+      "slug": "maineaerials",
+      "file": "data/archives/maineaerials.json",
+      "title": "Maine Geological Survey \u2014 Historic Aerial Photography (1938\u20131979)",
+      "shortTitle": "Maine Historic Aerials (1938\u20131979)",
+      "badge": "ME",
+      "city": "Portland, Acadia, Bangor, Augusta, Aroostook & All Maine, USA",
+      "sourceUrl": "https://digitalmaine.com/mgs_aerial_photos/",
+      "center": [
+        45.25,
+        -69.15
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 49190,
+      "geolocatedCount": 48826,
+      "uniqueLocationCount": 48802,
+      "sizeBytes": 9546693
+    },
+    {
+      "slug": "tichnorpostcards",
+      "file": "data/archives/tichnorpostcards.json",
+      "title": "Boston Public Library \u2014 Tichnor Brothers Postcard Collection (1930\u20131945)",
+      "shortTitle": "Tichnor Brothers Postcards (BPL)",
+      "badge": "TICH",
+      "city": "All 50 U.S. States, Canada, Cuba & Caribbean",
+      "sourceUrl": "https://www.digitalcommonwealth.org/collections/commonwealth:4t64gn25x",
+      "center": [
+        39.5,
+        -96.0
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 25986,
+      "geolocatedCount": 25986,
+      "uniqueLocationCount": 3308,
+      "sizeBytes": 5588945
+    },
+    {
+      "slug": "basqueaerials",
+      "file": "data/archives/basqueaerials.json",
+      "title": "Basque Country Government (geoEuskadi) \u2014 Fototeca Digital (1942\u20132004)",
+      "shortTitle": "Basque Country Aerials (Spain)",
+      "badge": "EUS",
+      "city": "Bilbao, San Sebasti\u00e1n (Donostia), Vitoria-Gasteiz, Guernica & Basque Country, Spain",
+      "sourceUrl": "https://www.geo.euskadi.eus/geoeuskadi-fototeca-digital/webgeo00-dataset/es/",
+      "center": [
+        43.05,
+        -2.62
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 21245,
+      "geolocatedCount": 21241,
+      "uniqueLocationCount": 21230,
+      "sizeBytes": 5147091
+    },
+    {
+      "slug": "brucksohn",
+      "file": "data/archives/brucksohn.json",
+      "title": "Br\u00fcck & Sohn Kunstverlag Meissen \u2014 Central Europe Postcards (1897\u20131989)",
+      "shortTitle": "Br\u00fcck & Sohn Postcards (Central Europe)",
+      "badge": "B&S",
+      "city": "Saxony, Meissen, Dresden, Berlin, Leipzig, Silesia/Poland & Bohemia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Commons:Br%C3%BCck_%26_Sohn",
+      "center": [
+        51.1,
+        13.45
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 29685,
+      "geolocatedCount": 28859,
+      "uniqueLocationCount": 2839,
+      "sizeBytes": 6839321
+    },
+    {
+      "slug": "tekniskamuseet",
+      "file": "data/archives/tekniskamuseet.json",
+      "title": "Tekniska museet \u2014 Swedish Museum of Science & Technology (1870s\u20132004)",
+      "shortTitle": "Tekniska museet (Sweden)",
+      "badge": "TEK",
+      "city": "Stockholm, Gothenburg, Malm\u00f6, Industrial Heritage & Railways across Sweden",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Tekniska_museet",
+      "center": [
+        59.33,
+        16.5
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 983,
+      "geolocatedCount": 782,
+      "uniqueLocationCount": 563,
+      "sizeBytes": 139679
     }
   ]
 }

@@ -1,6 +1,6 @@
 # 88mphtardis – Historical Photo Map
 
-A static Google Maps explorer uniting **1,653,134 geolocated historical photographs across 910,597 locations in 67 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
+A static Google Maps explorer uniting **1,778,828 geolocated historical photographs across 987,079 locations in 72 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
 
 - **OldPhilly (Philadelphia City Archives / PhillyHistory.org)** ([oldphilly.org](https://oldphilly.org/)) — 128,812 Philadelphia photos
 - **PastVu (World Historical Cities)** ([pastvu.com](https://pastvu.com/)) — 125,029 photos across 27 iconic world cities (London, Paris, Berlin, Prague, Rome, Vienna, Venice, Madrid, Barcelona, Dublin, Edinburgh, Athens, Istanbul, Jerusalem, Cairo, Chicago, Los Angeles, Boston, Seattle, Montreal, Mexico City, Buenos Aires, Tokyo, Kyoto, Hong Kong, Sydney & Melbourne)
@@ -13,6 +13,7 @@ A static Google Maps explorer uniting **1,653,134 geolocated historical photogra
 - **Retrolens New Zealand (LINZ Historic Aerial Archive, 1936–1949)** ([retrolens.co.nz](https://retrolens.co.nz/)) — 66,988 CC-BY 3.0 NZ Crown historical aerial survey photographs covering all 16 regions of New Zealand
 - **Archives de la Planète (Musée Albert-Kahn, 1909–1937 Autochromes)** ([Hauts-de-Seine Open Data](https://opendata.hauts-de-seine.fr/explore/dataset/archives-de-la-planete/information/)) — 53,194 pioneering early-color autochrome photographs across 50+ countries worldwide (Etalab Open License 2.0)
 - **OldNYC (New York Public Library Milstein Collection)** ([oldnyc.org](https://www.oldnyc.org/)) — 49,101 New York City photos
+- **Maine Geological Survey — Historic Aerial Photography (1938–1979)** ([DigitalMaine](https://digitalmaine.com/mgs_aerial_photos/)) — 48,826 USDA & Maine DOT historical vertical aerial survey frames across all 16 counties of Maine (Maine Geological Survey & Maine State Library)
 - **OpenSFHistory (Western Neighborhoods Project)** ([opensfhistory.org](https://www.opensfhistory.org/)) — 47,880 San Francisco photos
 - **Fortepan (Budapest & Hungary CC-BY-SA Photo Map)** ([fortepan.hu/en/map](https://fortepan.hu/en/map/)) — 45,748 Budapest & Hungary photographs (1900–1990)
 - **DigitaltMuseum (Norway Historical Photos)** ([digitaltmuseum.no](https://digitaltmuseum.no/)) — 39,764 open-access Norwegian historical photographs (Oslo, Bergen, Trondheim & across Norway)
@@ -24,8 +25,11 @@ A static Google Maps explorer uniting **1,653,134 geolocated historical photogra
 - **Digital Commonwealth (Boston Public Library & Massachusetts Archives)** ([digitalcommonwealth.org](https://www.digitalcommonwealth.org/)) — 30,734 Public Domain / no-restrictions historical photographs across Boston, Needham, Salem, Marblehead & Massachusetts (via BPL IIIF)
 - **Ajapaik (Estonia, Finland & Baltics Historical Rephotography)** ([ajapaik.ee](https://ajapaik.ee/)) — 29,742 volunteer-geolocated museum photographs across Tallinn, Tartu, Pärnu, Narva, Helsinki (Helsinki City Museum), Turku, Riga & Vilnius
 - **National Library of New Zealand (Alexander Turnbull Library, 1860s–1990s)** ([natlib.govt.nz](https://natlib.govt.nz/)) — 28,860 open-share historical New Zealand photographs (including Whites Aviation & Alexander Turnbull Library via DigitalNZ)
+- **Brück & Sohn Kunstverlag Meissen (Central Europe Postcards, 1897–1989)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Br%C3%BCck_%26_Sohn)) — 28,859 CC0 / CC BY-SA 3.0 / Public Domain topographical postcards across Saxony, Meißen, Dresden, Berlin, Leipzig, Silesia/Poland, Bohemia/Czechia, Budapest & Central Europe
 - **Europeana (Open European Historical Photography)** ([europeana.eu](https://www.europeana.eu/)) — 28,486 open-reusability dated historical photographs across Italy (BEIC Paolo Monti), Greece (ELIA), Germany (Allied Museum & museum-digital), Croatia (MUO Zagreb), Netherlands (Nationaal Archief), Finland, Spain, Austria & Europeana 1914–1918 WWI
+- **Boston Public Library (Tichnor Brothers Postcard Collection, 1930–1945)** ([Digital Commonwealth](https://www.digitalcommonwealth.org/collections/commonwealth:4t64gn25x)) — 25,986 Public Domain / No Restrictions full-color vintage linen & mid-century postcards spanning all 50 U.S. states, Canada, Cuba & the Caribbean (via BPL IIIF)
 - **HABS / HAER / HALS (Library of Congress & NPS Historic America Survey)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Historic_American_Buildings_Survey)) — 24,678 Public Domain U.S. Historic American Buildings Survey, Engineering Record, and Landscapes Survey photographs across all 50 states, DC, PR & USVI
+- **Basque Country Government (geoEuskadi Fototeca Digital, 1942–2004)** ([geoEuskadi](https://www.geo.euskadi.eus/geoeuskadi-fototeca-digital/webgeo00-dataset/es/)) — 21,241 CC BY 4.0 historical aerial photogrammetric frames across Bilbao, San Sebastián (Donostia), Vitoria-Gasteiz, Guernica & the Basque Country, Northern Spain
 - **Ville de Montréal (Historical Aerial Photo Archive, 1930–2004)** ([Données Montréal](https://donnees.montreal.ca/dataset/vues-aeriennes-archives)) — 20,923 CC-BY 4.0 historical aerial photographs of Montréal, Québec (including the 1960s and Expo '67 eras)
 - **Cultural Heritage Agency of the Netherlands (RCE Monuments Archive, 1860–2004)** ([Europeana / RCE](https://www.europeana.eu/en/search?query=edm_datasetName%3A2058632_Ag_EU_LoCloud_RCE)) — 20,606 CC BY-SA 3.0 street-level architectural & townscape photographs across Utrecht, Rotterdam, The Hague, Delft, Haarlem, Leiden, Groningen & all 12 Dutch provinces
 - **Geograph Britain & Ireland (Vintage Street Archive, 1900–1989)** ([geograph.org.uk](https://www.geograph.org.uk/)) — 19,516 CC BY-SA 2.0 pre-1990 street, railway, harbour, and townscape photographs across England, Scotland, Wales & Ireland
@@ -64,6 +68,7 @@ A static Google Maps explorer uniting **1,653,134 geolocated historical photogra
 - **Archives Municipales de Dijon (Vintage Postcards of Burgundy, 1900–1940s)** ([Dijon Métropole](https://dijon-metropole.maps.arcgis.com/apps/instant/attachmentviewer/index.html?appid=c042e22098894d02b78a6d17a85f2358)) — 1,164 Série 6 Fi historical postcards of Dijon & Burgundy, France
 - **Archives Municipales de Saint-Maur-des-Fossés** ([Opendatasoft](https://data.opendatasoft.com/explore/dataset/photos-archives-municipales-regule@saint-maur/information/)) — 1,070 Greater Paris vintage postcards
 - **Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943)** ([Opendatasoft](https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/information/)) — 1,068 CC BY-NC-SA 4.0 stereoscopic glass-plate photographs across France
+- **Tekniska museet (Swedish Museum of Science & Technology, 1870s–2004)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Images_from_Tekniska_museet)) — 782 CC BY 2.0 / CC BY 4.0 / Public Domain historical photographs of canals, railways, bridges, industry, aviation & early daguerreotypes across Sweden & Europe
 - **Swedish National Heritage Board (Riksantikvarieämbetet, 1860–2004)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Images_from_Riksantikvarie%C3%A4mbetet)) — 624 CC BY / Public Domain historical architectural & archaeological heritage photographs across Sweden
 - **Menlo Park & Santa Cruz Public Libraries** — 4,128 geolocated photos, postcards & snapshots
 
@@ -92,7 +97,7 @@ Use the archive dropdown in the header to filter and fly to any city, click any 
   ```sh
   python3 scripts/fetch_opensfhistory.py --format json
   ```
-- **External open-data archives** (`data/archives/*.json` — 62 global open-data archives):
+- **External open-data archives** (`data/archives/*.json` — 67 global open-data archives):
   ```sh
   python3 scripts/fetch_archives.py
   ```

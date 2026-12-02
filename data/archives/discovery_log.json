@@ -795,6 +795,86 @@
       "url": "https://qimagery.information.qld.gov.au/",
       "status": "rejected",
       "reason": "HTTP 499 Token Required / 403 / 401 / WFS 500 / OAuth gates, internal UNC paths, PDF/ZIP-only delivery, missing direct browse JPEG URLs, or duplicate subset of hautsdeseine (fails Gates 2–4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Maine Geological Survey — Historic Aerial Photography (1938–1979)",
+      "slug": "maineaerials",
+      "url": "https://digitalmaine.com/mgs_aerial_photos/",
+      "status": "added",
+      "count": 48826,
+      "reason": "Public historical vertical aerial survey frames (1937–1979) across 48,802 unique locations covering all 16 counties of Maine via MGS ArcGIS FeatureServer Layer 1 (returnCentroid) joined to DigitalMaine (Maine State Library) via dynamic binary-search monotonic article_id offset mapping (18/18 live title match, 12/12 Chromium PASS with GitHub Pages Referer)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Brück & Sohn Kunstverlag Meissen — Central Europe Postcards (1897–1989)",
+      "slug": "brucksohn",
+      "url": "https://commons.wikimedia.org/wiki/Commons:Br%C3%BCck_%26_Sohn",
+      "status": "added",
+      "count": 28859,
+      "reason": "CC0 / CC BY-SA 3.0 / Public Domain geolocated topographical postcards (1897–1989) across 2,839 locations in Germany, Poland, Czechia, Hungary & Central Europe ingested via MediaWiki generator=categorymembers across 88 per-year subcategories (top1=9.13%, 12/12 Chromium PASS on thumb.wikimedia.org)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Boston Public Library — Tichnor Brothers Postcard Collection (1930–1945)",
+      "slug": "tichnorpostcards",
+      "url": "https://www.digitalcommonwealth.org/collections/commonwealth:4t64gn25x",
+      "status": "added",
+      "count": 25986,
+      "reason": "No Known Copyright Restrictions / Public Domain full-color vintage linen & mid-century postcards (1920–1971, primarily 1930–1945) across 3,308 locations in all 50 U.S. states, Canada, Cuba & Caribbean via Digital Commonwealth Blacklight 7 JSON API and BPL IIIF (0% overlap with digitalcommonwealth, top1=1.82%, 12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Basque Country Government (geoEuskadi) — Fototeca Digital (1942–2004)",
+      "slug": "basqueaerials",
+      "url": "https://www.geo.euskadi.eus/geoeuskadi-fototeca-digital/webgeo00-dataset/es/",
+      "status": "added",
+      "count": 21241,
+      "reason": "CC BY 4.0 historical aerial photogrammetric frames across 21,230 locations in the Basque Country, Northern Spain (1942–2004, including 1942 San Sebastián, 1945 Bilbao/Gipuzkoa & 1956–57 American Flight) via geoEuskadi ArcGIS ImageServer with EPSG:25830 UTM 30N -> WGS84 conversion and exact polygon-bbox JPEG rendering (12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Tekniska museet — Swedish Museum of Science & Technology (1870s–2004)",
+      "slug": "tekniskamuseet",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Tekniska_museet",
+      "status": "added",
+      "count": 782,
+      "reason": "CC BY 2.0 / CC BY 4.0 / Public Domain historical photographs of Swedish and European railways, bridges, harbours, industry, and aviation (1850–2004) across 563 locations via Wikimedia Commons incategory:\"Images from Tekniska museet\" (strictly <=2004, non-photo drawings/maps excluded, top1=3.84%, 12/12 Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Antarctica New Zealand & Wellington City Libraries (DigitalNZ / *.recollect.co.nz)",
+      "url": "https://www.digitalnz.org/",
+      "status": "rejected",
+      "reason": "Recollect SaaS image hosts return HTTP 405 Not Allowed anti-bot/WAF blocks in live headless Chromium (0/12 PASS; fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Historic England Aerial Photo Explorer",
+      "url": "https://historicengland.org.uk/images-books/archive/collections/aerial-photos/",
+      "status": "rejected",
+      "reason": "SmartFrame Technologies DRM image host entered administration in Aug 2026, taking archive imagery offline (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "NSW Spatial Services Historical_Image_Index, Brock University Niagara Air Photos & Flanders Heritage Beeldbank",
+      "url": "https://beeldbank.onroerenderfgoed.be/",
+      "status": "rejected",
+      "reason": "NSW layer (186,992 rows) provides footprints only without a public JPEG URL template; Brock University air photos return HTTP 403 Forbidden; Flanders Beeldbank has empty geometry coordinates (0/50 geo) and mostly post-2005 inventory photos (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Centro de Fotografía de Montevideo, Vancouver Archives AtoM, Brasiliana Fotográfica, ICGC Catalonia, City of Adelaide CSV, Greater Geelong, SLV Victorian Hotels & Clutha District Libraries NZ",
+      "url": "https://cdf.montevideo.gub.uy/",
+      "status": "rejected",
+      "reason": "HTTP 403/404 blocks, request timeouts, <200 geolocated items, missing coordinates, or 62% centroid collapse with 49/50 post-2005 modern items (fails Gates 1–4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wikimedia Commons deepcategory:\"Historical images of <Country>\" & Postcards of the Czech Republic; Europeana Rijksmuseum, ELIA, Allied Museum, Univ. of Graz, CODA, Heritage Conservation Library, Romanian History & Ethnography",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "0–7/50 pre-2005 historical photos (predominantly 2005–2025 modern uploads) or 20–100% single-centroid coordinate collapse (fails Gates 1 & 2)."
     }
   ]
 }
