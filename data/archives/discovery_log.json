@@ -1062,6 +1062,124 @@
       "url": "https://www.arcgis.com/",
       "status": "rejected",
       "reason": "Footprints without direct image URLs, HTTP 404/503/timeout, Catalog capability disabled, county-level stitched mosaics, missing geo fields, or predominantly modern 2005–2025 photos (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "USDA NRCS — Alaska High Altitude Photography (AHAP, 1977–1986)",
+      "slug": "alaskaahap",
+      "url": "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery/ahap_1978_to_1986_150cm/ImageServer",
+      "status": "added",
+      "count": 10324,
+      "reason": "U.S. Federal Public Domain statewide Alaska color-infrared 150cm historic aerial photography across 8,864 unique locations (1977–1986; lock-raster exportImage verified with GitHub Pages Referer, top1=0.02%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Loudoun County, Virginia (LOGIS) — Historic Aerial Photography (1937–2004)",
+      "slug": "loudounaerials",
+      "url": "https://logis.loudoun.gov/image/rest/services/HistoricImagery",
+      "status": "added",
+      "count": 5032,
+      "reason": "Open County GIS Data spanning 8 historic aerial surveys (1937, 1979, 1986, 1988, 1990, 1995, 2000, 2004) across 924 unique locations in Loudoun County, Northern Virginia (top1=0.14%, thumb medMs=381ms, full medMs=823ms, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Connecticut ECO / UConn MAGIC — Statewide Historic Aerials (1934–2004)",
+      "slug": "connecticutaerials",
+      "url": "https://cteco.uconn.edu/ctraster/rest/services/images",
+      "status": "added",
+      "count": 4325,
+      "reason": "Open State Data spanning the 1934 Fairchild Aerial Survey (493 frames, 209 Ov_ overview pyramid tiles excluded), 1990 (414 frames), and 2004 (3,418 frames) statewide orthophoto surveys across 4,325 unique Connecticut locations (top1=0.02%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Oregon Explorer (OSU / Oregon GEO) — Statewide Historic Aerials (1995–2000)",
+      "slug": "oregonaerials",
+      "url": "https://imagery.oregonexplorer.info/arcgis/rest/services",
+      "status": "added",
+      "count": 3923,
+      "reason": "Open State Data covering statewide Oregon 1995 (1,977) and 2000 (1,946) orthophoto quadrangles across 3,752 unique locations via OSU Libraries / Oregon Explorer (top1=0.08%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Arkansas GIS Office — Statewide Historic Aerial Photography (1980–2001)",
+      "slug": "arkansasaerials",
+      "url": "https://gis.arkansas.gov/arcgis/rest/services/ImageServices",
+      "status": "added",
+      "count": 2155,
+      "reason": "Open State GIS Data covering statewide 1980–1986 USDA NHAP color-infrared (915), 1994 1m B&W (1,165), and 2001 (75) orthophoto quadrangles across 2,151 unique Arkansas locations (top1=0.14%, full medMs=272ms, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "State Archives of Florida — Florida Photographic Collection (1860–2004)",
+      "slug": "floridamemory",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Florida_Photographic_Collection",
+      "status": "added",
+      "count": 2120,
+      "reason": "Public Domain geolocated documentary, coastal, agricultural, civic, and street photographs across 900 Florida locations via Wikimedia Commons deepcategory:\"Images from the Florida Photographic Collection\" (archival Date/Title extracted cleanly with Personal Author suffixes & brackets stripped, receipts/ads/maps/posters/engravings excluded, 0% overlap with existing archives, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Australian National Maritime Museum — Historic Harbour & Maritime Archive (1865–1955)",
+      "slug": "anmmaustralia",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Australian_National_Maritime_Museum",
+      "status": "added",
+      "count": 1705,
+      "reason": "Public Domain / No known copyright restrictions glass-plate and film photographs across 1,186 Sydney Harbour, NSW & Australian port locations via Wikimedia Commons (2000+ scanner EXIF timestamps and photographer/club biographical dates ignored in favor of archival title/desc photo dates, art/documents excluded, 0% overlap, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Dakota County, Minnesota — Historic Aerial Photography (1927–1974)",
+      "slug": "dakotamnaerials",
+      "url": "https://gisimg.co.dakota.mn.us/arcgis/rest/services/AerialPhotography",
+      "status": "added",
+      "count": 1021,
+      "reason": "Open County GIS Data covering 7 historic pre-1975 aerial surveys (1927, 1937, 1951, 1957, 1964, 1970, 1974) across 1,021 unique locations in Dakota County and the St. Paul Mississippi riverfront (top1=0.10%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Bulgarian Archives State Agency (BASA) — Historic Balkans Photography (1880–1974)",
+      "slug": "bulgariaarchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Bulgarian_Archives_State_Agency",
+      "status": "added",
+      "count": 333,
+      "reason": "Public Domain / CC BY-SA historical photographs across 260 locations in Bulgaria and the Balkans via Wikimedia Commons (193 archival paper letters/budgets/seals/verso scans strictly excluded, shelfmark prefixes stripped, 0% overlap, top1=3.90%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "ULB Düsseldorf — Erwin Quedenfeldt Historic Rhineland Photography (1909–1915)",
+      "slug": "quedenfeldt",
+      "url": "https://commons.wikimedia.org/wiki/Category:Collections_of_the_Universit%C3%A4ts-_und_Landesbibliothek_D%C3%BCsseldorf",
+      "status": "added",
+      "count": 319,
+      "reason": "100% Public Domain early-20th-century glass-plate street and architectural photographs (1909–1915) across 317 Rhineland locations via Wikimedia Commons (clean architectural titles & towns parsed from ImageDescription, 0% overlap, top1=0.63%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "USDA NRCS — National High Altitude Photography (NHAP, 1980–1987)",
+      "url": "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery/nhap_1980_to_1987_75cm/ImageServer",
+      "status": "rejected",
+      "reason": "Severe 10–25+ second cold frame export latency on USDA's 75cm NHAP ImageServer causing >28s modal image timeouts under concurrent sidebar thumbnail loading in live Playwright E2E (fails Gate 4 live reliability)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Bay of Plenty NZ SN229 (1942–1950) & Commons IMS Brazil (Instituto Moreira Salles)",
+      "url": "https://gis.boprc.govt.nz/image/rest/services/aerial",
+      "status": "rejected",
+      "reason": "100% overlap with existing archives: Bay of Plenty SN229 (1,210 matches) is already included in retrolens.json, and Commons IMS Brazil (50/50 exact title match) is already included in imaginerio.json (fails Gate 2 zero-overlap check)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Commons DPH São Paulo, Arquivo Nacional Torre do Tombo (Portugal), Queensland State Archives, State Library of NSW Flickr & Powerhouse Museum",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_GLAMs",
+      "status": "rejected",
+      "reason": "DPH São Paulo is 100% modern 2018 photography; Torre do Tombo consists of medieval text charters; Queensland State Archives sample contains real-estate auction map posters; SLNSW Flickr (top1=80%) and Powerhouse Museum (top1=30%) fail Gate 2 <=15% coordinate diversity."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "DVRPC Greater Philadelphia Historic Tile Index (PASDA), UWM AGSL CONTENTdm, Vermont VCGI, Kentucky KyFromAbove, Chicago 1939 Field Museum, Tucson 1950, NMDOT, Andalusia/Madrid/Valencia/ETH APIs & Basel Staatsarchiv",
+      "url": "https://imagery.pasda.psu.edu/arcgis/rest/services/DVRPC_Historic_TileIndexes/MapServer/1",
+      "status": "rejected",
+      "reason": "DVRPC previews are low-res 240px with sparse HTTP 404s; UWM AGSL CONTENTdm lacks GPS lat/lng fields; Vermont/Kentucky/Milwaukee/Little Rock/USF lack Catalog capability or have 1 mosaic tile; Field Museum returns HTTP 500; NMDOT lacks image URLs; European endpoints returned HTTP 404 or modern catalog accessions (fails Gates 1, 2 & 4)."
     }
   ]
 }

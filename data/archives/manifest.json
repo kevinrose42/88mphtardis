@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T11:53:26Z",
-  "totalGeolocated": 1821667,
-  "totalLocations": 1071708,
+  "generatedAt": "2026-12-02T13:47:00Z",
+  "totalGeolocated": 1852924,
+  "totalLocations": 1095408,
   "archives": [
     {
       "slug": "oldsf",
@@ -1442,6 +1442,186 @@
       "geolocatedCount": 484,
       "uniqueLocationCount": 353,
       "sizeBytes": 147400
+    },
+    {
+      "slug": "loudounaerials",
+      "file": "data/archives/loudounaerials.json",
+      "title": "Loudoun County, Virginia (LOGIS) \u2014 Historic Aerial Photography (1937\u20132004)",
+      "shortTitle": "Loudoun County VA Aerials (1937\u20132004)",
+      "badge": "LDN",
+      "city": "Leesburg, Dulles, Sterling, Ashburn, Purcellville & Potomac River, VA",
+      "sourceUrl": "https://www.loudoun.gov/gis",
+      "center": [
+        39.09,
+        -77.64
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 5032,
+      "geolocatedCount": 5032,
+      "uniqueLocationCount": 924,
+      "sizeBytes": 1333890
+    },
+    {
+      "slug": "arkansasaerials",
+      "file": "data/archives/arkansasaerials.json",
+      "title": "Arkansas GIS Office \u2014 Statewide Historic Aerial Photography (1980\u20132001)",
+      "shortTitle": "Arkansas Historic Aerials (1980\u20132001)",
+      "badge": "AR",
+      "city": "Little Rock, Fayetteville, Ozarks, Hot Springs, Arkansas Delta & Statewide AR",
+      "sourceUrl": "https://gis.arkansas.gov/",
+      "center": [
+        34.75,
+        -92.3
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 2155,
+      "geolocatedCount": 2155,
+      "uniqueLocationCount": 2151,
+      "sizeBytes": 678362
+    },
+    {
+      "slug": "alaskaahap",
+      "file": "data/archives/alaskaahap.json",
+      "title": "USDA NRCS \u2014 Alaska High Altitude Photography (AHAP, 1977\u20131986)",
+      "shortTitle": "Alaska AHAP Aerials (1977\u201386)",
+      "badge": "AK",
+      "city": "Anchorage, Fairbanks, Juneau, Denali, Kodiak & Statewide Alaska",
+      "sourceUrl": "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery/ahap_1978_to_1986_150cm/ImageServer",
+      "center": [
+        64.2,
+        -150.0
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 10324,
+      "geolocatedCount": 10324,
+      "uniqueLocationCount": 8864,
+      "sizeBytes": 2748112
+    },
+    {
+      "slug": "connecticutaerials",
+      "file": "data/archives/connecticutaerials.json",
+      "title": "Connecticut ECO / UConn MAGIC \u2014 Statewide Historic Aerials (1934\u20132004)",
+      "shortTitle": "Connecticut Aerials (1934\u20132004)",
+      "badge": "CT",
+      "city": "Hartford, New Haven, Bridgeport, Stamford, New London & Statewide CT",
+      "sourceUrl": "https://cteco.uconn.edu/",
+      "center": [
+        41.6,
+        -72.7
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 4534,
+      "geolocatedCount": 4325,
+      "uniqueLocationCount": 4325,
+      "sizeBytes": 1232854
+    },
+    {
+      "slug": "oregonaerials",
+      "file": "data/archives/oregonaerials.json",
+      "title": "Oregon Explorer (OSU / Oregon GEO) \u2014 Statewide Historic Aerials (1995\u20132000)",
+      "shortTitle": "Oregon Historic Aerials (1995\u20132000)",
+      "badge": "OR",
+      "city": "Portland, Eugene, Salem, Bend, Oregon Coast & Statewide Oregon",
+      "sourceUrl": "https://oregonexplorer.info/",
+      "center": [
+        44.0,
+        -120.55
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 3925,
+      "geolocatedCount": 3923,
+      "uniqueLocationCount": 3752,
+      "sizeBytes": 1138476
+    },
+    {
+      "slug": "dakotamnaerials",
+      "file": "data/archives/dakotamnaerials.json",
+      "title": "Dakota County, Minnesota \u2014 Historic Aerial Photography (1927\u20131974)",
+      "shortTitle": "Dakota County MN Aerials (1927\u201374)",
+      "badge": "DKMN",
+      "city": "St. Paul Riverfront, Hastings, Mendota, Eagan, Farmington & Lakeville, MN",
+      "sourceUrl": "https://www.co.dakota.mn.us/",
+      "center": [
+        44.71,
+        -93.07
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1078,
+      "geolocatedCount": 1021,
+      "uniqueLocationCount": 1021,
+      "sizeBytes": 284149
+    },
+    {
+      "slug": "floridamemory",
+      "file": "data/archives/floridamemory.json",
+      "title": "State Archives of Florida \u2014 Florida Photographic Collection (1860\u20132004)",
+      "shortTitle": "Florida Memory Archives",
+      "badge": "FLM",
+      "city": "St. Augustine, Miami, Tampa, Jacksonville, Daytona Beach, Key West & Tallahassee",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Florida_Photographic_Collection",
+      "center": [
+        28.2,
+        -82.0
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 2253,
+      "geolocatedCount": 2120,
+      "uniqueLocationCount": 900,
+      "sizeBytes": 596944
+    },
+    {
+      "slug": "anmmaustralia",
+      "file": "data/archives/anmmaustralia.json",
+      "title": "Australian National Maritime Museum \u2014 Historic Harbour & Maritime Archive (1865\u20131955)",
+      "shortTitle": "Australian Maritime Museum",
+      "badge": "ANMM",
+      "city": "Sydney Harbour, Port Jackson, New South Wales & Australian Ports",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Australian_National_Maritime_Museum",
+      "center": [
+        -33.855,
+        151.215
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 1832,
+      "geolocatedCount": 1705,
+      "uniqueLocationCount": 1186,
+      "sizeBytes": 487711
+    },
+    {
+      "slug": "bulgariaarchives",
+      "file": "data/archives/bulgariaarchives.json",
+      "title": "Bulgarian Archives State Agency (BASA) \u2014 Historic Balkans Photography (1880\u20131974)",
+      "shortTitle": "Bulgarian State Archives",
+      "badge": "BASA",
+      "city": "Sofia, Plovdiv, Varna, Veliko Tarnovo, Rila, Pirin & the Balkans",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Bulgarian_Archives_State_Agency",
+      "center": [
+        42.7,
+        25.2
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 539,
+      "geolocatedCount": 333,
+      "uniqueLocationCount": 260,
+      "sizeBytes": 75527
+    },
+    {
+      "slug": "quedenfeldt",
+      "file": "data/archives/quedenfeldt.json",
+      "title": "ULB D\u00fcsseldorf \u2014 Erwin Quedenfeldt Historic Rhineland Photography (1909\u20131915)",
+      "shortTitle": "ULB D\u00fcsseldorf Rhineland (1909\u201315)",
+      "badge": "ULBD",
+      "city": "D\u00fcsseldorf, Cologne, Kleve, Wesel, Aachen, Bonn & the Rhineland",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Collections_of_the_Universit%C3%A4ts-_und_Landesbibliothek_D%C3%BCsseldorf",
+      "center": [
+        51.25,
+        6.75
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 319,
+      "geolocatedCount": 319,
+      "uniqueLocationCount": 317,
+      "sizeBytes": 75661
     }
   ]
 }

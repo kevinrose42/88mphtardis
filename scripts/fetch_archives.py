@@ -13216,6 +13216,1205 @@ def build_nationaalarchief(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 81. Loudoun County, Virginia (LOGIS) — Historic Aerial Photography (1937–2004)
+# ---------------------------------------------------------------------------
+_USDA_DATE_RE = re.compile(r"_(19[789]\d)(\d{2})(\d{2})_")
+LOUDOUN_VA_BASE = "https://logis.loudoun.gov/image/rest/services/Aerial"
+LOUDOUN_VA_SERVICES = [
+    ("y1937", 1937, "B_W_1937", "1937 USDA B&W Historic Aerial"),
+    ("y1979", 1979, "COLOR_1979", "1979 True-Color Aerial Survey"),
+    ("y1986", 1986, "COLOR_1986", "1986 True-Color Aerial Survey"),
+    ("y1988", 1988, "COLOR_1988", "1988 True-Color Aerial Survey"),
+    ("y1990", 1990, "COLOR_1990", "1990 True-Color Aerial Survey"),
+    ("y1995", 1995, "B_W_1995", "1995 County B&W Orthophoto"),
+    ("y2000", 2000, "B_W_2000", "2000 County B&W Orthophoto"),
+    ("y2004", 2004, "B_W_2004", "2004 County B&W Orthophoto"),
+]
+
+
+def _query_arcgis_imageserver_oid(srv: str, label: str, out_fields: str = "OBJECTID,Name,Category", page_size: int = 1000) -> list[dict]:
+    """Fetch an ArcGIS ImageServer raster catalog cleanly using returnIdsOnly + concurrent OID ranges."""
+    def _fetch_json(url: str) -> dict:
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if "error" in data:
+                    raise RuntimeError(str(data["error"]))
+                return data
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        raise RuntimeError(f"{label} query failed ({url[:120]}): {last_err}")
+
+    def _parse_batch(features: list) -> list[dict]:
+        out = []
+        for f in features:
+            a = f.get("attributes") or {}
+            oid = a.get("OBJECTID")
+            if oid is None:
+                continue
+            rings = (f.get("geometry") or {}).get("rings") or []
+            if not rings:
+                continue
+            parsed = _ring_centroid_and_bbox(rings)
+            if not parsed:
+                continue
+            lat, lng, bbox = parsed
+            rec = {
+                "id": int(oid),
+                "nm": clean_str(a.get("Name"), max_len=48),
+                "lat": lat,
+                "lng": lng,
+                "bb": bbox,
+            }
+            if "GroupName" in a and a.get("GroupName"):
+                rec["g"] = clean_str(a.get("GroupName"), max_len=24)
+            out.append(rec)
+        return out
+
+    id_url = f"{srv}/query?{urllib.parse.urlencode({'where': 'Category=1', 'returnIdsOnly': 'true', 'f': 'json'})}"
+    id_data = _fetch_json(id_url)
+    oids = sorted(int(x) for x in (id_data.get("objectIds") or []))
+    if not oids:
+        return []
+    print(f"    [{label}] catalog has {len(oids):,} Category=1 rasters; fetching in {page_size}-row batches...", flush=True)
+
+    chunks = [(oids[i], oids[min(i + page_size - 1, len(oids) - 1)]) for i in range(0, len(oids), page_size)]
+
+    def _fetch_range(bounds: tuple[int, int]) -> list[dict]:
+        lo, hi = bounds
+        qparams = {
+            "where": f"Category=1 AND OBJECTID>={lo} AND OBJECTID<={hi}",
+            "outFields": out_fields,
+            "orderByFields": "OBJECTID ASC",
+            "resultRecordCount": str(page_size),
+            "returnGeometry": "true",
+            "outSR": "4326",
+            "f": "json",
+        }
+        data = _fetch_json(f"{srv}/query?{urllib.parse.urlencode(qparams)}")
+        return _parse_batch(data.get("features") or [])
+
+    rows = []
+    done = 0
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for batch in pool.map(_fetch_range, chunks):
+            rows.extend(batch)
+            done += 1
+            if done % 5 == 0 or done == len(chunks):
+                print(f"    [{label}] fetched {len(rows):,} frames ({done}/{len(chunks)} batches)...", flush=True)
+    rows.sort(key=lambda r: r["id"])
+    return rows
+
+
+def build_loudounaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[81/90] Building Loudoun County, Virginia (LOGIS) — Historic Aerial Photography (1937–2004)...", flush=True)
+    cache_file = (raw_cache / "loudounaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, svc, label in LOUDOUN_VA_SERVICES:
+            srv = f"{LOUDOUN_VA_BASE}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(srv, f"Loudoun VA {yr}", out_fields="OBJECTID,Name,Category", page_size=500)
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["lbl"] = label
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        raw_nm = str(r.get("nm") or "").strip()
+        if raw_nm.startswith("Ov_"):
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (38.80 <= lat <= 39.38 and -77.98 <= lng <= -77.30):
+            continue
+        nm = raw_nm or f"Frame {oid}"
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"Loudoun County VA {yr} Aerial — {nm}", max_len=130)
+        notes = f"Loudoun County & Northern Virginia, USA · {lbl} · Loudoun County LOGIS (Open County Data)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, svc, _ in LOUDOUN_VA_SERVICES:
+        srv = f"{LOUDOUN_VA_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.loudoun.gov/gis",
+        }
+    url_rules["default"] = url_rules["y1937"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "loudounaerials",
+        "title": "Loudoun County, Virginia (LOGIS) — Historic Aerial Photography (1937–2004)",
+        "shortTitle": "Loudoun County VA Aerials (1937–2004)",
+        "badge": "LDN",
+        "city": "Leesburg, Dulles, Sterling, Ashburn, Purcellville & Potomac River, VA",
+        "sourceUrl": "https://www.loudoun.gov/gis",
+        "publisher": "Loudoun County Office of Mapping & Geographic Information (LOGIS)",
+        "rights": (
+            "Eight landmark historical B&W and true-color aerial surveys (1937, 1979, 1986, 1988, 1990, 1995, 2000, "
+            "and 2004) documenting Loudoun County and the Washington D.C. / Dulles corridor, published openly by "
+            "Loudoun County LOGIS."
+        ),
+        "center": [39.09, -77.64],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 81b. Arkansas GIS Office — Statewide Historic Aerial Photography (1980–2001)
+# ---------------------------------------------------------------------------
+AR_GIS_BASE = "https://gis.arkansas.gov/arcgis/rest/services/ImageServices"
+AR_GIS_SERVICES = [
+    ("y1980", 1983, "IMAGERY_NHAP_1980_1986", "1980–1986 USDA NHAP Color-IR Aerial"),
+    ("y1994", 1994, "IMAGERY_1M_1994", "1994 Statewide 1m B&W Orthophoto"),
+    ("y2001", 2001, "IMAGERY_1M_2001", "2001 Statewide 1m Orthophoto"),
+]
+
+
+def _arkansas_region_name(lat: float, lng: float) -> str:
+    if lat >= 35.4 and lng <= -92.3:
+        return "Ozark Plateau & Northwest Arkansas"
+    if lat >= 35.4:
+        return "Northeast Arkansas & Crowley's Ridge"
+    if lng <= -92.6:
+        return "Ouachita Mountains & Western Arkansas"
+    if lng >= -91.6:
+        return "Arkansas Delta & Mississippi Valley"
+    if lat <= 33.8:
+        return "South Arkansas Timberlands"
+    return "Central Arkansas & Little Rock"
+
+
+def build_arkansasaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[90/90] Building Arkansas GIS Office — Statewide Historic Aerial Photography (1980–2001)...", flush=True)
+    cache_file = (raw_cache / "arkansasaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, svc, label in AR_GIS_SERVICES:
+            srv = f"{AR_GIS_BASE}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(srv, f"Arkansas {yr}", out_fields="OBJECTID,Name,Category", page_size=500)
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["lbl"] = label
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        raw_nm = str(r.get("nm") or "").strip()
+        if raw_nm.startswith("Ov_"):
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (32.95 <= lat <= 36.58 and -94.70 <= lng <= -89.60):
+            continue
+        # Parse exact year from NHAP_ABBOTT_1980 when present
+        m_y = re.search(r"\b(19[789]\d|200[0-4])\b", raw_nm)
+        if rk == "y1980" and m_y:
+            yr_use = int(m_y.group(1))
+            dt_lbl = str(yr_use)
+        elif rk == "y1980":
+            yr_use = 1983
+            dt_lbl = "1980–1986"
+        else:
+            yr_use = yr
+            dt_lbl = str(yr_use)
+        quad = re.sub(r"^NHAP_", "", raw_nm, flags=re.I)
+        quad = re.sub(r"_(?:19\d\d|200\d)$", "", quad).replace("_", " ").strip().title() or f"Quad {oid}"
+        region = _arkansas_region_name(lat, lng)
+        lbl = r.get("lbl") or f"{yr_use} Aerial"
+        title = clean_str(f"{region} {dt_lbl} Aerial — {quad}", max_len=130)
+        notes = f"{region}, Arkansas, USA · {lbl} · Arkansas GIS Office (Open State Data)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, dt_lbl, yr_use, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, svc, _ in AR_GIS_SERVICES:
+        srv = f"{AR_GIS_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://gis.arkansas.gov/",
+        }
+    url_rules["default"] = url_rules["y1994"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "arkansasaerials",
+        "title": "Arkansas GIS Office — Statewide Historic Aerial Photography (1980–2001)",
+        "shortTitle": "Arkansas Historic Aerials (1980–2001)",
+        "badge": "AR",
+        "city": "Little Rock, Fayetteville, Ozarks, Hot Springs, Arkansas Delta & Statewide AR",
+        "sourceUrl": "https://gis.arkansas.gov/",
+        "publisher": "Arkansas GIS Office — Arkansas Spatial Data Infrastructure (ASDI)",
+        "rights": (
+            "Statewide historical aerial quadrangle photography spanning the 1980–1986 USDA NHAP color-infrared "
+            "survey and the 1994 & 2001 1-meter statewide orthophoto surveys across all 75 counties of Arkansas, "
+            "published openly by the Arkansas GIS Office."
+        ),
+        "center": [34.75, -92.30],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 82. USDA FPAC / NRCS — Alaska High Altitude Photography (AHAP, 1977–1986)
+# ---------------------------------------------------------------------------
+USDA_AHAP_SRV = "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery/ahap_1978_to_1986_150cm/ImageServer"
+
+
+def _alaska_region_name(lat: float, lng: float) -> str:
+    if lng > -141.0:
+        return "Southeast Alaska"
+    if lat >= 67.5:
+        return "Arctic Alaska & North Slope"
+    if lat >= 63.0 and lng >= -154.0:
+        return "Interior Alaska"
+    if lng < -156.0 and lat < 60.5:
+        return "Southwest Alaska & Aleutians"
+    if lng < -156.0:
+        return "Western Alaska"
+    return "Southcentral Alaska"
+
+
+def build_alaskaahap(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[82/89] Building USDA NRCS — Alaska High Altitude Photography (AHAP, 1977–1986)...", flush=True)
+    cache_file = (raw_cache / "alaskaahap_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = _query_arcgis_imageserver_oid(USDA_AHAP_SRV, "USDA AHAP Alaska", out_fields="OBJECTID,Name,Category", page_size=1000)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (51.0 <= lat <= 71.6 and (-179.99 <= lng <= -129.5 or 172.0 <= lng <= 179.99)):
+            continue
+        nm = str(r.get("nm") or pid)
+        quad = nm.split("_")[0] if "_" in nm else nm
+        m_dt = _USDA_DATE_RE.search(nm)
+        if m_dt:
+            yr = int(m_dt.group(1))
+            if not (1977 <= yr <= 1988):
+                yr = 1981
+                date_lbl = "1977–1986"
+            else:
+                date_lbl = f"{yr}-{m_dt.group(2)}-{m_dt.group(3)}"
+        else:
+            yr = 1981
+            date_lbl = "1977–1986"
+        region = _alaska_region_name(lat, lng)
+        title = clean_str(f"{region} {yr} AHAP Color-Infrared Aerial — {quad}", max_len=125)
+        notes = f"{region}, Alaska, USA · USDA AHAP 150cm Color-IR · USDA-NRCS / USGS (Public Domain)"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, date_lbl, yr, notes, 1200, 1200, r["bb"], None, None])
+
+    lock_rule = "%7B%22mosaicMethod%22%3A%22esriMosaicLockRaster%22%2C%22lockRasterIds%22%3A%5B{id}%5D%7D"
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "alaskaahap",
+        "title": "USDA NRCS — Alaska High Altitude Photography (AHAP, 1977–1986)",
+        "shortTitle": "Alaska AHAP Aerials (1977–86)",
+        "badge": "AK",
+        "city": "Anchorage, Fairbanks, Juneau, Denali, Kodiak & Statewide Alaska",
+        "sourceUrl": "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery/ahap_1978_to_1986_150cm/ImageServer",
+        "publisher": "USDA Natural Resources Conservation Service (NGCE) & USGS",
+        "rights": (
+            "Statewide Alaska High Altitude Photography (AHAP) color-infrared historic aerial frames (1977–1986) "
+            "covering glaciers, coastlines, rivers, tundra, and settlements across Alaska, published openly in the "
+            "U.S. Federal Public Domain by USDA FPAC / NRCS & USGS."
+        ),
+        "center": [64.2, -150.0],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{USDA_AHAP_SRV}/exportImage?bbox={{v}}&bboxSR=4326&imageSR=4326&size=360,360&format=jpg&mosaicRule={lock_rule}&f=image",
+                "preview": f"{USDA_AHAP_SRV}/exportImage?bbox={{v}}&bboxSR=4326&imageSR=4326&size=800,800&format=jpg&mosaicRule={lock_rule}&f=image",
+                "full": f"{USDA_AHAP_SRV}/exportImage?bbox={{v}}&bboxSR=4326&imageSR=4326&size=1200,1200&format=jpg&mosaicRule={lock_rule}&f=image",
+                "page": "https://www.nrcs.usda.gov/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 83. Connecticut ECO / UConn MAGIC — Statewide Historic Aerials (1934–2004)
+# ---------------------------------------------------------------------------
+CT_ECO_BASE = "https://cteco.uconn.edu/ctraster/rest/services/images"
+CT_ECO_SERVICES = [
+    ("y1934", 1934, "Historic_1934", "1934 Fairchild Aerial Survey"),
+    ("y1990", 1990, "Ortho_1990", "1990 Statewide B&W Orthophoto"),
+    ("y2004", 2004, "Ortho_2004", "2004 Statewide B&W Orthophoto"),
+]
+
+
+def _ct_region_name(lat: float, lng: float) -> str:
+    if lng < -73.08 and lat < 41.48:
+        return "Fairfield County"
+    if lng < -73.00 and lat >= 41.48:
+        return "Litchfield Hills"
+    if lng < -72.42 and lat < 41.52:
+        return "New Haven & South Central CT"
+    if lng < -72.38:
+        return "Hartford & Capitol Region"
+    if lat < 41.58:
+        return "New London & Southeastern CT"
+    return "Eastern Connecticut"
+
+
+def build_connecticutaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[83/89] Building Connecticut ECO / UConn MAGIC — Statewide Historic Aerials (1934–2004)...", flush=True)
+    cache_file = (raw_cache / "connecticutaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, svc, label in CT_ECO_SERVICES:
+            srv = f"{CT_ECO_BASE}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(srv, f"CT {yr}", out_fields="OBJECTID,Name,Category", page_size=500)
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["lbl"] = label
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        raw_nm = str(r.get("nm") or "").strip()
+        # Exclude ArcGIS mosaic overview pyramid tiles (Ov_...) mislabeled Category=1 in Historic_1934
+        if raw_nm.startswith("Ov_"):
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (40.95 <= lat <= 42.10 and -73.78 <= lng <= -71.75):
+            continue
+        region = _ct_region_name(lat, lng)
+        nm = raw_nm or f"Frame {oid}"
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"{region} {yr} Aerial — {nm}", max_len=130)
+        notes = f"{region}, Connecticut, USA · {lbl} · UConn MAGIC / CT ECO (Open State Data)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, svc, _ in CT_ECO_SERVICES:
+        srv = f"{CT_ECO_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://cteco.uconn.edu/",
+        }
+    url_rules["default"] = url_rules["y1934"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "connecticutaerials",
+        "title": "Connecticut ECO / UConn MAGIC — Statewide Historic Aerials (1934–2004)",
+        "shortTitle": "Connecticut Aerials (1934–2004)",
+        "badge": "CT",
+        "city": "Hartford, New Haven, Bridgeport, Stamford, New London & Statewide CT",
+        "sourceUrl": "https://cteco.uconn.edu/",
+        "publisher": "Connecticut Environmental Conditions Online (CT ECO) & UConn MAGIC / CT State Library",
+        "rights": (
+            "Statewide historical aerial photography of Connecticut spanning the landmark 1934 Fairchild Aerial "
+            "Survey alongside 1990 and 2004 statewide B&W orthophoto surveys, published openly by CT ECO, "
+            "Connecticut State Library, and UConn MAGIC."
+        ),
+        "center": [41.60, -72.70],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 84. Oregon Explorer (OSU / Oregon GEO) — Statewide Historic Aerials (1995–2000)
+# ---------------------------------------------------------------------------
+OR_EXP_BASE = "https://imagery.oregonexplorer.info/arcgis/rest/services"
+OR_EXP_SERVICES = [
+    ("y1995", 1995, "NAIP_1995/NAIP_1995_WM", "1995 Statewide B&W Orthophoto Quad"),
+    ("y2000", 2000, "NAIP_2000/NAIP_2000_WM", "2000 Statewide Orthophoto Quad"),
+]
+
+
+def _oregon_region_name(lat: float, lng: float) -> str:
+    if lng < -123.55:
+        return "Oregon Coast"
+    if lng < -121.8 and lat >= 43.7:
+        return "Willamette Valley & Portland Metro"
+    if lng < -121.5 and lat < 43.7:
+        return "Southern Oregon & Cascades"
+    if lng < -119.5 and lat >= 44.8:
+        return "Columbia Gorge & North Central OR"
+    if lng < -119.5:
+        return "Central Oregon"
+    return "Eastern Oregon"
+
+
+def build_oregonaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[84/89] Building Oregon Explorer — Statewide Historic Aerials (1995–2000)...", flush=True)
+    cache_file = (raw_cache / "oregonaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, svc, label in OR_EXP_SERVICES:
+            srv = f"{OR_EXP_BASE}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(srv, f"Oregon {yr}", out_fields="OBJECTID,Name,Category", page_size=500)
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["lbl"] = label
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (41.85 <= lat <= 46.35 and -124.75 <= lng <= -116.40):
+            continue
+        region = _oregon_region_name(lat, lng)
+        nm = r.get("nm") or f"Quad {oid}"
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"{region} {yr} Aerial — Quad {nm}", max_len=130)
+        notes = f"{region}, Oregon, USA · {lbl} · Oregon Explorer / OSU Libraries (Open State Data)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, svc, _ in OR_EXP_SERVICES:
+        srv = f"{OR_EXP_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://oregonexplorer.info/",
+        }
+    url_rules["default"] = url_rules["y1995"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "oregonaerials",
+        "title": "Oregon Explorer (OSU / Oregon GEO) — Statewide Historic Aerials (1995–2000)",
+        "shortTitle": "Oregon Historic Aerials (1995–2000)",
+        "badge": "OR",
+        "city": "Portland, Eugene, Salem, Bend, Oregon Coast & Statewide Oregon",
+        "sourceUrl": "https://oregonexplorer.info/",
+        "publisher": "Oregon State University Libraries & Oregon Geospatial Enterprise Office (Oregon Explorer)",
+        "rights": (
+            "Statewide 1995 and 2000 historic orthophoto quadrangle frames covering all of Oregon, published openly "
+            "via the Oregon Explorer Imagery Service by OSU Libraries and the Oregon Geospatial Enterprise Office."
+        ),
+        "center": [44.0, -120.55],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 85. Dakota County, Minnesota — Historic Aerial Photography (1927–1974)
+# ---------------------------------------------------------------------------
+DAKOTA_MN_BASE = "https://gisimg.co.dakota.mn.us/arcgis/rest/services/AerialPhotography"
+DAKOTA_MN_SERVICES = [
+    ("y1927", 1927, "1927AirPhotoLeafOn", "1927 Twin Cities / Dakota County Survey"),
+    ("y1937", 1937, "1937AirPhotoLeafOn", "1937 USDA AAA Historic Aerial"),
+    ("y1951", 1951, "1951AirPhotoLeafOn", "1951 Historic Leaf-On Aerial"),
+    ("y1957", 1957, "1957AirPhotoLeafOn", "1957 Historic Leaf-On Aerial"),
+    ("y1964", 1964, "1964AirPhotoLeafOn", "1964 Historic Leaf-On Aerial"),
+    ("y1970", 1970, "1970AirPhotoLeafOn", "1970 Historic Leaf-On Aerial"),
+    ("y1974", 1974, "1974AirPhotoLeafOn", "1974 Historic Leaf-On Aerial"),
+]
+
+
+def build_dakotamnaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[85/89] Building Dakota County, Minnesota — Historic Aerial Photography (1927–1974)...", flush=True)
+    cache_file = (raw_cache / "dakotamnaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, svc, label in DAKOTA_MN_SERVICES:
+            srv = f"{DAKOTA_MN_BASE}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(srv, f"Dakota MN {yr}", out_fields="OBJECTID,Name,Category", page_size=500)
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["lbl"] = label
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (44.40 <= lat <= 45.05 and -93.45 <= lng <= -92.60):
+            continue
+        raw_nm = str(r.get("nm") or "").strip()
+        if not raw_nm or raw_nm.lower().startswith("rectify"):
+            nm = f"Frame {oid}"
+        else:
+            nm = re.sub(r"^(?:19\d\d)\s+", "", raw_nm).strip() or raw_nm
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"Dakota County & St. Paul Metro {yr} Aerial — {nm}", max_len=130)
+        notes = f"Dakota County, Minnesota, USA · {lbl} · Dakota County GIS (Open County Data)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, svc, _ in DAKOTA_MN_SERVICES:
+        srv = f"{DAKOTA_MN_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.co.dakota.mn.us/",
+        }
+    url_rules["default"] = url_rules["y1937"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "dakotamnaerials",
+        "title": "Dakota County, Minnesota — Historic Aerial Photography (1927–1974)",
+        "shortTitle": "Dakota County MN Aerials (1927–74)",
+        "badge": "DKMN",
+        "city": "St. Paul Riverfront, Hastings, Mendota, Eagan, Farmington & Lakeville, MN",
+        "sourceUrl": "https://www.co.dakota.mn.us/",
+        "publisher": "Dakota County GIS, Minnesota (Open County Data)",
+        "rights": (
+            "Seven decades of individual georectified historical aerial survey negatives (1927, 1937, 1951, 1957, "
+            "1964, 1970, and 1974) covering Dakota County and the Mississippi River / Twin Cities south metro, "
+            "published openly by Dakota County GIS."
+        ),
+        "center": [44.71, -93.07],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 86. State Archives of Florida — Florida Photographic Collection (1860–2004)
+# ---------------------------------------------------------------------------
+_FL_NONPHOTO_RE = re.compile(
+    r"\b(?:advertisement|poster|map|drawing|cartoon|sheet music|illustration|lithograph|engraving|woodcut|etching|brochure|pamphlet|flyer|letterhead|envelope|stamp|logo|menu|sketch|painting|watercolor|blueprint|plan of|receipt|receipts|newspaper ad|ad offering|bill of sale|broadside|manuscript|postcard back|verso|selling a freedman|purchase of a slave|sale of slaves|slave purchase)\b",
+    re.I,
+)
+_FL_TITLE_FIELD_RE = re.compile(
+    r"Title\s*:\s*(.+?)(?:\s+Personal\s+[Aa]uthor\s*:|\s+Date(?:/place|\s+of\s+image|\s*:|\s+\d{3,4})|\s+Publication\s+info|\s+Physical\s+descrip|\s+General\s+note|\s+Series|\s+Repository|\s+\[graphic\]|$)",
+    re.I,
+)
+_FL_DATE_FIELD_RE = re.compile(
+    r"Date(?:/place\s+captured|\s+of\s+image)?\s*:\s*([^;\n]{3,65}?)(?:\s+Physical\s+descrip|\s+General\s+note|\s+Series|\s+Repository|\s+Credit|\s+Personal\s+[Aa]uthor|$)",
+    re.I,
+)
+
+
+def build_floridamemory(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[86/90] Building State Archives of Florida — Florida Photographic Collection (1860–2004)...", flush=True)
+    cache_file = (raw_cache / "floridamemory_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Images from the Florida Photographic Collection" nearcoord:20000km,28.0,-82.0',
+            "Florida Photographic Collection",
+            max_results=3000,
+            use_thumb=False,
+            desc_max_len=700,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = re.sub(r"\s*\(\d{8,12}\)\s*$", "", raw_t).strip(" -,;:")
+        desc = str(r.get("desc") or "")
+        cats = str(r.get("cats") or "")
+        if not raw_t or _FL_NONPHOTO_RE.search(raw_t) or _FL_NONPHOTO_RE.search(cats):
+            continue
+        if re.search(r"Physical\s+descrip[^:]*:\s*(?:\d+\s+)?(?:drawing|engraving|lithograph|broadside|woodcut|etching|map|manuscript)", desc, re.I):
+            continue
+
+        # Prefer explicit archival Date: field in Florida Memory description before DateTimeOriginal
+        year = None
+        year_label = None
+        m_df = _FL_DATE_FIELD_RE.search(desc)
+        if m_df:
+            df_val = re.sub(r"^Photographed\s+(?:in|on|at)\s+", "", m_df.group(1).strip(), flags=re.I)
+            df_val = clean_str(df_val.strip(" .,;:-"), max_len=36)
+            yrs_found = [int(y) for y in re.findall(r"\b(18\d\d|19\d\d|200[0-4])\b", df_val) if 1850 <= int(y) <= 2004]
+            if yrs_found:
+                year = yrs_found[0]
+                if len(yrs_found) >= 2 and yrs_found[-1] > yrs_found[0]:
+                    year_label = f"{yrs_found[0]}–{yrs_found[-1]}"
+                else:
+                    year_label = df_val if (len(df_val) <= 22 and not re.search(r"Florida", df_val, re.I)) else str(year)
+        if year is None:
+            raw_dt = (r.get("dt") or "").strip()
+            # Ignore Flickr batch upload timestamps >= 2005
+            if not re.search(r"\b20(?:0[5-9]|[12]\d)-\d\d-\d\d", raw_dt):
+                yr_dt = extract_year(raw_dt)
+                if yr_dt is not None and 1850 <= yr_dt <= 2004:
+                    year = yr_dt
+                    dt_clean = re.sub(r"^(?:Taken\s+(?:on|in)\s+)", "", raw_dt, flags=re.I)
+                    dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", dt_clean).strip()
+                    year_label = dt_clean if (dt_clean and len(dt_clean) <= 20) else str(year)
+        if year is None:
+            yr_ti = extract_year_from_title(raw_t)
+            if yr_ti is not None and 1850 <= yr_ti <= 2004:
+                year = yr_ti
+                year_label = str(yr_ti)
+        if year is None:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=150)
+        m_tf = _FL_TITLE_FIELD_RE.search(desc)
+        if m_tf:
+            t_cand = m_tf.group(1).strip()
+            if t_cand.startswith("[") and t_cand.endswith("]"):
+                t_cand = t_cand[1:-1].strip()
+            t_cand = re.sub(r"\s*\[graphic\]\s*$", "", t_cand, flags=re.I).strip(" []")
+            t_cand = clean_str(t_cand, max_len=150)
+            if t_cand and len(t_cand) >= 8:
+                if _FL_NONPHOTO_RE.search(t_cand):
+                    continue
+                title = t_cand
+
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        notes = clean_str(f"Florida, USA · State Archives of Florida (Florida Memory) · {lic}", max_len=175)
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label or str(year), year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "floridamemory",
+        "title": "State Archives of Florida — Florida Photographic Collection (1860–2004)",
+        "shortTitle": "Florida Memory Archives",
+        "badge": "FLM",
+        "city": "St. Augustine, Miami, Tampa, Jacksonville, Daytona Beach, Key West & Tallahassee",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Florida_Photographic_Collection",
+        "publisher": "State Library and Archives of Florida — Florida Memory (via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical documentary, coastal, agricultural, civic, and street photographs of Florida "
+            "(1860–2004) from the State Archives of Florida (Florida Memory), in the Public Domain via Wikimedia Commons."
+        ),
+        "center": [28.2, -82.0],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 87. Australian National Maritime Museum — Historic Harbour & Maritime Archive (1865–1955)
+# ---------------------------------------------------------------------------
+_ANMM_NONPHOTO_RE = re.compile(
+    r"\b(?:painting|watercolour|watercolor|drawing|lithograph|engraving|poster|menu|ticket|medal|badge|brochure|pamphlet|document|letter|certificate|map|chart|plan of|postcard back|illustration|sketch|model of)\b",
+    re.I,
+)
+_ANMM_TITLE_YEAR_RE = re.compile(
+    r"(?:(?:c\.?|ca\.?|circa)\s*)?\b(18[5-9]\d|19[0-9]\d)(?:\s*[-–/]\s*(18[5-9]\d|19[0-9]\d|\d{2}))?\b",
+    re.I,
+)
+_ANMM_BIO_YEAR_RE = re.compile(
+    r"(?:Sam(?:uel)?\s+(?:J\.?\s+)?Hood|William\s+Hall|Allan\s+C\.?\s+Green|founded\s+in|formed\s+in|built\s+in|launched\s+in|established\s+in)[^.;]{0,28}\b(?:18|19)\d\d(?:\s*[-–]\s*(?:18|19)\d\d)?",
+    re.I,
+)
+_ANMM_DESC_DATE_RE = re.compile(
+    r"\b(?:photographed|taken|captured|dated|circa|c\.|during\s+its|regatta\s+on|held\s+on|visit\s+in|in\s+Sydney\s+Harbour\s+in)\b[^.]{0,36}?\b(18[5-9]\d|19[0-9]\d)\b",
+    re.I,
+)
+
+
+def build_anmmaustralia(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[87/90] Building Australian National Maritime Museum — Historic Harbour & Maritime Archive (1865–1955)...", flush=True)
+    cache_file = (raw_cache / "anmmaustralia_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Images from the Australian National Maritime Museum" nearcoord:20000km,-33.86,151.21',
+            "Australian National Maritime Museum",
+            max_results=2500,
+            use_thumb=False,
+            desc_max_len=500,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = re.sub(r"\s*\(\d{8,12}\)\s*$", "", raw_t).strip(" -,;:")
+        desc = str(r.get("desc") or "")
+        cats = str(r.get("cats") or "")
+        if not raw_t or _ANMM_NONPHOTO_RE.search(raw_t) or _ANMM_NONPHOTO_RE.search(cats):
+            continue
+
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        # Reject 2000+ flatbed scanner EXIF timestamps (YYYY-MM-DD HH:MM:SS) in favor of archival title/desc dates
+        is_scanner_ts = bool(re.search(r"\b20\d\d-\d\d-\d\d\s+\d\d:\d\d", raw_dt))
+        yr_dt = None if is_scanner_ts else (extract_year(raw_dt) if raw_dt else None)
+        year = None
+        year_label = None
+        if yr_dt is not None and 1850 <= yr_dt <= 1999:
+            year = yr_dt
+            dt_clean = re.sub(r"^(?:Taken\s+(?:on|in)\s+)", "", raw_dt, flags=re.I)
+            dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", dt_clean).strip()
+            year_label = dt_clean if (dt_clean and len(dt_clean) <= 22) else str(year)
+        else:
+            m_ty = _ANMM_TITLE_YEAR_RE.search(raw_t)
+            if m_ty:
+                y1 = int(m_ty.group(1))
+                y2_s = m_ty.group(2)
+                if y2_s:
+                    y2 = int(y2_s) if len(y2_s) == 4 else (y1 // 100) * 100 + int(y2_s)
+                    if 1850 <= y1 <= 1999 and y1 <= y2 <= 1999:
+                        year = y1
+                        year_label = f"{y1}–{y2}"
+                elif 1850 <= y1 <= 1999:
+                    year = y1
+                    year_label = f"c. {y1}" if re.match(r"^(?:c|ca|circa)\b", m_ty.group(0), re.I) else str(y1)
+            if year is None:
+                # Strip photographer life dates (e.g. Sam Hood 1872-1953) & vessel/club founding years
+                clean_desc = _ANMM_BIO_YEAR_RE.sub("", desc.split("ID number")[0])
+                m_dd = _ANMM_DESC_DATE_RE.search(clean_desc)
+                if m_dd:
+                    yd = int(m_dd.group(1))
+                    if 1850 <= yd <= 1999:
+                        year = yd
+                        year_label = str(yd)
+        if year is None:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=150) or f"ANMM Photograph #{pid}"
+        lic = clean_str(r.get("lic"), max_len=35) or "No known copyright restrictions"
+        notes = clean_str(f"Australia & Sydney Harbour · Australian National Maritime Museum · {lic}", max_len=175)
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "anmmaustralia",
+        "title": "Australian National Maritime Museum — Historic Harbour & Maritime Archive (1865–1955)",
+        "shortTitle": "Australian Maritime Museum",
+        "badge": "ANMM",
+        "city": "Sydney Harbour, Port Jackson, New South Wales & Australian Ports",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Australian_National_Maritime_Museum",
+        "publisher": "Australian National Maritime Museum (via Flickr Commons & Wikimedia Commons)",
+        "rights": (
+            "Geolocated historic glass-plate and film photographs (1865–1955) of Sydney Harbour, vessels, wharves, "
+            "regattas, and waterfront streets from the Australian National Maritime Museum, released with no known "
+            "copyright restrictions / Public Domain via Wikimedia Commons."
+        ),
+        "center": [-33.855, 151.215],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 88. Bulgarian Archives State Agency (BASA) — Historic Balkans Photography (1880–1974)
+# ---------------------------------------------------------------------------
+_BASA_PREFIX_RE = re.compile(r"^BASA-[\w\-]+?-(?=[A-Za-z\u0400-\u04FF])", re.I)
+_BASA_NONPHOTO_RE = re.compile(
+    r"(?:map|карта|document|документ|letter|писмо|бюджет|ведомост|печат|отговор|протокол|списък|беседа|устав|удостоверение|заповед|доклад|решение|молба|телеграма|декларация|manuscript|charter|seal|coat of arms|герб|painting|drawing|sketch|poster|stamp|diagram|blueprint|\bback\b|back\.|verso|гръб|conférence|\bp\.\d|стр\.|извлечение|рапорт|свидетелство|разписка|квитанция|приказ|окружно|сметка|книга|вестник|newspaper)",
+    re.I,
+)
+
+
+def build_bulgariaarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[88/89] Building Bulgarian Archives State Agency (BASA) — Historic Balkans Photography (1880–1974)...", flush=True)
+    cache_file = (raw_cache / "bulgariaarchives_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Images from the Bulgarian Archives State Agency" nearcoord:20000km,42.7,25.5',
+            "Bulgarian Archives State Agency",
+            max_results=1000,
+            use_thumb=False,
+            desc_max_len=500,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        desc = str(r.get("desc") or "").strip()
+        cats = str(r.get("cats") or "")
+        if _BASA_NONPHOTO_RE.search(raw_t) or _BASA_NONPHOTO_RE.search(desc) or _BASA_NONPHOTO_RE.search(cats):
+            continue
+        clean_t = _BASA_PREFIX_RE.sub("", raw_t).strip(" -,;:")
+        # Skip pure numeric archival folio scans (e.g., BASA-246K-1-78.54) which are text documents/correspondence
+        if not clean_t or clean_t.upper().startswith("BASA-"):
+            continue
+        # Enrich generic city-only filenames (e.g., "Sofia, Bulgaria") with specific landmark description when cleaner
+        if clean_t.lower() in ("sofia, bulgaria", "bulgaria", "plovdiv, bulgaria", "varna, bulgaria") and desc:
+            d_clean = clean_str(re.sub(r"\s+([,.;])", r"\1", desc).rstrip(" ."), max_len=145)
+            if d_clean and len(d_clean) > len(clean_t) + 3:
+                clean_t = d_clean
+
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        yr_dt = extract_year(raw_dt) if raw_dt else None
+        yr_ti = extract_year_from_title(clean_t)
+        if yr_dt is not None and 1850 <= yr_dt <= 2004:
+            year = yr_dt
+            dt_clean = raw_dt.capitalize() if raw_dt.lower().startswith("before ") else re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+            year_label = dt_clean if (dt_clean and len(dt_clean) <= 22) else str(year)
+        elif yr_ti is not None and 1850 <= yr_ti <= 2004:
+            year = yr_ti
+            year_label = str(yr_ti)
+        else:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(clean_t, max_len=150) or f"Bulgarian State Archives #{pid}"
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        notes = clean_str(f"Bulgaria & the Balkans · Bulgarian Archives State Agency (BASA) · {lic}", max_len=175)
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bulgariaarchives",
+        "title": "Bulgarian Archives State Agency (BASA) — Historic Balkans Photography (1880–1974)",
+        "shortTitle": "Bulgarian State Archives",
+        "badge": "BASA",
+        "city": "Sofia, Plovdiv, Varna, Veliko Tarnovo, Rila, Pirin & the Balkans",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Bulgarian_Archives_State_Agency",
+        "publisher": "Archives State Agency of Bulgaria (Държавна агенция „Архиви“, via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical architectural, civic, mountain, and street photographs (1880–1974) across "
+            "Bulgaria and the Balkans from the Bulgarian Archives State Agency (BASA), released openly in the "
+            "Public Domain / CC BY-SA via Wikimedia Commons."
+        ),
+        "center": [42.70, 25.20],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 89. ULB Düsseldorf — Erwin Quedenfeldt Historic Rhineland Photography (1909–1915)
+# ---------------------------------------------------------------------------
+_QUED_NONPHOTO_RE = re.compile(
+    r"\b(?:karte|map|zeichnung|drawing|stich|engraving|lithograph|grundriss|plan|book|buch|manuscript|handschrift|urkunde|wappen)\b",
+    re.I,
+)
+
+
+def build_quedenfeldt(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[89/89] Building ULB Düsseldorf — Erwin Quedenfeldt Historic Rhineland Photography (1909–1915)...", flush=True)
+    cache_file = (raw_cache / "quedenfeldt_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Collections of the Universitäts- und Landesbibliothek Düsseldorf" nearcoord:20000km,51.22,6.78',
+            "ULB Düsseldorf Quedenfeldt",
+            max_results=600,
+            use_thumb=False,
+            desc_max_len=500,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        desc = str(r.get("desc") or "").strip()
+        cats = str(r.get("cats") or "")
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+
+        # Extract authentic architectural title & modern town name from ULB Düsseldorf description
+        place = "Rhineland, Germany"
+        if desc and "Ortsname" in desc:
+            parts = re.split(r"\s*Ortsname(?:\s+\d{4})?\s*:\s*", desc, maxsplit=1)
+            title = clean_str(parts[0].strip(" .,;:-"), max_len=150)
+            if len(parts) > 1 and parts[1].strip():
+                town = clean_str(parts[1].split(";")[0].split("|")[0].strip(" .,;:-"), max_len=55)
+                if town:
+                    place = f"{town}, Rhineland, Germany"
+        elif desc and len(desc) >= 6:
+            title = clean_str(desc, max_len=150)
+        else:
+            title = clean_str(re.sub(r"^\d+\.\s*", "", raw_t), max_len=150)
+
+        if not title or _QUED_NONPHOTO_RE.search(title) or _QUED_NONPHOTO_RE.search(cats):
+            continue
+
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        yr_dt = extract_year(raw_dt) if raw_dt else None
+        if yr_dt is None or not (1850 <= yr_dt <= 2004):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        art = clean_str(r.get("art"), max_len=50) or "Erwin Quedenfeldt"
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        notes = clean_str(f"{place} · {art} · ULB Düsseldorf · {lic}", max_len=175)
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, str(yr_dt), yr_dt, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "quedenfeldt",
+        "title": "ULB Düsseldorf — Erwin Quedenfeldt Historic Rhineland Photography (1909–1915)",
+        "shortTitle": "ULB Düsseldorf Rhineland (1909–15)",
+        "badge": "ULBD",
+        "city": "Düsseldorf, Cologne, Kleve, Wesel, Aachen, Bonn & the Rhineland",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Collections_of_the_Universit%C3%A4ts-_und_Landesbibliothek_D%C3%BCsseldorf",
+        "publisher": "Universitäts- und Landesbibliothek Düsseldorf — Erwin Quedenfeldt Archive (via Wikimedia Commons)",
+        "rights": (
+            "Geolocated early-20th-century glass-plate street and architectural photographs (1909–1915) across the "
+            "Rhineland by photographer Erwin Quedenfeldt, digitized by Universitäts- und Landesbibliothek Düsseldorf "
+            "and released in the Public Domain via Wikimedia Commons."
+        ),
+        "center": [51.25, 6.75],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -13297,6 +14496,16 @@ BUILDERS = {
     "laccanada": build_laccanada,
     "hawaiiaerials": build_hawaiiaerials,
     "nationaalarchief": build_nationaalarchief,
+    "loudounaerials": build_loudounaerials,
+    "arkansasaerials": build_arkansasaerials,
+    "alaskaahap": build_alaskaahap,
+    "connecticutaerials": build_connecticutaerials,
+    "oregonaerials": build_oregonaerials,
+    "dakotamnaerials": build_dakotamnaerials,
+    "floridamemory": build_floridamemory,
+    "anmmaustralia": build_anmmaustralia,
+    "bulgariaarchives": build_bulgariaarchives,
+    "quedenfeldt": build_quedenfeldt,
 }
 
 

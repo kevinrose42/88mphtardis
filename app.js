@@ -99,6 +99,16 @@
     laccanada: { label: "Library and Archives Canada — Historic Documentary Archive (1850–2004)", center: { lat: 48.5, lng: -86.0 }, zoom: 4 },
     hawaiiaerials: { label: "State of Hawaii GIS — Historic Aerial Photography (1950–2000)", center: { lat: 20.65, lng: -157.3 }, zoom: 7 },
     nationaalarchief: { label: "Nationaal Archief (Netherlands) — Historic Documentary Archive (1860s–2004)", center: { lat: 52.15, lng: 5.25 }, zoom: 7 },
+    loudounaerials: { label: "Loudoun County, Virginia (LOGIS) — Historic Aerial Photography (1937–2004)", center: { lat: 39.09, lng: -77.64 }, zoom: 10 },
+    arkansasaerials: { label: "Arkansas GIS Office — Statewide Historic Aerial Photography (1980–2001)", center: { lat: 34.75, lng: -92.30 }, zoom: 7 },
+    alaskaahap: { label: "USDA NRCS — Alaska High Altitude Photography (AHAP, 1977–1986)", center: { lat: 64.2, lng: -150.0 }, zoom: 4 },
+    connecticutaerials: { label: "Connecticut ECO / UConn MAGIC — Statewide Historic Aerials (1934–2004)", center: { lat: 41.60, lng: -72.70 }, zoom: 8 },
+    oregonaerials: { label: "Oregon Explorer (OSU / Oregon GEO) — Statewide Historic Aerials (1995–2000)", center: { lat: 44.0, lng: -120.55 }, zoom: 6 },
+    dakotamnaerials: { label: "Dakota County, Minnesota — Historic Aerial Photography (1927–1974)", center: { lat: 44.71, lng: -93.07 }, zoom: 10 },
+    floridamemory: { label: "State Archives of Florida — Florida Photographic Collection (1860–2004)", center: { lat: 28.2, lng: -82.0 }, zoom: 6 },
+    anmmaustralia: { label: "Australian National Maritime Museum — Historic Harbour & Maritime Archive (1865–1955)", center: { lat: -33.855, lng: 151.215 }, zoom: 12 },
+    bulgariaarchives: { label: "Bulgarian Archives State Agency (BASA) — Historic Balkans Photography (1880–1974)", center: { lat: 42.70, lng: 25.20 }, zoom: 7 },
+    quedenfeldt: { label: "ULB Düsseldorf — Erwin Quedenfeldt Historic Rhineland Photography (1909–1915)", center: { lat: 51.25, lng: 6.75 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -183,6 +193,16 @@
     laccanada: { background: "#a82219", borderColor: "#751711", glyphColor: "#fff" },
     hawaiiaerials: { background: "#117d9c", borderColor: "#0b576e", glyphColor: "#fff" },
     nationaalarchief: { background: "#b34e0f", borderColor: "#7d360a", glyphColor: "#fff" },
+    loudounaerials: { background: "#a61c4f", borderColor: "#731336", glyphColor: "#fff" },
+    arkansasaerials: { background: "#a83319", borderColor: "#752311", glyphColor: "#fff" },
+    alaskaahap: { background: "#135d9c", borderColor: "#0d406b", glyphColor: "#fff" },
+    connecticutaerials: { background: "#1d3d99", borderColor: "#132969", glyphColor: "#fff" },
+    oregonaerials: { background: "#187a44", borderColor: "#10542e", glyphColor: "#fff" },
+    dakotamnaerials: { background: "#5b2ca1", borderColor: "#3e1d6e", glyphColor: "#fff" },
+    floridamemory: { background: "#128279", borderColor: "#0c5953", glyphColor: "#fff" },
+    anmmaustralia: { background: "#10679c", borderColor: "#0a466b", glyphColor: "#fff" },
+    bulgariaarchives: { background: "#1b7a52", borderColor: "#125438", glyphColor: "#fff" },
+    quedenfeldt: { background: "#91551b", borderColor: "#633a12", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -298,7 +318,17 @@
           this._col === "wisconsin1930s" ||
           this._col === "laccanada" ||
           this._col === "hawaiiaerials" ||
-          this._col === "nationaalarchief") &&
+          this._col === "nationaalarchief" ||
+          this._col === "loudounaerials" ||
+          this._col === "arkansasaerials" ||
+          this._col === "alaskaahap" ||
+          this._col === "connecticutaerials" ||
+          this._col === "oregonaerials" ||
+          this._col === "dakotamnaerials" ||
+          this._col === "floridamemory" ||
+          this._col === "anmmaustralia" ||
+          this._col === "bulgariaarchives" ||
+          this._col === "quedenfeldt") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -423,6 +453,16 @@
       case "laccanada": return "Library & Archives Canada";
       case "hawaiiaerials": return "Hawaii Statewide GIS";
       case "nationaalarchief": return "Nationaal Archief / Commons";
+      case "loudounaerials": return "Loudoun County LOGIS";
+      case "arkansasaerials": return "Arkansas GIS Office";
+      case "alaskaahap": return "USDA NRCS Alaska AHAP";
+      case "connecticutaerials": return "Connecticut ECO / MAGIC";
+      case "oregonaerials": return "Oregon Explorer / OSU";
+      case "dakotamnaerials": return "Dakota County MN GIS";
+      case "floridamemory": return "Florida Memory / Commons";
+      case "anmmaustralia": return "Australian Maritime Museum";
+      case "bulgariaarchives": return "Bulgarian State Archives";
+      case "quedenfeldt": return "ULB Düsseldorf / Commons";
       default: return "Library Record";
     }
   }
@@ -1347,7 +1387,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201m");
+      const resp = await fetch("data/archives/manifest.json?v=20261201n");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1366,7 +1406,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201m`);
+            const r = await fetch(`${entry.file}?v=20261201n`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
