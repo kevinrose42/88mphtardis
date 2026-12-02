@@ -149,6 +149,17 @@
     buncombeaerials: { label: "Buncombe County GIS — Asheville & Blue Ridge Historic Aerials (1982–1998)", center: { lat: 35.60, lng: -82.55 }, zoom: 10 },
     yukonaerials: { label: "Government of Yukon Geomatics — Historic Sub-Arctic Aerials (1987–2004)", center: { lat: 61.5, lng: -135.5 }, zoom: 6 },
     sonomaaerials: { label: "Sonoma County GIS — Wine Country & Coast Historic Aerials (1993 & 2004)", center: { lat: 38.48, lng: -122.82 }, zoom: 10 },
+    whaifinder: { label: "UW-Madison Robinson Map Library — Wisconsin Historic Aerials (1947–2001)", center: { lat: 44.55, lng: -89.85 }, zoom: 7 },
+    miamidadeaerials: { label: "Miami-Dade County GIS — Miami, Beaches & Everglades Historic Aerials (1999–2003)", center: { lat: 25.76, lng: -80.25 }, zoom: 10 },
+    isgsillinois: { label: "Illinois State Geological Survey (ISGS) — Chicago & Illinois Historic Aerials (1938–2004)", center: { lat: 40.85, lng: -88.95 }, zoom: 7 },
+    thurstonaerials: { label: "Thurston County GIS — Olympia & South Puget Sound Historic Aerials (1996–2003)", center: { lat: 46.97, lng: -122.86 }, zoom: 10 },
+    elpasoaerials: { label: "City of El Paso GIS — Borderland & Franklin Mountains Historic Aerials (1956–2003)", center: { lat: 31.80, lng: -106.42 }, zoom: 10 },
+    rockcountywi: { label: "Rock County GIS — Janesville & Beloit Historic Aerials (1950–1996)", center: { lat: 42.67, lng: -89.04 }, zoom: 10 },
+    deserontoarchives: { label: "Deseronto Archives — Historic Bay of Quinte, WWI Aviation & Ontario (1875–2001)", center: { lat: 44.20, lng: -77.05 }, zoom: 11 },
+    bramptonaerials: { label: "City of Brampton GIS — Greater Toronto Area Historic Aerials (1994 & 2002)", center: { lat: 43.72, lng: -79.76 }, zoom: 11 },
+    landesarchivbw: { label: "Landesarchiv Baden-Württemberg — Historic Southwest Germany Archive (1910–2003)", center: { lat: 48.78, lng: 9.18 }, zoom: 7 },
+    texastsla: { label: "Texas State Library & Archives Commission (TSLAC) — Historic Texas (1905–1975)", center: { lat: 30.35, lng: -97.70 }, zoom: 6 },
+    niagaraaerials: { label: "Niagara Region GIS — Niagara Falls & Peninsula Historic Aerials (2000)", center: { lat: 43.08, lng: -79.22 }, zoom: 10 },
   };
 
   const PIN_COLORS = {
@@ -283,6 +294,17 @@
     buncombeaerials: { background: "#235e94", borderColor: "#173f66", glyphColor: "#fff" },
     yukonaerials: { background: "#13758f", borderColor: "#0c4f61", glyphColor: "#fff" },
     sonomaaerials: { background: "#942366", borderColor: "#661746", glyphColor: "#fff" },
+    whaifinder: { background: "#a31b2c", borderColor: "#70111d", glyphColor: "#fff" },
+    miamidadeaerials: { background: "#0e7c86", borderColor: "#08545c", glyphColor: "#fff" },
+    isgsillinois: { background: "#b84b14", borderColor: "#80330c", glyphColor: "#fff" },
+    thurstonaerials: { background: "#17734c", borderColor: "#0e4f34", glyphColor: "#fff" },
+    elpasoaerials: { background: "#ad4318", borderColor: "#782d0f", glyphColor: "#fff" },
+    rockcountywi: { background: "#324b9e", borderColor: "#21326b", glyphColor: "#fff" },
+    deserontoarchives: { background: "#1c5ca3", borderColor: "#113d70", glyphColor: "#fff" },
+    bramptonaerials: { background: "#8c2473", borderColor: "#61174f", glyphColor: "#fff" },
+    landesarchivbw: { background: "#9e6b11", borderColor: "#6e4a0b", glyphColor: "#fff" },
+    texastsla: { background: "#243d8c", borderColor: "#17285e", glyphColor: "#fff" },
+    niagaraaerials: { background: "#0e6f9c", borderColor: "#084c6b", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -448,7 +470,18 @@
           this._col === "austinaerials" ||
           this._col === "buncombeaerials" ||
           this._col === "yukonaerials" ||
-          this._col === "sonomaaerials") &&
+          this._col === "sonomaaerials" ||
+          this._col === "whaifinder" ||
+          this._col === "miamidadeaerials" ||
+          this._col === "isgsillinois" ||
+          this._col === "thurstonaerials" ||
+          this._col === "elpasoaerials" ||
+          this._col === "rockcountywi" ||
+          this._col === "deserontoarchives" ||
+          this._col === "bramptonaerials" ||
+          this._col === "landesarchivbw" ||
+          this._col === "texastsla" ||
+          this._col === "niagaraaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -623,6 +656,17 @@
       case "buncombeaerials": return "Buncombe County NC GIS";
       case "yukonaerials": return "Government of Yukon Geomatics";
       case "sonomaaerials": return "Sonoma County CA GIS";
+      case "whaifinder": return "UW-Madison WHAIFinder";
+      case "miamidadeaerials": return "Miami-Dade County Open GIS";
+      case "isgsillinois": return "ISGS Illinois Clearinghouse";
+      case "thurstonaerials": return "Thurston County GeoData";
+      case "elpasoaerials": return "City of El Paso Open GIS";
+      case "rockcountywi": return "Rock County WI GIS";
+      case "deserontoarchives": return "Deseronto Archives / Commons";
+      case "bramptonaerials": return "City of Brampton GeoHub";
+      case "landesarchivbw": return "Landesarchiv Baden-Württemberg";
+      case "texastsla": return "Texas State Archives / Commons";
+      case "niagaraaerials": return "Niagara Region Open GIS";
       default: return "Library Record";
     }
   }
@@ -1547,7 +1591,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202a");
+      const resp = await fetch("data/archives/manifest.json?v=20261202b");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1566,7 +1610,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202a`);
+            const r = await fetch(`${entry.file}?v=20261202b`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

@@ -16356,7 +16356,7 @@ _GLAM_NONPHOTO_RE = re.compile(
 )
 _GLAM_FLICKR_ID_RE = re.compile(r"\s*\(\d{6,13}\)\s*$")
 _GLAM_DESC_DATE_RE = re.compile(
-    r"(?:Dato\s*/\s*Date|Datering|Date\s+d['’]origine|Date\s+de\s+cr[eé]ation|Date|Dato|Fecha|Data)\s*[:=]\s*([^\n|<]{2,48})",
+    r"(?:Specific\s+Date|Dato\s*/\s*Date|Datering|Date\s+d['’]origine|Date\s+de\s+cr[eé]ation|Date|Dato|Fecha|Data)\s*[:=]\s*([^\n|<]{2,48})",
     re.I,
 )
 
@@ -16411,6 +16411,7 @@ def _build_commons_glam_archive(
     extra_nonphoto_re: re.Pattern | None = None,
     suppress_credit_re: re.Pattern | None = None,
     max_per_folder_at_coord: int | None = None,
+    reject_modern_exif: bool = False,
     min_year: int = 1840,
     max_year: int = 2004,
 ) -> dict:
@@ -16468,14 +16469,17 @@ def _build_commons_glam_archive(
         if _GLAM_NONPHOTO_RE.search(raw_t) or _GLAM_NONPHOTO_RE.search(cats) or _GLAM_NONPHOTO_RE.search(desc[:260]):
             continue
         if extra_nonphoto_re and (
-            extra_nonphoto_re.search(raw_t) or extra_nonphoto_re.search(cats) or extra_nonphoto_re.search(desc[:260])
+            extra_nonphoto_re.search(raw_t) or extra_nonphoto_re.search(cats) or extra_nonphoto_re.search(desc[:420])
         ):
             continue
 
         # Parse historical date carefully (handling Flickr upload timestamps in DateTimeOriginal)
         raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
         raw_dt = re.sub(r"^(?:Taken\s+(?:on|in)\s+|Photographed\s+(?:in|on)\s+)", "", raw_dt, flags=re.I).strip()
-        is_modern_exif = bool(re.search(r"\b20\d\d[-/]\d\d[-/]\d\d(?:\s+\d\d:\d\d)?", raw_dt))
+        m_mod_exif = re.search(r"\b(20\d\d)[-/]\d\d[-/]\d\d(?:\s+\d\d:\d\d)?", raw_dt)
+        if reject_modern_exif and m_mod_exif and int(m_mod_exif.group(1)) > max_year:
+            continue
+        is_modern_exif = bool(m_mod_exif)
         yr_dt = None if is_modern_exif else (extract_year(raw_dt) if raw_dt else None)
 
         year = None
@@ -17559,6 +17563,809 @@ def build_sonomaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# 131. UW-Madison Robinson Map Library — Wisconsin Historic Aerials (WHAIFinder, 1947–2001)
+# ---------------------------------------------------------------------------
+WHAI_FS = "https://services.arcgis.com/HRPe58bUyBqyyiCt/arcgis/rest/services/Wisconsin_Historic_Aerial_Imagery/FeatureServer/0"
+WHAI_S3_PREFIX = "https://web.s3.wisc.edu/rml-aerial-imagery/counties/WI/"
+
+
+def build_whaifinder(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[131/141] Building UW-Madison Robinson Map Library — Wisconsin Historic Aerials (1947–2001)...", flush=True)
+    cache_file = (raw_cache / "whaifinder_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        features = []
+        offset = 0
+        page_sz = 2000
+        where = (
+            "acquisition_year>=1942 AND acquisition_year<=2004 "
+            "AND jpeg_download_url IS NOT NULL AND jpeg_download_url <> '' "
+            "AND jpeg_filesize_MB<=8"
+        )
+        out_fields = (
+            "OBJECTID,county_centerpoint_location,acquisition_year,acquisition_date_start,"
+            "photo_common_name,exposure_type,source_organization,roll_number,frame_number,"
+            "map_scale_denom,jpeg_download_url,jpeg_filesize_MB"
+        )
+        while True:
+            qurl = WHAI_FS + "/query?" + urllib.parse.urlencode({
+                "where": where,
+                "outFields": out_fields,
+                "returnGeometry": "true",
+                "outSR": "4326",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_sz),
+                "f": "json",
+            })
+            data = json.loads(fetch_bytes(qurl, timeout=60).decode("utf-8", errors="replace"))
+            batch = data.get("features") or []
+            if not batch:
+                break
+            features.extend(batch)
+            print(f"  [whaifinder] fetched {len(features):,} frames...", flush=True)
+            if len(batch) < page_sz and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for f in features:
+        a = f.get("attributes") or {}
+        geom = f.get("geometry") or {}
+        lng, lat = geom.get("x"), geom.get("y")
+        if lat is None or lng is None:
+            continue
+        lat_f, lng_f = float(lat), float(lng)
+        if not (42.40 <= lat_f <= 47.25 and -93.05 <= lng_f <= -86.65):
+            continue
+        yr = a.get("acquisition_year")
+        if yr is None:
+            continue
+        yr_i = int(yr)
+        if not (1942 <= yr_i <= 2004):
+            continue
+        jurl = str(a.get("jpeg_download_url") or "").strip()
+        if not jurl.startswith(WHAI_S3_PREFIX):
+            continue
+        img_key = jurl[len(WHAI_S3_PREFIX):]
+        if not img_key or not img_key.lower().endswith((".jpg", ".jpeg")):
+            continue
+        oid = a.get("OBJECTID")
+        pid = f"whai_{oid}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        county = clean_str(a.get("county_centerpoint_location") or "", max_len=40)
+        place = f"{county} County, Wisconsin" if county else "Wisconsin, USA"
+        raw_name = clean_str(a.get("photo_common_name") or "", max_len=120)
+        roll = clean_str(a.get("roll_number") or "", max_len=24)
+        frame = clean_str(a.get("frame_number") or "", max_len=24)
+        if raw_name:
+            title = clean_str(f"{raw_name} — Historic Aerial", max_len=145)
+        elif roll or frame:
+            rf = "-".join(x for x in (roll, frame) if x)
+            title = clean_str(f"{place} ({yr_i}) Aerial — Frame {rf}", max_len=145)
+        else:
+            title = clean_str(f"{place} ({yr_i}) Historic Aerial #{oid}", max_len=145)
+        dt_start = clean_str(a.get("acquisition_date_start") or "", max_len=16)
+        year_label = dt_start if re.match(r"^\d{4}-\d{2}-\d{2}$", dt_start) else str(yr_i)
+        exp_t = clean_str(a.get("exposure_type") or "", max_len=40)
+        src_org = clean_str(a.get("source_organization") or "", max_len=50)
+        scale = a.get("map_scale_denom")
+        parts = [place]
+        if exp_t:
+            parts.append(exp_t)
+        if scale and int(scale) > 0:
+            parts.append(f"1:{int(scale):,}")
+        if src_org:
+            parts.append(src_org)
+        parts.append("UW-Madison Robinson Map Library (WHAIFinder)")
+        notes = clean_str(" · ".join(parts), max_len=190)
+        buckets[(round(lat_f, 5), round(lng_f, 5))].append(
+            [pid, title, year_label, yr_i, notes, 1200, 1200, img_key, None, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "whaifinder",
+        "title": "UW-Madison Robinson Map Library — Wisconsin Historic Aerials (1947–2001)",
+        "shortTitle": "Wisconsin Historic Aerials (WHAIFinder 1947–2001)",
+        "badge": "WHA",
+        "city": "Statewide Wisconsin — 72 Counties (UW-Madison Robinson Map Library & Wisconsin SCO)",
+        "sourceUrl": "https://maps.sco.wisc.edu/WHAIFinder/",
+        "publisher": "Arthur H. Robinson Map Library (UW-Madison) & Wisconsin State Cartographer's Office",
+        "rights": (
+            "Public domain postwar USDA, WDNR, and Wisconsin historic aerial photography prints (1947–2001, <=8 MB web JPEGs, "
+            "zero overlap with 1937–1941 WHAIFinder flights) digitized by the UW-Madison Robinson Map Library."
+        ),
+        "center": [44.55, -89.85],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{WHAI_S3_PREFIX}{{v}}",
+                "preview": f"{WHAI_S3_PREFIX}{{v}}",
+                "full": f"{WHAI_S3_PREFIX}{{v}}",
+                "page": "https://maps.sco.wisc.edu/WHAIFinder/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 132. Miami-Dade County GIS — Miami, Beaches & Everglades Historic Aerials (1999–2003)
+# ---------------------------------------------------------------------------
+MIAMIDADE_BASE = "https://imageserverintra.miamidade.gov/arcgis/rest/services"
+MIAMIDADE_SERVICES = [
+    ("mia99", 1999, "1999", "Woolpert1999", "1999 Miami-Dade County High-Res Orthophotos"),
+    ("mia01", 2001, "2001", "Woolpert2001", "2001 Miami-Dade County High-Res Orthophotos"),
+    ("mia03", 2003, "2003", "Woolpert2003", "2003 Miami-Dade County High-Res Orthophotos"),
+]
+
+
+def _miamidade_region(lat: float, lng: float, _rk: str) -> str:
+    if 25.74 <= lat <= 25.88 and lng >= -80.16:
+        return "Miami Beach & Biscayne Bay Islands"
+    if 25.73 <= lat <= 25.82 and -80.24 <= lng <= -80.16:
+        return "Downtown Miami, Brickell & PortMiami"
+    if 25.67 <= lat <= 25.77 and -80.32 <= lng <= -80.22:
+        return "Coral Gables, Coconut Grove & South Miami"
+    if lat >= 25.84 and lng >= -80.38:
+        return "Hialeah, North Miami & Aventura"
+    if 25.60 <= lat <= 25.73 and -80.44 <= lng <= -80.28:
+        return "Kendall, Pinecrest & Palmetto Bay"
+    if lat <= 25.55 and lng >= -80.58:
+        return "Homestead, Redland & Biscayne National Park"
+    if lng <= -80.46:
+        return "Everglades & Western Miami-Dade"
+    return "Miami-Dade County, Florida"
+
+
+def build_miamidadeaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="132/141",
+        slug="miamidadeaerials",
+        title="Miami-Dade County GIS — Miami, Beaches & Everglades Historic Aerials (1999–2003)",
+        short_title="Miami-Dade FL Aerials (1999–2003)",
+        badge="MIA",
+        city="Miami, Miami Beach, Coral Gables, Hialeah, Kendall, Homestead & Everglades, Florida",
+        source_url="https://imageserverintra.miamidade.gov/arcgis/rest/services",
+        page_url="https://gis-mdc.opendata.arcgis.com/",
+        publisher="Miami-Dade County — Information Technology Department (Enterprise GIS)",
+        rights=(
+            "Open county GIS historical orthophoto surveys (1999, 2001 & 2003) covering Downtown Miami, "
+            "Miami Beach, Coral Gables, Hialeah, Homestead, Biscayne Bay, and the Everglades."
+        ),
+        center=[25.76, -80.25],
+        zoom=10,
+        base_url=MIAMIDADE_BASE,
+        services=MIAMIDADE_SERVICES,
+        lat_bounds=(25.10, 26.02),
+        lng_bounds=(-80.95, -80.05),
+        region_fn=_miamidade_region,
+        notes_suffix="Miami-Dade County, Florida, USA · Miami-Dade Open GIS",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 133. Illinois State Geological Survey (ISGS) — Chicago & Illinois Historic Aerials (1938–2004)
+# ---------------------------------------------------------------------------
+ISGS_IL_BASE = "https://data.isgs.illinois.edu/arcgis/rest/services/Imagery"
+ISGS_IL_SERVICES = [
+    ("ilcook38", 1938, "1938–1939", "IL_Cook_1938_39", "1938–1939 USDA Cook County & Chicago B&W Aerials"),
+    ("illas39", 1939, "1939", "IL_LaSalle_1939", "1939 USDA LaSalle County & Illinois Valley B&W Aerials"),
+    ("illake85", 1985, "1984–1986", "IL_Lake_1984_86", "1984–1986 Lake County & North Shore Aerials"),
+    ("ilcua88", 1988, "1988", "IL_CUA_1988", "1988 Chicago Urban Area Aerial Survey"),
+    ("ilnaip04", 2004, "2004", "IL_NAIP_2004", "2004 Statewide Illinois Color-Infrared Aerials"),
+]
+
+
+def _isgs_il_region(lat: float, lng: float, rk: str) -> str:
+    if rk in ("ilcook38", "ilcua88") or (41.60 <= lat <= 42.16 and -88.30 <= lng <= -87.50):
+        return "Chicago & Cook County, Illinois"
+    if rk == "illake85" or (lat >= 42.15 and lng >= -88.22):
+        return "Lake County & North Shore, Illinois"
+    if rk == "illas39" or (41.10 <= lat <= 41.65 and -89.20 <= lng <= -88.55):
+        return "LaSalle County & Illinois River Valley"
+    if lat >= 41.95 and lng < -88.30:
+        return "Rockford & Northern Illinois"
+    if 40.45 <= lat <= 41.10 and -90.00 <= lng <= -88.90:
+        return "Peoria, Bloomington & Central Illinois"
+    if 39.60 <= lat <= 40.25 and -90.00 <= lng <= -89.20:
+        return "Springfield & Sangamon Valley, IL"
+    if 39.80 <= lat <= 40.40 and lng >= -88.60:
+        return "Champaign-Urbana & East Central Illinois"
+    if 38.30 <= lat <= 39.00 and lng <= -89.70:
+        return "Metro East & Mississippi River Valley, IL"
+    if lat < 38.30:
+        return "Southern Illinois & Shawnee Hills"
+    return "Illinois, USA"
+
+
+def build_isgsillinois(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="133/141",
+        slug="isgsillinois",
+        title="Illinois State Geological Survey (ISGS) — Chicago & Illinois Historic Aerials (1938–2004)",
+        short_title="Illinois & Chicago Historic Aerials (1938–2004)",
+        badge="IL38",
+        city="Chicago, Cook County, Lake County, LaSalle, Springfield, Peoria & Statewide Illinois",
+        source_url="https://clearinghouse.isgs.illinois.edu/",
+        page_url="https://clearinghouse.isgs.illinois.edu/",
+        publisher="Illinois State Geological Survey (ISGS) — Prairie Research Institute, UIUC",
+        rights=(
+            "Public domain USDA and state historical aerial surveys (1938–39 Chicago/Cook County, 1939 LaSalle, "
+            "1984–86 Lake County, 1988 Chicago Urban Area, and 2004 Statewide Illinois) via ISGS Clearinghouse."
+        ),
+        center=[40.85, -88.95],
+        zoom=7,
+        base_url=ISGS_IL_BASE,
+        services=ISGS_IL_SERVICES,
+        lat_bounds=(36.90, 42.55),
+        lng_bounds=(-91.55, -87.45),
+        region_fn=_isgs_il_region,
+        notes_suffix="Illinois, USA · Illinois State Geological Survey (ISGS)",
+        page_size=400,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 134. Thurston County GIS — Olympia & South Puget Sound Historic Aerials (1996–2003)
+# ---------------------------------------------------------------------------
+THURSTON_BASE = "https://tconline.co.thurston.wa.us/imageserver/rest/services/Public"
+THURSTON_SERVICES = [
+    ("oly96", 1996, "1996", "Photos1996_Public", "1996 Thurston County High-Res Orthophotos"),
+    ("oly00", 2000, "2000", "Photos2000_Public", "2000 Thurston County Orthophoto Survey"),
+    ("oly03", 2003, "2003", "Photos2003_Public", "2003 Thurston County Orthophoto Survey"),
+]
+
+
+def _thurston_region(lat: float, lng: float, _rk: str) -> str:
+    if 47.01 <= lat <= 47.09 and -122.95 <= lng <= -122.84:
+        return "Olympia & Budd Inlet, WA"
+    if 47.00 <= lat <= 47.12 and lng >= -122.84:
+        return "Lacey & Nisqually Reach, WA"
+    if 46.94 <= lat <= 47.02 and -122.96 <= lng <= -122.84:
+        return "Tumwater & Deschutes Valley, WA"
+    if lng >= -122.72:
+        return "Yelm, Rainier & Nisqually Valley"
+    if lat <= 46.88 and lng <= -122.92:
+        return "Rochester, Grand Mound & Black River"
+    if lat <= 46.92:
+        return "Tenino, Bucoda & South Thurston Co."
+    if lat >= 47.09:
+        return "South Puget Sound Peninsulas & Inlets"
+    return "Thurston County, Washington"
+
+
+def build_thurstonaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="134/141",
+        slug="thurstonaerials",
+        title="Thurston County GIS — Olympia & South Puget Sound Historic Aerials (1996–2003)",
+        short_title="Olympia & Thurston Co. WA Aerials (1996–2003)",
+        badge="OLY",
+        city="Olympia, Lacey, Tumwater, Yelm, Tenino & South Puget Sound, Washington",
+        source_url="https://tconline.co.thurston.wa.us/imageserver/rest/services/Public",
+        page_url="https://www.thurstoncountywa.gov/departments/geodata",
+        publisher="Thurston County GeoData Center (Washington)",
+        rights=(
+            "Open county GIS historical orthophoto surveys (1996, 2000 & 2003) covering Olympia, "
+            "Lacey, Tumwater, Yelm, and South Puget Sound in Thurston County, Washington."
+        ),
+        center=[46.97, -122.86],
+        zoom=10,
+        base_url=THURSTON_BASE,
+        services=THURSTON_SERVICES,
+        lat_bounds=(46.72, 47.22),
+        lng_bounds=(-123.25, -122.15),
+        region_fn=_thurston_region,
+        notes_suffix="Thurston County, Washington, USA · Thurston GeoData",
+        page_size=400,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 135. City of El Paso GIS — Borderland & Franklin Mountains Historic Aerials (1956–2003)
+# ---------------------------------------------------------------------------
+ELPASO_BASE = "https://gis.elpasotexas.gov/imagery/rest/services"
+ELPASO_SERVICES = [
+    ("elp56", 1956, "1956", "Imagery1956", "1956 Historic B&W Borderland Aerial Survey"),
+    ("elp96", 1996, "1996", "Imagery1996", "1996 El Paso Historic Aerial Survey"),
+    ("elp97", 1997, "1997", "Imagery1997", "1997 El Paso Historic Orthophoto Survey"),
+    ("elp02", 2002, "2002", "Imagery2002", "2002 El Paso Color Orthophoto Survey"),
+    ("elp03", 2003, "2003", "Imagery2003", "2003 El Paso High-Res Orthophotos"),
+]
+
+
+def _elpaso_region(lat: float, lng: float, _rk: str) -> str:
+    if 31.74 <= lat <= 31.80 and -106.52 <= lng <= -106.44:
+        return "Downtown El Paso, UTEP & Rio Grande"
+    if lat >= 31.82 and lng <= -106.48:
+        return "West El Paso & Upper Rio Grande Valley"
+    if lat >= 31.82 and lng > -106.48:
+        return "Northeast El Paso, Fort Bliss & Franklin Mtns."
+    if lat <= 31.73 and lng >= -106.38:
+        return "Lower Valley, Ysleta & Socorro, TX"
+    if lng >= -106.38:
+        return "East El Paso & Horizon Corridor"
+    return "El Paso & Borderland, Texas"
+
+
+def build_elpasoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="135/141",
+        slug="elpasoaerials",
+        title="City of El Paso GIS — Borderland & Franklin Mountains Historic Aerials (1956–2003)",
+        short_title="El Paso TX Historic Aerials (1956–2003)",
+        badge="ELP",
+        city="Downtown El Paso, Fort Bliss, Franklin Mountains, Ysleta & Rio Grande Valley, Texas",
+        source_url="https://gis.elpasotexas.gov/imagery/rest/services",
+        page_url="https://www.elpasotexas.gov/",
+        publisher="City of El Paso — Information Technology & GIS Services",
+        rights=(
+            "Open municipal GIS historical aerial photography spanning 5 surveys (1956, 1996, 1997, 2002 & 2003) "
+            "across El Paso, the Franklin Mountains, Fort Bliss, and the Rio Grande borderland in Texas."
+        ),
+        center=[31.80, -106.42],
+        zoom=10,
+        base_url=ELPASO_BASE,
+        services=ELPASO_SERVICES,
+        lat_bounds=(31.45, 32.02),
+        lng_bounds=(-106.68, -105.95),
+        region_fn=_elpaso_region,
+        notes_suffix="El Paso, Texas, USA · City of El Paso Open GIS",
+        page_size=400,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 136. Rock County GIS — Janesville & Beloit Historic Aerials (1950–1996)
+# ---------------------------------------------------------------------------
+ROCKWI_BASE = "https://rockgis.co.rock.wi.us/rockpub/rest/services/Imagery"
+ROCKWI_SERVICES = [
+    ("rwi50", 1950, "1950", "Scanned_1950_RockCounty", "1950 USDA Historic B&W Aerial Survey"),
+    ("rwi66", 1966, "1966", "Scanned_1966_RockCounty", "1966 Historic B&W Aerial Survey"),
+    ("rwi69", 1969, "1969", "Scanned_1969_RockCounty", "1969 Historic B&W Aerial Survey"),
+    ("rwi78", 1978, "1978", "Scanned_1978_RockCounty", "1978 Historic B&W Aerial Survey"),
+    ("rwi90", 1990, "1990", "Scanned_1990_RockCounty", "1990 Historic Orthophoto Survey"),
+    ("rwi96", 1996, "1996", "Ortho_1996_Janesville", "1996 Janesville High-Res Orthophotos"),
+]
+
+
+def _rockwi_region(lat: float, lng: float, rk: str) -> str:
+    if rk == "rwi96" or (42.63 <= lat <= 42.73 and -89.08 <= lng <= -88.95):
+        return "Janesville & Rock River, WI"
+    if lat <= 42.57 and -89.10 <= lng <= -88.95:
+        return "Beloit & Wisconsin-Illinois Stateline"
+    if lat >= 42.75 and lng >= -89.02:
+        return "Milton & Lake Koshkonong, WI"
+    if lat >= 42.74 and lng < -89.02:
+        return "Edgerton & Evansville, WI"
+    if lng >= -88.92:
+        return "Clinton & Eastern Rock County, WI"
+    return "Rock County, Southern Wisconsin"
+
+
+def build_rockcountywi(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="136/141",
+        slug="rockcountywi",
+        title="Rock County GIS — Janesville & Beloit Historic Aerials (1950–1996)",
+        short_title="Rock County WI Aerials (1950–1996)",
+        badge="RWI",
+        city="Janesville, Beloit, Milton, Edgerton, Evansville & Rock River Valley, Wisconsin",
+        source_url="https://rockgis.co.rock.wi.us/rockpub/rest/services/Imagery",
+        page_url="https://www.co.rock.wi.us/departments/planning-economic-community-development/gis",
+        publisher="Rock County Planning & Development — GIS Services (Wisconsin)",
+        rights=(
+            "Open county GIS historical aerial surveys across 6 decades (1950, 1966, 1969, 1978, 1990 & 1996) "
+            "covering Janesville, Beloit, Milton, and the Rock River Valley in southern Wisconsin."
+        ),
+        center=[42.67, -89.04],
+        zoom=10,
+        base_url=ROCKWI_BASE,
+        services=ROCKWI_SERVICES,
+        lat_bounds=(42.48, 42.87),
+        lng_bounds=(-89.38, -88.76),
+        region_fn=_rockwi_region,
+        notes_suffix="Rock County, Wisconsin, USA · Rock County GIS",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 137. Deseronto Archives — Historic Bay of Quinte, WWI Aviation & Ontario (1880–2001)
+# ---------------------------------------------------------------------------
+_DES_CODE_RE = re.compile(
+    r"^(?:RATHCO|DPL|20\d\d\.\d+|19\d\d\.\d+|IMG[_\s-]?\d+|DSC|Photo\s+\d+|Album\s+\d+|No\.\s*\d+|Scan\s*\d+)",
+    re.I,
+)
+_DES_NONPHOTO_RE = re.compile(
+    r"(?:^(?:Illustration\s+of|Cross-section\s+of|Plan\s+of\s+the|Letter\s+from|Marriage\s+certificate\s+of)\b|\bfire\s+insurance\s+plan\b)",
+    re.I,
+)
+
+
+def _deseronto_title(raw_t: str, desc: str, _cats: str) -> tuple[str | None, str]:
+    t = _GLAM_FLICKR_ID_RE.sub("", raw_t).strip().strip('"').strip()
+    if _DES_CODE_RE.match(t) or len(t) < 8:
+        d1 = re.split(r"[\n\r]+", desc.strip())[0].strip() if desc else ""
+        d1 = re.sub(r"^(?:Title|Caption|Description)\s*:\s*", "", d1, flags=re.I).strip().strip('"')
+        if len(d1) >= 10:
+            t = d1[:145]
+    if _DES_NONPHOTO_RE.search(t):
+        return None, ""
+    return (t or raw_t), ""
+
+
+def _deseronto_place(lat: float, lng: float, desc: str) -> str:
+    txt = desc[:320]
+    for name in [
+        "Camp Mohawk", "Camp Rathbun", "Camp Borden", "Sandbanks", "Picton",
+        "Napanee", "Belleville", "Kingston", "Trenton", "Shannonville",
+        "Tyendinaga", "Amherst Island", "Toronto", "Ottawa", "Montreal",
+    ]:
+        if re.search(rf"\b{re.escape(name)}\b", txt, re.I):
+            return f"{name}, Ontario, Canada"
+    if 44.16 <= lat <= 44.24 and -77.12 <= lng <= -76.98:
+        return "Deseronto & Bay of Quinte, Ontario"
+    if 43.80 <= lat <= 44.50 and -77.60 <= lng <= -76.40:
+        return "Bay of Quinte & Prince Edward County, Ontario"
+    if 41.5 <= lat <= 56.8 and -95.2 <= lng <= -74.0:
+        return "Ontario, Canada"
+    return "Canada (Deseronto Archives)"
+
+
+def build_deserontoarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="137/141",
+        slug="deserontoarchives",
+        title="Deseronto Archives — Historic Bay of Quinte, WWI Aviation & Ontario (1875–2001)",
+        short_title="Deseronto Archives Ontario",
+        badge="DES",
+        city="Deseronto, Bay of Quinte, Camp Mohawk, Camp Rathbun, Napanee & Prince Edward County, Ontario",
+        source_url="https://commons.wikimedia.org/wiki/Category:Photographs_in_the_Deseronto_Archives",
+        publisher="Deseronto Archives, Town of Deseronto (via Flickr Commons / Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Deseronto, the Rathbun lumber & shipbuilding era, "
+            "WWI Royal Flying Corps airfields (Camp Mohawk & Camp Rathbun), and Ontario streetscapes (Public Domain / No Known Copyright)."
+        ),
+        center=[44.20, -77.05],
+        zoom=11,
+        queries=[
+            ('filetype:bitmap incategory:"Photographs in the Deseronto Archives" nearcoord:20000km,0,0', 1200),
+        ],
+        place_fn=_deseronto_place,
+        institution_label="Deseronto Archives",
+        title_clean_fn=_deseronto_title,
+        extra_nonphoto_re=_DES_NONPHOTO_RE,
+        reject_modern_exif=True,
+        suppress_credit_re=re.compile(r"deseronto\s+archives", re.I),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 138. City of Brampton GIS — Greater Toronto Area Historic Aerials (1994 & 2002)
+# ---------------------------------------------------------------------------
+BRAMPTON_BASE = "https://maps1.brampton.ca/image/rest/services/Imagery"
+BRAMPTON_SERVICES = [
+    ("brm94", 1994, "1994", "BRAM1994S_SID_MOSAIC", "1994 Spring Color Orthophoto Survey"),
+    ("brm02", 2002, "2002", "BRAM2002S_SID_MOSAIC", "2002 Spring Color Orthophoto Survey"),
+]
+
+
+def _brampton_region(lat: float, lng: float, _rk: str) -> str:
+    if 43.67 <= lat <= 43.71 and -79.79 <= lng <= -79.73:
+        return "Downtown Brampton & Etobicoke Creek, ON"
+    if 43.69 <= lat <= 43.76 and -79.74 <= lng <= -79.67:
+        return "Bramalea, Brampton, Ontario"
+    if lat >= 43.73 and -79.82 <= lng <= -79.74:
+        return "Heart Lake & North Brampton, ON"
+    if lng <= -79.80:
+        return "Mount Pleasant & Credit Valley, Brampton"
+    if lng >= -79.67:
+        return "Goreway, Clairville & East Brampton, ON"
+    return "Brampton, Greater Toronto Area, Ontario"
+
+
+def build_bramptonaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="138/141",
+        slug="bramptonaerials",
+        title="City of Brampton GIS — Greater Toronto Area Historic Aerials (1994 & 2002)",
+        short_title="Brampton ON Historic Aerials (1994–2002)",
+        badge="BRM",
+        city="Downtown Brampton, Bramalea, Heart Lake, Credit Valley & Greater Toronto Area, Ontario",
+        source_url="https://maps1.brampton.ca/image/rest/services/Imagery",
+        page_url="https://geohub.brampton.ca/",
+        publisher="City of Brampton — GeoHub & Enterprise GIS (Ontario)",
+        rights=(
+            "Open municipal GIS spring color historical orthophotos (1994 & 2002) covering Brampton, "
+            "Bramalea, Heart Lake, and the Credit River Valley in the Greater Toronto Area, Ontario."
+        ),
+        center=[43.72, -79.76],
+        zoom=11,
+        base_url=BRAMPTON_BASE,
+        services=BRAMPTON_SERVICES,
+        lat_bounds=(43.60, 43.84),
+        lng_bounds=(-79.92, -79.58),
+        region_fn=_brampton_region,
+        notes_suffix="Brampton, Ontario, Canada · City of Brampton GeoHub",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 139. Landesarchiv Baden-Württemberg — Historic Southwest Germany Archive (1910–2003)
+# ---------------------------------------------------------------------------
+_LABW_SUFFIX_RE = re.compile(r"\s*-\s*LABW\s*-.*$", re.I)
+
+
+def _labw_title(raw_t: str, desc: str, _cats: str) -> tuple[str | None, str]:
+    m_frame = re.search(r"Nr\.\s*\d+\s*-(\d+)\s*$", raw_t)
+    t = _LABW_SUFFIX_RE.sub("", raw_t).strip()
+    t = re.sub(r"\s+-\s+", ": ", t, count=1) if re.match(r"^[A-ZÄÖÜ][a-zäöüß]+-\s", t) else t
+    t = re.sub(r"^([A-ZÄÖÜ][a-zäöüß\s]+)-\s+", r"\1: ", t)
+    if t.lower().startswith("bildflug "):
+        loc_txt = ""
+        if desc:
+            m_loc = re.search(r"Bildnummer\s+[\d-]+\s*[-–.]\s*(.+)", desc)
+            if m_loc:
+                loc_txt = re.sub(r"\s*Bild\s+ist\s+ges[üu]det!?\s*", "", m_loc.group(1), flags=re.I).strip(" .")
+        if len(loc_txt) >= 8:
+            t = f"Aerial Survey (Bildflug): {loc_txt[:115]}"
+        else:
+            m_bf = re.match(r"Bildflug\s+(\d+),\s*Streifen\s+(\d+),\s*Bildnummer\s+([\d-]+)", t, re.I)
+            if m_bf:
+                fr = f" #{m_frame.group(1)}" if m_frame else ""
+                t = f"Aerial Survey — Bildflug {m_bf.group(1)}, Strip {m_bf.group(2)} (Frames {m_bf.group(3)}{fr})"
+    return (t or raw_t), ""
+
+
+def _labw_place(lat: float, lng: float, desc: str) -> str:
+    txt = desc[:300]
+    for city in [
+        "Stuttgart", "Freiburg", "Karlsruhe", "Mannheim", "Heidelberg", "Ulm",
+        "Konstanz", "Tübingen", "Reutlingen", "Heilbronn", "Pforzheim", "Baden-Baden",
+        "Bad Mergentheim", "Sigmaringen", "Rottweil", "Nürnberg", "Würzburg", "Berlin",
+        "München", "Augsburg", "Esslingen", "Ludwigsburg", "Münsingen", "Adelsheim",
+        "Buchen", "Walldürn", "Wertheim", "Mosbach", "Köln", "Cologne", "Frankfurt",
+        "Düsseldorf", "Hamburg", "Offenburg", "Ravensburg", "Friedrichshafen",
+        "Schwäbisch Hall", "Aalen", "Bruchsal", "Rastatt", "Lahr", "Lörrach",
+        "Mainz", "Wiesbaden", "Speyer", "Worms", "Darmstadt",
+    ]:
+        if re.search(rf"\b{re.escape(city)}\b", txt, re.I):
+            return f"{city}, Germany"
+    if 47.50 <= lat <= 49.80 and 7.50 <= lng <= 10.50:
+        return "Baden-Württemberg, Germany"
+    if 47.20 <= lat <= 55.10 and 5.80 <= lng <= 15.10:
+        return "Germany (Landesarchiv Baden-Württemberg)"
+    return "Central Europe (Landesarchiv Baden-Württemberg)"
+
+
+def build_landesarchivbw(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="139/141",
+        slug="landesarchivbw",
+        title="Landesarchiv Baden-Württemberg — Historic Southwest Germany Archive (1910–2003)",
+        short_title="Landesarchiv Baden-Württemberg",
+        badge="LABW",
+        city="Stuttgart, Freiburg, Karlsruhe, Bad Mergentheim, Reutlingen, Ulm, Würzburg & Nuremberg, Germany",
+        source_url="https://commons.wikimedia.org/wiki/Category:Files_from_Landesarchiv_Baden-W%C3%BCrttemberg_uploaded_by_CuratorBot",
+        publisher="Landesarchiv Baden-Württemberg (Hauptstaatsarchiv Stuttgart / Staatsarchive Freiburg, Karlsruhe & Sigmaringen)",
+        rights=(
+            "Geolocated historical photographs, Willy Pragher streetscapes, and 1953 aerial surveys from "
+            "Landesarchiv Baden-Württemberg (CC BY / Public Domain via Wikimedia Commons)."
+        ),
+        center=[48.78, 9.18],
+        zoom=7,
+        queries=[
+            ('filetype:bitmap incategory:"Files from Landesarchiv Baden-Württemberg uploaded by CuratorBot" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_labw_place,
+        institution_label="Landesarchiv Baden-Württemberg",
+        title_clean_fn=_labw_title,
+        suppress_credit_re=re.compile(r"landesarchiv|staatsarchiv", re.I),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 140. Texas State Library & Archives Commission (TSLAC) — Historic Texas (1905–1975)
+# ---------------------------------------------------------------------------
+_TSLAC_NONPHOTO_RE = re.compile(
+    r"(?:\bSP\.?\s*\d|\b(?:draftsman|pencil\s+on|ink\s+on|elevation\s+plans?|section\s+plans?|"
+    r"front\s+elevation|side\s+elevation|rear\s+elevation|floor\s+plan|waxed\s+paper|"
+    r"tissue\s+paper|tracing\s+paper|linen\s+drawing|blueprint|architectural\s+drawing|"
+    r"pen\s+and\s+ink|watercolor|watercolour|oil\s+on|sketch|plat\s+of|map\s+of|"
+    r"detail\s+sheet|cross\s+section|structural\s+plan|framing\s+plan|roof\s+plan|"
+    r"electrical\s+plan|plumbing\s+plan|topographic\s+map|broadside|certificate|letter|"
+    r"manuscript|diary|ledger|diagram|schematic|render(?:ing)?|master\s+plan|"
+    r"development\s+plan|utilit(?:y|ies)\s+plan|site\s+map|brown\s+line|white\s+tissue|"
+    r"tan\s+front\s+paper|paper\s+copy|linen\s+copy|sepia\s+line|black\s+line|blue\s+line|"
+    r"ozalid|photostat|vellum|mylar|thumb)\b|\b(?:LN|HT|LD|WD)\s*:\s*\d|artist(?:/designer)?\s*:)",
+    re.I,
+)
+_TSLAC_CODE_RE = re.compile(
+    r"^(?:Fannie\s+Ratchford|Hornaday|19\d\d|20\d\d|TSLAC|SP[\.\s-]?\d|Prints?\s+and\s+Photos)",
+    re.I,
+)
+_TSLAC_LOC_RE = re.compile(
+    r"Location\s*:\s*(.+?)(?=\s*(?:Specific\s+Date|Early\s+Date|Late\s+Date|Date|Remarks|Collection|Creator|Artist|Photographer|Title|Description)\s*:|\n|\||$)",
+    re.I,
+)
+
+
+def _tslac_title(raw_t: str, desc: str, _cats: str) -> tuple[str | None, str]:
+    t = _GLAM_FLICKR_ID_RE.sub("", raw_t).strip()
+    if _TSLAC_NONPHOTO_RE.search(t) or _TSLAC_NONPHOTO_RE.search(desc[:420]):
+        return None, ""
+    m_loc = _TSLAC_LOC_RE.search(desc)
+    extra_place = re.sub(r"\s+", " ", m_loc.group(1)).strip(" .,;") if m_loc else ""
+    m_title = re.search(
+        r"Title\s*:\s*(.+?)(?=\s*(?:Location|Specific\s+Date|Early\s+Date|Date|Remarks|Collection)\s*:|\n|\||$)",
+        desc,
+        re.I,
+    )
+    if m_title and (_TSLAC_CODE_RE.match(t) or len(t) < 10):
+        cand = re.sub(r"\s+", " ", m_title.group(1)).strip(" .,;")
+        if cand:
+            t = cand
+    elif _TSLAC_CODE_RE.match(t) and desc:
+        d1 = re.split(r"[\n\r]+", desc.strip())[0].strip()
+        d1 = re.sub(r"^(?:Title|Caption|Description)\s*:\s*", "", d1, flags=re.I).strip()
+        if len(d1) >= 8 and not re.match(r"^(?:Location|Date|Remarks|Collection)\s*:", d1, re.I):
+            t = d1[:140]
+    # Strip trailing inline metadata fields ("Location: Austin, Texas Date: 1935") from promoted titles
+    t = re.sub(
+        r"\s*(?:Location|Specific\s+Date|Early\s+Date|Date|Remarks|Collection)\s*:.*$",
+        "",
+        t,
+        flags=re.I,
+    ).strip(" .,;-")
+    return (t or raw_t), extra_place
+
+
+def _tslac_place(lat: float, lng: float, desc: str) -> str:
+    m_loc = _TSLAC_LOC_RE.search(desc)
+    if m_loc:
+        loc = re.sub(r"\s+", " ", m_loc.group(1)).strip(" .,;")
+        if loc and "http" not in loc.lower():
+            return loc if "texas" in loc.lower() or ", tx" in loc.lower() else f"{loc}, Texas"
+    if 30.15 <= lat <= 30.45 and -97.90 <= lng <= -97.60:
+        return "Austin, Texas"
+    if 29.30 <= lat <= 29.60 and -98.70 <= lng <= -98.35:
+        return "San Antonio, Texas"
+    if 29.55 <= lat <= 29.95 and -95.70 <= lng <= -95.10:
+        return "Houston, Texas"
+    if 32.60 <= lat <= 33.00 and -97.50 <= lng <= -96.60:
+        return "Dallas–Fort Worth, Texas"
+    return "Texas, USA"
+
+
+def build_texastsla(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="140/141",
+        slug="texastsla",
+        title="Texas State Library & Archives Commission (TSLAC) — Historic Texas (1905–1975)",
+        short_title="Texas State Archives (TSLAC)",
+        badge="TXA",
+        city="Austin, San Antonio, Galveston, Bastrop, Brazoria, Jefferson & Historic Texas Towns",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_the_Texas_State_Library_and_Archives_Commission_Flickr_stream",
+        publisher="Texas State Library and Archives Commission (via Flickr Commons / Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Texas architecture, courthouses, historic homes, and towns "
+            "(1905–1975; architectural drawings/blueprints excluded) from the Texas State Library & Archives Commission."
+        ),
+        center=[30.35, -97.70],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap incategory:"Images from the Texas State Library and Archives Commission Flickr stream" nearcoord:20000km,0,0', 1200),
+        ],
+        place_fn=_tslac_place,
+        institution_label="Texas State Library & Archives Commission",
+        title_clean_fn=_tslac_title,
+        prefer_desc_date=True,
+        extra_nonphoto_re=_TSLAC_NONPHOTO_RE,
+        suppress_credit_re=re.compile(r"texas\s+state\s+(?:library|archives)", re.I),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 141. Niagara Region GIS — Niagara Falls & Peninsula Historic Aerials (2000)
+# ---------------------------------------------------------------------------
+NIAGARA_BASE = "https://navigator.niagararegion.ca/image/rest/services/imagery"
+NIAGARA_SERVICES = [
+    ("nia00", 2000, "2000", "Ortho_2000_WGS84", "2000 Niagara Region High-Res Orthophotos"),
+]
+
+
+def _niagara_region(lat: float, lng: float, _rk: str) -> str:
+    if 43.04 <= lat <= 43.16 and -79.16 <= lng <= -79.02:
+        return "Niagara Falls & Niagara Gorge, ON"
+    if 43.13 <= lat <= 43.22 and -79.31 <= lng <= -79.17:
+        return "St. Catharines & Port Dalhousie, ON"
+    if 43.16 <= lat <= 43.27 and lng >= -79.17:
+        return "Niagara-on-the-Lake, Ontario"
+    if 42.94 <= lat <= 43.05 and -79.31 <= lng <= -79.16:
+        return "Welland & Welland Canal, Ontario"
+    if lat <= 42.96 and lng >= -79.08:
+        return "Fort Erie & Upper Niagara River, ON"
+    if lat <= 42.95 and lng < -79.15:
+        return "Port Colborne, Wainfleet & Lake Erie Shore"
+    if lng <= -79.35:
+        return "Grimsby, Lincoln & Niagara Escarpment, ON"
+    return "Niagara Region, Ontario, Canada"
+
+
+def build_niagaraaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="141/141",
+        slug="niagaraaerials",
+        title="Niagara Region GIS — Niagara Falls & Peninsula Historic Aerials (2000)",
+        short_title="Niagara Region ON Aerials (2000)",
+        badge="NIA",
+        city="Niagara Falls, St. Catharines, Niagara-on-the-Lake, Welland Canal & Fort Erie, Ontario",
+        source_url="https://navigator.niagararegion.ca/image/rest/services/imagery",
+        page_url="https://niagaraopendata.ca/",
+        publisher="Regional Municipality of Niagara — Enterprise GIS (Niagara Open Data)",
+        rights=(
+            "Open regional GIS 2000 historical orthophotography covering Niagara Falls, St. Catharines, "
+            "Niagara-on-the-Lake, the Welland Canal, Fort Erie, and the Niagara Peninsula, Ontario."
+        ),
+        center=[43.08, -79.22],
+        zoom=10,
+        base_url=NIAGARA_BASE,
+        services=NIAGARA_SERVICES,
+        lat_bounds=(42.80, 43.30),
+        lng_bounds=(-79.72, -78.88),
+        region_fn=_niagara_region,
+        notes_suffix="Niagara Region, Ontario, Canada · Niagara Open Data GIS",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -17690,6 +18497,17 @@ BUILDERS = {
     "buncombeaerials": build_buncombeaerials,
     "yukonaerials": build_yukonaerials,
     "sonomaaerials": build_sonomaaerials,
+    "whaifinder": build_whaifinder,
+    "miamidadeaerials": build_miamidadeaerials,
+    "isgsillinois": build_isgsillinois,
+    "thurstonaerials": build_thurstonaerials,
+    "elpasoaerials": build_elpasoaerials,
+    "rockcountywi": build_rockcountywi,
+    "deserontoarchives": build_deserontoarchives,
+    "bramptonaerials": build_bramptonaerials,
+    "landesarchivbw": build_landesarchivbw,
+    "texastsla": build_texastsla,
+    "niagaraaerials": build_niagaraaerials,
 }
 
 

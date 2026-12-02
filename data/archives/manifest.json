@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T18:49:54Z",
-  "totalGeolocated": 1981717,
-  "totalLocations": 1204995,
+  "generatedAt": "2026-12-02T20:33:54Z",
+  "totalGeolocated": 2031819,
+  "totalLocations": 1248698,
   "archives": [
     {
       "slug": "oldsf",
@@ -2342,6 +2342,204 @@
       "geolocatedCount": 309,
       "uniqueLocationCount": 309,
       "sizeBytes": 99971
+    },
+    {
+      "slug": "whaifinder",
+      "file": "data/archives/whaifinder.json",
+      "title": "UW-Madison Robinson Map Library \u2014 Wisconsin Historic Aerials (1947\u20132001)",
+      "shortTitle": "Wisconsin Historic Aerials (WHAIFinder 1947\u20132001)",
+      "badge": "WHA",
+      "city": "Statewide Wisconsin \u2014 72 Counties (UW-Madison Robinson Map Library & Wisconsin SCO)",
+      "sourceUrl": "https://maps.sco.wisc.edu/WHAIFinder/",
+      "center": [
+        44.55,
+        -89.85
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 20584,
+      "geolocatedCount": 20167,
+      "uniqueLocationCount": 20167,
+      "sizeBytes": 6402000
+    },
+    {
+      "slug": "miamidadeaerials",
+      "file": "data/archives/miamidadeaerials.json",
+      "title": "Miami-Dade County GIS \u2014 Miami, Beaches & Everglades Historic Aerials (1999\u20132003)",
+      "shortTitle": "Miami-Dade FL Aerials (1999\u20132003)",
+      "badge": "MIA",
+      "city": "Miami, Miami Beach, Coral Gables, Hialeah, Kendall, Homestead & Everglades, Florida",
+      "sourceUrl": "https://imageserverintra.miamidade.gov/arcgis/rest/services",
+      "center": [
+        25.76,
+        -80.25
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 12886,
+      "geolocatedCount": 12886,
+      "uniqueLocationCount": 11198,
+      "sizeBytes": 4008396
+    },
+    {
+      "slug": "isgsillinois",
+      "file": "data/archives/isgsillinois.json",
+      "title": "Illinois State Geological Survey (ISGS) \u2014 Chicago & Illinois Historic Aerials (1938\u20132004)",
+      "shortTitle": "Illinois & Chicago Historic Aerials (1938\u20132004)",
+      "badge": "IL38",
+      "city": "Chicago, Cook County, Lake County, LaSalle, Springfield, Peoria & Statewide Illinois",
+      "sourceUrl": "https://clearinghouse.isgs.illinois.edu/",
+      "center": [
+        40.85,
+        -88.95
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 6976,
+      "geolocatedCount": 6976,
+      "uniqueLocationCount": 6972,
+      "sizeBytes": 2295542
+    },
+    {
+      "slug": "thurstonaerials",
+      "file": "data/archives/thurstonaerials.json",
+      "title": "Thurston County GIS \u2014 Olympia & South Puget Sound Historic Aerials (1996\u20132003)",
+      "shortTitle": "Olympia & Thurston Co. WA Aerials (1996\u20132003)",
+      "badge": "OLY",
+      "city": "Olympia, Lacey, Tumwater, Yelm, Tenino & South Puget Sound, Washington",
+      "sourceUrl": "https://tconline.co.thurston.wa.us/imageserver/rest/services/Public",
+      "center": [
+        46.97,
+        -122.86
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 3985,
+      "geolocatedCount": 3982,
+      "uniqueLocationCount": 1054,
+      "sizeBytes": 1161259
+    },
+    {
+      "slug": "elpasoaerials",
+      "file": "data/archives/elpasoaerials.json",
+      "title": "City of El Paso GIS \u2014 Borderland & Franklin Mountains Historic Aerials (1956\u20132003)",
+      "shortTitle": "El Paso TX Historic Aerials (1956\u20132003)",
+      "badge": "ELP",
+      "city": "Downtown El Paso, Fort Bliss, Franklin Mountains, Ysleta & Rio Grande Valley, Texas",
+      "sourceUrl": "https://gis.elpasotexas.gov/imagery/rest/services",
+      "center": [
+        31.8,
+        -106.42
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 2768,
+      "geolocatedCount": 2507,
+      "uniqueLocationCount": 1349,
+      "sizeBytes": 747817
+    },
+    {
+      "slug": "rockcountywi",
+      "file": "data/archives/rockcountywi.json",
+      "title": "Rock County GIS \u2014 Janesville & Beloit Historic Aerials (1950\u20131996)",
+      "shortTitle": "Rock County WI Aerials (1950\u20131996)",
+      "badge": "RWI",
+      "city": "Janesville, Beloit, Milton, Edgerton, Evansville & Rock River Valley, Wisconsin",
+      "sourceUrl": "https://rockgis.co.rock.wi.us/rockpub/rest/services/Imagery",
+      "center": [
+        42.67,
+        -89.04
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1119,
+      "geolocatedCount": 1119,
+      "uniqueLocationCount": 1099,
+      "sizeBytes": 323834
+    },
+    {
+      "slug": "deserontoarchives",
+      "file": "data/archives/deserontoarchives.json",
+      "title": "Deseronto Archives \u2014 Historic Bay of Quinte, WWI Aviation & Ontario (1875\u20132001)",
+      "shortTitle": "Deseronto Archives Ontario",
+      "badge": "DES",
+      "city": "Deseronto, Bay of Quinte, Camp Mohawk, Camp Rathbun, Napanee & Prince Edward County, Ontario",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_in_the_Deseronto_Archives",
+      "center": [
+        44.2,
+        -77.05
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 877,
+      "geolocatedCount": 814,
+      "uniqueLocationCount": 531,
+      "sizeBytes": 311610
+    },
+    {
+      "slug": "bramptonaerials",
+      "file": "data/archives/bramptonaerials.json",
+      "title": "City of Brampton GIS \u2014 Greater Toronto Area Historic Aerials (1994 & 2002)",
+      "shortTitle": "Brampton ON Historic Aerials (1994\u20132002)",
+      "badge": "BRM",
+      "city": "Downtown Brampton, Bramalea, Heart Lake, Credit Valley & Greater Toronto Area, Ontario",
+      "sourceUrl": "https://maps1.brampton.ca/image/rest/services/Imagery",
+      "center": [
+        43.72,
+        -79.76
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 630,
+      "geolocatedCount": 626,
+      "uniqueLocationCount": 596,
+      "sizeBytes": 197135
+    },
+    {
+      "slug": "landesarchivbw",
+      "file": "data/archives/landesarchivbw.json",
+      "title": "Landesarchiv Baden-W\u00fcrttemberg \u2014 Historic Southwest Germany Archive (1910\u20132003)",
+      "shortTitle": "Landesarchiv Baden-W\u00fcrttemberg",
+      "badge": "LABW",
+      "city": "Stuttgart, Freiburg, Karlsruhe, Bad Mergentheim, Reutlingen, Ulm, W\u00fcrzburg & Nuremberg, Germany",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Files_from_Landesarchiv_Baden-W%C3%BCrttemberg_uploaded_by_CuratorBot",
+      "center": [
+        48.78,
+        9.18
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 416,
+      "geolocatedCount": 388,
+      "uniqueLocationCount": 306,
+      "sizeBytes": 128599
+    },
+    {
+      "slug": "texastsla",
+      "file": "data/archives/texastsla.json",
+      "title": "Texas State Library & Archives Commission (TSLAC) \u2014 Historic Texas (1905\u20131975)",
+      "shortTitle": "Texas State Archives (TSLAC)",
+      "badge": "TXA",
+      "city": "Austin, San Antonio, Galveston, Bastrop, Brazoria, Jefferson & Historic Texas Towns",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Texas_State_Library_and_Archives_Commission_Flickr_stream",
+      "center": [
+        30.35,
+        -97.7
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 871,
+      "geolocatedCount": 293,
+      "uniqueLocationCount": 87,
+      "sizeBytes": 65038
+    },
+    {
+      "slug": "niagaraaerials",
+      "file": "data/archives/niagaraaerials.json",
+      "title": "Niagara Region GIS \u2014 Niagara Falls & Peninsula Historic Aerials (2000)",
+      "shortTitle": "Niagara Region ON Aerials (2000)",
+      "badge": "NIA",
+      "city": "Niagara Falls, St. Catharines, Niagara-on-the-Lake, Welland Canal & Fort Erie, Ontario",
+      "sourceUrl": "https://navigator.niagararegion.ca/image/rest/services/imagery",
+      "center": [
+        43.08,
+        -79.22
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 350,
+      "geolocatedCount": 344,
+      "uniqueLocationCount": 344,
+      "sizeBytes": 111127
     }
   ]
 }

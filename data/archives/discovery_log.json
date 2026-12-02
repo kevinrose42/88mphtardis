@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T18:27:00Z",
+  "updatedAt": "2026-12-02T20:20:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -1596,6 +1596,119 @@
       "url": "https://commons.wikimedia.org/wiki/Category:Images_from_archives",
       "status": "rejected",
       "reason": "Auckland Museum, Highsmith, Burgerbibliothek Bern, KB Netherlands & Carmichael Library were 94–100% post-2005 modern uploads/edit-a-thons; Santa Casa Bahia was 96% undated 1764 ledger books with 20% centroid collapse; National Library of Scotland collapsed WWI records onto country centroids + manuscripts; Versailles (47) & Laval Images_Nord (189) fell below 250 items; Whidbey served self-signed HTTPS / 107 MB raw JPEGs; Portal to Texas History returned non-JSON (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "UW-Madison Robinson Map Library — Wisconsin Historic Aerials (1947–2001)",
+      "slug": "whaifinder",
+      "url": "https://maps.sco.wisc.edu/WHAIFinder/",
+      "status": "added",
+      "count": 20167,
+      "reason": "Public domain postwar USDA, WDNR & USGS historical aerial photographs (1947–2001, <=8 MB web JPEGs, zero overlap with wisconsin1930s 1937–1941 flights) across 20,167 locations spanning all 72 counties of Wisconsin via UW-Madison Robinson Map Library S3 (top1=0.00%, 12/12 thumb & 12/12 full Chromium PASS, med 0.36s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Miami-Dade County GIS — Miami, Beaches & Everglades Historic Aerials (1999–2003)",
+      "slug": "miamidadeaerials",
+      "url": "https://imageserverintra.miamidade.gov/arcgis/rest/services",
+      "status": "added",
+      "count": 12886,
+      "reason": "Open county GIS historic orthophoto surveys (Woolpert1999, Woolpert2001 & Woolpert2003) across 11,198 locations covering Downtown Miami, Miami Beach, Coral Gables, Hialeah, Kendall, Homestead & the Everglades, Florida (top1=0.02%, 12/12 thumb & 12/12 full Chromium PASS, med 0.21s/0.46s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Illinois State Geological Survey (ISGS) — Chicago & Illinois Historic Aerials (1938–2004)",
+      "slug": "isgsillinois",
+      "url": "https://clearinghouse.isgs.illinois.edu/",
+      "status": "added",
+      "count": 6976,
+      "reason": "Public domain USDA & state historic aerial surveys (1938–39 Chicago/Cook County, 1939 LaSalle, 1984–86 Lake County, 1988 Chicago Urban Area & 2004 Statewide Illinois) across 6,972 locations via ISGS Clearinghouse (zero overlap with willcountyil, top1=0.03%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Thurston County GIS — Olympia & South Puget Sound Historic Aerials (1996–2003)",
+      "slug": "thurstonaerials",
+      "url": "https://tconline.co.thurston.wa.us/imageserver/rest/services/Public",
+      "status": "added",
+      "count": 3982,
+      "reason": "Open county GIS historical orthophoto surveys (1996, 2000 & 2003) across 1,054 locations covering Olympia, Lacey, Tumwater, Yelm, Tenino & South Puget Sound, Washington (zero overlap with washingtonaerials, top1=0.20%, 12/12 thumb & 12/12 full Chromium PASS, med 0.22s/0.44s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of El Paso GIS — Borderland & Franklin Mountains Historic Aerials (1956–2003)",
+      "slug": "elpasoaerials",
+      "url": "https://gis.elpasotexas.gov/imagery/rest/services",
+      "status": "added",
+      "count": 2507,
+      "reason": "Open municipal GIS historical aerial surveys (1956, 1996, 1997, 2002 & 2003) across 1,349 locations covering Downtown El Paso, UTEP, Fort Bliss, Franklin Mountains, Ysleta & the Rio Grande Valley, Texas (top1=0.16%, 12/12 thumb & 12/12 full Chromium PASS, med 0.28s/0.41s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Rock County GIS — Janesville & Beloit Historic Aerials (1950–1996)",
+      "slug": "rockcountywi",
+      "url": "https://rockgis.co.rock.wi.us/rockpub/rest/services/Imagery",
+      "status": "added",
+      "count": 1119,
+      "reason": "Open county GIS historical aerial surveys across 6 decades (1950, 1966, 1969, 1978, 1990 & 1996 Janesville; Historic_USGS_DRG topo map excluded) across 1,099 locations in southern Wisconsin (top1=0.18%, 12/12 thumb & 12/12 full Chromium PASS, med 0.16s/0.27s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Deseronto Archives — Historic Bay of Quinte, WWI Aviation & Ontario (1875–2001)",
+      "slug": "deserontoarchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_in_the_Deseronto_Archives",
+      "status": "added",
+      "count": 814,
+      "reason": "Public Domain / No Known Copyright historical photographs (1875–2004) of Deseronto, WWI Royal Flying Corps airfields (Camp Mohawk & Camp Rathbun), lumber waterfront & Bay of Quinte across 531 locations in Ontario via Wikimedia Commons (non-photo plans/letters/certificates and 18 modern 2008–2014 digital EXIF photos excluded, 0% overlap with hastingsontario, top1=6.27%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Brampton GIS — Greater Toronto Area Historic Aerials (1994 & 2002)",
+      "slug": "bramptonaerials",
+      "url": "https://maps1.brampton.ca/image/rest/services/Imagery",
+      "status": "added",
+      "count": 626,
+      "reason": "Open municipal GIS spring color historic orthophotos (1994 & 2002) across 596 locations covering Downtown Brampton, Bramalea, Heart Lake & Credit Valley in the Greater Toronto Area, Ontario (zero overlap with mississaugaaerials, top1=0.32%, 12/12 thumb & 12/12 full Chromium PASS, med 0.15s/0.41s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Landesarchiv Baden-Württemberg — Historic Southwest Germany Archive (1910–2003)",
+      "slug": "landesarchivbw",
+      "url": "https://commons.wikimedia.org/wiki/Category:Files_from_Landesarchiv_Baden-W%C3%BCrttemberg_uploaded_by_CuratorBot",
+      "status": "added",
+      "count": 388,
+      "reason": "CC BY 4.0 / Public Domain historical photographs (1900–2003, incl. Willy Pragher streetscapes, 1952 Bildflug aerial surveys & Baden-Württemberg heritage) across 306 locations in Southwest Germany & Rhineland via Wikimedia Commons (0% overlap with germanarchives & quedenfeldt, top1=13.66%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Niagara Region GIS — Niagara Falls & Peninsula Historic Aerials (2000)",
+      "slug": "niagaraaerials",
+      "url": "https://navigator.niagararegion.ca/image/rest/services/imagery",
+      "status": "added",
+      "count": 344,
+      "reason": "Open regional GIS 2000 high-resolution historical orthophotos across 344 locations covering Niagara Falls, St. Catharines, Niagara-on-the-Lake, Welland Canal & Fort Erie, Ontario, Canada (top1=0.29%, 12/12 thumb & 12/12 full Chromium PASS, med 0.18s/0.31s)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Texas State Library & Archives Commission (TSLAC) — Historic Texas (1905–1975)",
+      "slug": "texastsla",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Texas_State_Library_and_Archives_Commission_Flickr_stream",
+      "status": "added",
+      "count": 293,
+      "reason": "Public Domain / No Known Copyright Restrictions historical photographs of Texas architecture, courthouses & historic homes (1905–1975; all CCC State Park architectural blueprints/plans strictly excluded) across 87 locations statewide in Texas via Wikimedia Commons (0% overlap, top1=10.58%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Turn 20 Rejected APIs & Regional GIS Portals (Finna Finland, Hembygd.se/K-samsök SHF, Académie de Nîmes Occitanie, Auburn ME, U of Toronto 1954 Air Photos, Indiana 1998, Tucson AZ, Masterton NZ, Slower ISGS Rural Counties, Medellín, Arlington VA, Hillsborough FL, Alaska 1950-64, NRW/Brandenburg/Hamburg, Rockville MD)",
+      "url": "https://api.finna.fi/api/v1/search",
+      "status": "rejected",
+      "reason": "api.finna.fi gated behind Cloudflare Turnstile anti-bot challenge; hembygd.se (1,958) returns HTTP 403 cross-origin; Académie de Nîmes (2,203) returns HTML soft-404 on JPG URLs; Auburn ME overlaps maineaerials & Rockville MD overlaps montgomerymdaerials; U of Toronto 1954 serves .zip only; Indiana 1998 (3.63s), Tucson (2.6–3.5s), Masterton NZ (2.1–4.1s) & slower ISGS counties exceeded latency budget; Medellín/Arlington/Hillsborough lacked ImageServer Catalog capability; Alaska 1950–64 had only 198 frames (<250); German Länder orthos were 2013–2025 modern."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Turn 20 Rejected Commons/GLAM Candidates (PRONI Northern Ireland, Valence Romans, Riksarkivet Norway, Missouri State Archives, Tyne & Wear, MDAH Mississippi, Kalamazoo PL, Dresden Stadtbildfotografie, Xavier Badia, PikiWiki Israel, Cologne Archives, MNHS, Chile BN, NLA/SLNSW Flickr, Toulouse BM, Sèvres, Dijon AGOL)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Files_from_Flickr%27s_%27The_Commons%27",
+      "status": "rejected",
+      "reason": "PRONI (94% indoor studio collapse), Valence Romans (45.3% single centroid), Missouri State Archives (44% prison mug shots), MDAH (26% single centroid), Riksarkivet Norway (only 222 pre-2005 & 20.7% collapse), and Tyne & Wear (34% prison mug shots & museum objects) failed Gate 2; Kalamazoo, Dresden, Xavier Badia, PikiWiki, Cologne, MNHS & BN Chile were predominantly post-2005 modern uploads; NLA/SLNSW Flickr, Toulouse BM, Sèvres & Dijon AGOL duplicated already-integrated archives."
     }
   ]
 }
