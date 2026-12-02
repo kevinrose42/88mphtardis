@@ -5023,7 +5023,7 @@ def _parse_wm_image(tu: str, ou: str, mime: str) -> tuple[str, str | None] | Non
     return None
 
 
-def _fetch_commons_search(query: str, label: str, max_results: int = 10000, use_thumb: bool = True, pace_sec: float = 0.06) -> list[dict]:
+def _fetch_commons_search(query: str, label: str, max_results: int = 10000, use_thumb: bool = True, pace_sec: float = 0.06, desc_max_len: int = 200) -> list[dict]:
     """Paginate Wikimedia Commons MediaWiki generator=search with full coordinates + imageinfo."""
     out = []
     offset = 0
@@ -5110,7 +5110,7 @@ def _fetch_commons_search(query: str, label: str, max_results: int = 10000, use_
                     "ou": ou,
                     "dt": _clean_wm_html((em.get("DateTimeOriginal") or {}).get("value"), max_len=90),
                     "art": _clean_wm_html((em.get("Artist") or {}).get("value"), max_len=75),
-                    "desc": _clean_wm_html((em.get("ImageDescription") or {}).get("value"), max_len=200),
+                    "desc": _clean_wm_html((em.get("ImageDescription") or {}).get("value"), max_len=desc_max_len),
                     "lic": _clean_wm_html((em.get("LicenseShortName") or {}).get("value"), max_len=40),
                     "cats": ((em.get("Categories") or {}).get("value") or "")[:300],
                 }
@@ -12236,6 +12236,986 @@ def build_fergussonindia(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 74. Montana DNRC — Water Resources Survey Historic Aerials (1940s–1960s)
+# ---------------------------------------------------------------------------
+MT_WRS_SRV = "https://gis.dnrc.mt.gov/imagery/rest/services/Historic/DNRC_WaterResourcesSurvey/ImageServer"
+
+
+def build_montanaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[74/80] Building Montana DNRC — Water Resources Survey Historic Aerial Photography (1940s–1960s)...", flush=True)
+    cache_file = (raw_cache / "montanaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        offset = 0
+        page_size = 1000
+        while True:
+            qparams = {
+                "where": "Category=1",
+                "outFields": "OBJECTID,Name,Category",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "returnGeometry": "true",
+                "outSR": "4326",
+                "f": "json",
+            }
+            url = f"{MT_WRS_SRV}/query?{urllib.parse.urlencode(qparams)}"
+            data = None
+            last_err = None
+            for attempt in range(5):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if "error" in data:
+                        raise RuntimeError(str(data["error"]))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.0 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"Montana DNRC fetch failed at offset {offset}: {last_err}")
+            batch = data.get("features") or []
+            if not batch:
+                break
+            for f in batch:
+                a = f.get("attributes") or {}
+                oid = a.get("OBJECTID")
+                rings = (f.get("geometry") or {}).get("rings") or []
+                if oid is None or not rings:
+                    continue
+                parsed = _ring_centroid_and_bbox(rings)
+                if not parsed:
+                    continue
+                lat, lng, bbox = parsed
+                rows.append(
+                    {
+                        "id": int(oid),
+                        "nm": clean_str(a.get("Name"), max_len=36),
+                        "lat": lat,
+                        "lng": lng,
+                        "bb": bbox,
+                    }
+                )
+            if len(rows) % 5000 < len(batch) or len(batch) < page_size:
+                print(f"    [Montana DNRC] fetched {len(rows):,} frames...", flush=True)
+            if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+            time.sleep(0.05)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (44.30 <= lat <= 49.05 and -116.15 <= lng <= -104.00):
+            continue
+        nm = r.get("nm") or pid
+        title = clean_str(f"Montana Water Resources Survey (1940s–1960s) — Frame {nm}", max_len=130)
+        notes = "Montana, USA · Water Resources Survey Scanned Aerial Negative · Montana DNRC (Open State Data)"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, "1940s–1960s", 1952, notes, 1200, 1200, r["bb"], None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "montanaaerials",
+        "title": "Montana DNRC — Water Resources Survey Historic Aerial Photography (1940s–1960s)",
+        "shortTitle": "Montana Historic Aerials (1940s–60s)",
+        "badge": "MT",
+        "city": "Helena, Bozeman, Missoula, Billings, Great Falls & Statewide Montana",
+        "sourceUrl": "https://dnrc.mt.gov/",
+        "publisher": "Montana Department of Natural Resources and Conservation (Open State Data)",
+        "rights": (
+            "High-resolution scanned historical aerial photography spanning the early 1940s through the early 1960s "
+            "collected for the Montana Water Resources Survey (WRS) and published openly by the Montana Department "
+            "of Natural Resources and Conservation (DNRC)."
+        ),
+        "center": [46.85, -110.35],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{MT_WRS_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=320,320&format=jpg&f=image",
+                "preview": f"{MT_WRS_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+                "full": f"{MT_WRS_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+                "page": "https://dnrc.mt.gov/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 75. Environment Southland (NZ) — Historic Aerial Photography Archive (1940s–2004)
+# ---------------------------------------------------------------------------
+SOUTHLAND_NZ_LAYER = "https://maps.es.govt.nz/server/rest/services/Public/General/MapServer/34"
+SOUTHLAND_NZ_PREFIX = "https://southmaps.es.govt.nz/apps/historic-imagery/photos/"
+
+
+def build_southlandnz(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[75/80] Building Environment Southland (NZ) — Historic Aerial Photography Archive (1940s–2004)...", flush=True)
+    cache_file = (raw_cache / "southlandnz_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        feats = _fetch_arcgis_layer_all(
+            SOUTHLAND_NZ_LAYER,
+            where="1=1",
+            out_fields="OBJECTID,Name,Description,DateTaken,Scale",
+            order_field="OBJECTID",
+            page_size=1000,
+            label="SouthlandNZ",
+        )
+        rows = []
+        for f in feats:
+            a = f.get("attributes") or {}
+            oid = a.get("OBJECTID")
+            xy = _geom_centroid_xy(f.get("geometry") or {})
+            if oid is None or not xy:
+                continue
+            lat, lng = xy
+            rows.append(
+                {
+                    "id": int(oid),
+                    "nm": str(a.get("Name") or "").strip(),
+                    "desc": clean_str(a.get("Description"), max_len=140),
+                    "dt": clean_str(a.get("DateTaken"), max_len=32),
+                    "sc": a.get("Scale"),
+                    "lat": lat,
+                    "lng": lng,
+                }
+            )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (-47.5 <= lat <= -44.2 and 166.0 <= lng <= 169.8):
+            continue
+        raw_dt = r.get("dt") or ""
+        yr = extract_year(raw_dt)
+        if yr is None or not (1930 <= yr <= 2004):
+            continue
+        raw_u = (r.get("nm") or "").replace("\\", "/").strip()
+        if not raw_u.lower().startswith(SOUTHLAND_NZ_PREFIX):
+            continue
+        rel = raw_u[len(SOUTHLAND_NZ_PREFIX) :].lstrip("/")
+        if not rel.lower().endswith((".jpg", ".jpeg", ".png")):
+            continue
+        enc_rel = urllib.parse.quote(rel, safe="/-_.()")
+
+        desc = clean_str(r.get("desc"), max_len=130)
+        fname = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        if desc:
+            title = clean_str(f"{desc} — Southland Aerial ({yr})", max_len=145)
+        else:
+            title = clean_str(f"Southland Historic Aerial {yr} — {fname}", max_len=145)
+
+        sc = r.get("sc")
+        notes_bits = ["Southland, New Zealand"]
+        if desc:
+            notes_bits.append(desc)
+        if isinstance(sc, (int, float)) and sc > 0:
+            notes_bits.append(f"Scale 1:{int(sc):,}")
+        notes_bits.append(f"Frame {fname}")
+        notes_bits.append("Environment Southland Regional Council (Public Aerial Archive)")
+        notes = clean_str(" · ".join(notes_bits), max_len=185)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, raw_dt or str(yr), yr, notes, 1600, 1280, enc_rel, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "southlandnz",
+        "title": "Environment Southland — Historic Aerial Photography Archive (1964–2004)",
+        "shortTitle": "Southland Historic Aerials (NZ)",
+        "badge": "SLNZ",
+        "city": "Invercargill, Fiordland, Stewart Island, Gore, Bluff & Southland, NZ",
+        "sourceUrl": "https://maps.es.govt.nz/",
+        "publisher": "Environment Southland Regional Council (New Zealand)",
+        "rights": (
+            "Geolocated historical aerial survey photography across Southland, Fiordland, and Stewart Island, "
+            "South Island, New Zealand (1964–2004), published openly via Environment Southland's public historic "
+            "imagery service."
+        ),
+        "center": [-46.0, 168.1],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{SOUTHLAND_NZ_PREFIX}{{v}}",
+                "preview": f"{SOUTHLAND_NZ_PREFIX}{{v}}",
+                "full": f"{SOUTHLAND_NZ_PREFIX}{{v}}",
+                "page": "https://maps.es.govt.nz/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 76. Guilford County GIS (North Carolina) — Historic Aerials (1937–2002)
+# ---------------------------------------------------------------------------
+GUILFORD_BASE = "https://gcgis.guilfordcountync.gov/imagery/rest/services/Imagery"
+GUILFORD_SERVICES = [
+    (1937, "1937_Guilford_Aerial", "1937 Abrams Aerial Survey"),
+    (1951, "1951_Guilford_Aerial", "1951 Historic Aerial"),
+    (1955, "1955_Guilford_Aerial", "1955 Historic Aerial"),
+    (1962, "1962_Guilford_Aerial", "1962 Historic Aerial"),
+    (1964, "1964_Guilford_Aerial", "1964 Historic Aerial"),
+    (1967, "1967_Guilford_Aerial", "1967 Historic Aerial"),
+    (1970, "1970_Guilford_Aerial", "1970 Historic Aerial"),
+    (1974, "1974_Guilford_Aerial", "1974 Historic Aerial"),
+    (1977, "1977_Guilford_Aerial", "1977 Historic Aerial"),
+    (1983, "1983_Guilford_Aerial", "1983 Historic Aerial"),
+    (1995, "1995_Orthos", "1995 Orthophoto"),
+    (1997, "1997_Guilford_Aerial", "1997 Historic Aerial"),
+    (1998, "1998_Ortho_HP", "1998 High Point Orthophoto"),
+    (2002, "2002_Orthos", "2002 Orthophoto"),
+]
+
+
+def build_guilfordaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[76/80] Building Guilford County GIS (North Carolina) — Historic Aerial Photography (1937–2002)...", flush=True)
+    cache_file = (raw_cache / "guilfordaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for yr, svc, label in GUILFORD_SERVICES:
+            srv = f"{GUILFORD_BASE}/{svc}/ImageServer"
+            offset = 0
+            page_size = 500
+            yr_count = 0
+            while True:
+                qparams = {
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name,Category",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": str(page_size),
+                    "returnGeometry": "true",
+                    "outSR": "4326",
+                    "f": "json",
+                }
+                url = f"{srv}/query?{urllib.parse.urlencode(qparams)}"
+                data = None
+                last_err = None
+                for attempt in range(5):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                        with urllib.request.urlopen(req, timeout=45) as resp:
+                            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                        if "error" in data:
+                            raise RuntimeError(str(data["error"]))
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        time.sleep(1.0 * (2**attempt))
+                if data is None:
+                    raise RuntimeError(f"Guilford {yr} fetch failed at offset {offset}: {last_err}")
+                batch = data.get("features") or []
+                if not batch:
+                    break
+                for f in batch:
+                    a = f.get("attributes") or {}
+                    oid = a.get("OBJECTID")
+                    rings = (f.get("geometry") or {}).get("rings") or []
+                    if oid is None or not rings:
+                        continue
+                    parsed = _ring_centroid_and_bbox(rings)
+                    if not parsed:
+                        continue
+                    lat, lng, bbox = parsed
+                    rows.append(
+                        {
+                            "yr": yr,
+                            "lbl": label,
+                            "oid": int(oid),
+                            "nm": clean_str(a.get("Name"), max_len=40),
+                            "lat": lat,
+                            "lng": lng,
+                            "bb": bbox,
+                        }
+                    )
+                    yr_count += 1
+                if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(batch)
+                time.sleep(0.05)
+            print(f"    [Guilford NC] {yr} ({svc}): {yr_count:,} frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        yr = int(r["yr"])
+        oid = int(r["oid"])
+        pid = f"{yr}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (35.85 <= lat <= 36.30 and -80.15 <= lng <= -79.48):
+            continue
+        nm = r.get("nm") or f"Frame {oid}"
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"Guilford County {yr} Aerial — {nm}", max_len=135)
+        notes = f"Greensboro, High Point & Guilford County, North Carolina · {lbl} · Guilford County GIS Open Data"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, f"y{yr}", None])
+
+    url_rules = {}
+    for yr, svc, _ in GUILFORD_SERVICES:
+        srv = f"{GUILFORD_BASE}/{svc}/ImageServer"
+        url_rules[f"y{yr}"] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.guilfordcountync.gov/our-county/information-services/geographic-information-systems",
+        }
+    url_rules["default"] = url_rules["y1937"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "guilfordaerials",
+        "title": "Guilford County GIS — Historic Aerial Photography (1937–2002)",
+        "shortTitle": "Guilford County NC Aerials (1937–2002)",
+        "badge": "GNC",
+        "city": "Greensboro, High Point, Jamestown & Guilford County, North Carolina",
+        "sourceUrl": "https://www.guilfordcountync.gov/our-county/information-services/geographic-information-systems",
+        "publisher": "Guilford County, North Carolina — Geographic Information Systems (Open Public Data)",
+        "rights": (
+            "Geolocated historical aerial photography across Greensboro, High Point, and Guilford County, North "
+            "Carolina spanning 14 surveys from the 1937 Abrams Aerial Survey through 2002, published openly by "
+            "Guilford County GIS."
+        ),
+        "center": [36.07, -79.79],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 77. Wisconsin DNR / SCO — 1937–1941 Statewide Historic Aerials (WHAIFinder)
+# ---------------------------------------------------------------------------
+WI_1930S_SRV = "https://dnrmaps.wi.gov/arcgis_image/rest/services/DW_Imagery/EN_Image_Basemap_1930s_Leaf_On/ImageServer"
+
+
+def build_wisconsin1930s(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[77/80] Building Wisconsin DNR / State Cartographer's Office — 1937–1941 Historic Aerials...", flush=True)
+    cache_file = (raw_cache / "wisconsin1930s_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        offset = 0
+        page_size = 1000
+        while True:
+            qparams = {
+                "where": "Category=1",
+                "outFields": "OBJECTID,Name,Category",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "returnGeometry": "true",
+                "outSR": "4326",
+                "f": "json",
+            }
+            url = f"{WI_1930S_SRV}/query?{urllib.parse.urlencode(qparams)}"
+            data = None
+            last_err = None
+            for attempt in range(5):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if "error" in data:
+                        raise RuntimeError(str(data["error"]))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.0 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"Wisconsin 1930s fetch failed at offset {offset}: {last_err}")
+            batch = data.get("features") or []
+            if not batch:
+                break
+            for f in batch:
+                a = f.get("attributes") or {}
+                oid = a.get("OBJECTID")
+                rings = (f.get("geometry") or {}).get("rings") or []
+                if oid is None or not rings:
+                    continue
+                parsed = _ring_centroid_and_bbox(rings)
+                if not parsed:
+                    continue
+                lat, lng, bbox = parsed
+                rows.append(
+                    {
+                        "id": int(oid),
+                        "nm": clean_str(a.get("Name"), max_len=60),
+                        "lat": lat,
+                        "lng": lng,
+                        "bb": bbox,
+                    }
+                )
+            if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+            time.sleep(0.05)
+        print(f"    [WI 1930s] fetched {len(rows):,} frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (42.45 <= lat <= 47.15 and -93.00 <= lng <= -86.70):
+            continue
+        nm = r.get("nm") or pid
+        # Format e.g. 01N09E02_Avon_NW_Rock -> Avon NW, Rock County
+        parts = [p for p in nm.split("_") if p]
+        if len(parts) >= 3 and re.match(r"^\d{2}[NS]\d{2}[EW]", parts[0]):
+            county = parts[-1].replace("-", " ")
+            place = " ".join(parts[1:-1])
+            loc_str = f"{place}, {county} County, Wisconsin"
+            title = clean_str(f"Wisconsin 1937–1941 Aerial — {place} ({county} County)", max_len=135)
+        else:
+            loc_str = "Wisconsin, USA"
+            title = clean_str(f"Wisconsin 1937–1941 Aerial — {nm}", max_len=135)
+        notes = clean_str(f"{loc_str} · 1937–1941 USDA / WHAIFinder Film Negative · Wisconsin SCO & DNR (Public Domain)", max_len=185)
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, "1937–1941", 1938, notes, 1200, 1200, r["bb"], None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "wisconsin1930s",
+        "title": "Wisconsin DNR & State Cartographer's Office — 1937–1941 Historic Aerials",
+        "shortTitle": "Wisconsin 1937–41 Aerials (WHAIFinder)",
+        "badge": "WI37",
+        "city": "Madison, Milwaukee, Green Bay, Driftless Area & Statewide Wisconsin",
+        "sourceUrl": "https://maps.sco.wisc.edu/WHAIFinder/",
+        "publisher": "Wisconsin State Cartographer's Office & Wisconsin DNR (Public Domain USDA)",
+        "rights": (
+            "Georeferenced 1937–1941 Depression-era USDA historical aerial photographs across Wisconsin sourced "
+            "from the Wisconsin Historic Aerial Image Finder (WHAIFinder) at the State Cartographer's Office and "
+            "published openly by the Wisconsin Department of Natural Resources (Public Domain)."
+        ),
+        "center": [44.5, -89.8],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{WI_1930S_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+                "preview": f"{WI_1930S_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+                "full": f"{WI_1930S_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+                "page": "https://maps.sco.wisc.edu/WHAIFinder/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 78. Library and Archives Canada — Historic Documentary Archive (1860s–2004)
+# ---------------------------------------------------------------------------
+_LAC_NONPHOTO_RE = re.compile(
+    r"\b(?:map|carte|plan|painting|peinture|watercolour|watercolor|aquarelle|drawing|dessin|sketch|esquisse|"
+    r"lithograph|engraving|gravure|etching|poster|affiche|cartoon|caricature|illustration|coat of arms|"
+    r"manuscript|letter|lettre|charter|document|diagram|stamp|timbre|medal|coin|flag|emblem)\b",
+    re.I,
+)
+_LAC_ART_COLL_RE = re.compile(
+    r"(?:\bAcc\.\s*No\.|\b(?:Peter Winkworth|Documentary Art|Prints? and Drawings?|Posters? Collection|"
+    r"oil on canvas|watercolour|watercolor|aquarelle|engraving|lithograph|woodcut|chromolithograph|"
+    r"etching|pen and ink|graphite on paper)\b)",
+    re.I,
+)
+_LAC_DATE_FIELD_RE = re.compile(
+    r"Date(?:\(s\))?\s*(?:/\s*Date(?:\(s\))?)?\s*:\s*([^\n]{3,90}?)(?:\s+Reference|\s+Ref\.|\s+Location|\s+Lieu|\s+Credit|\s+Creator|\s+MIKAN|\s+ITEM|\s+Copyright|\s+http|$)",
+    re.I,
+)
+_LAC_LOC_FIELD_RE = re.compile(
+    r"Location\s*(?:/\s*Lieu)?\s*:\s*([^\n]{2,90}?)(?:\s+Credit|\s+Mention|\s+Reference|\s+Copyright|\s+Restrictions|\s+http|$)",
+    re.I,
+)
+_LAC_CREATOR_RE = re.compile(r"Creator(?:\(s\))?\s*(?:/\s*Créateur(?:\(s\))?)?\s*:\s*([^/\n]{2,70}?)(?:\s+Date|\s+Reference|\s+Copyright|$)", re.I)
+
+
+def build_laccanada(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[78/80] Building Library and Archives Canada — Historic Documentary Archive (1850–2004)...", flush=True)
+    cache_file = (raw_cache / "laccanada_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Images from Library and Archives Canada" nearcoord:20000km,45.4,-75.7',
+            "Library and Archives Canada",
+            max_results=2000,
+            use_thumb=False,
+            desc_max_len=650,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w = int(r.get("w") or 0)
+        h = int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = re.sub(r"\s*\(\d{8,12}\)\s*$", "", raw_t).strip(" -,;:")
+        desc = str(r.get("desc") or "")
+        cats = str(r.get("cats") or "")
+        if not raw_t or _LAC_NONPHOTO_RE.search(raw_t) or _LAC_NONPHOTO_RE.search(cats):
+            continue
+        # Exclude fine-art prints, lithographs, paintings & documentary art collections (Acc. No. / Peter Winkworth)
+        if _LAC_ART_COLL_RE.search(desc):
+            continue
+
+        # Extract authentic archival year: prefer explicit Date(s) field in LAC description, then title, then pre-2005 DateTimeOriginal
+        year = None
+        year_label = None
+        m_df = _LAC_DATE_FIELD_RE.search(desc)
+        if m_df:
+            df_raw = m_df.group(1).split(" / ")[0].strip(" .,;:-")
+            df_val = clean_str(df_raw, max_len=28)
+            yrs_found = [int(y) for y in re.findall(r"\b(18\d\d|19\d\d|200[0-4])\b", df_val) if 1850 <= int(y) <= 2004]
+            if yrs_found:
+                # For dates like "[1849], 1909", pick the later photographic year when bracketed earlier year precedes it
+                year = yrs_found[-1] if df_val.startswith("[") and len(yrs_found) >= 2 else yrs_found[0]
+                year_label = df_val if (len(df_val) <= 24 and not re.search(r"\b(?:http|mikan|item|ref)", df_val, re.I)) else str(year)
+        if year is None:
+            yr_ti = extract_year_from_title(raw_t)
+            if yr_ti is not None and 1850 <= yr_ti <= 2004:
+                year = yr_ti
+                year_label = str(yr_ti)
+        if year is None:
+            raw_dt = (r.get("dt") or "").strip()
+            if "taken on" in raw_dt.lower():
+                yr_dt = extract_year(raw_dt.split("200", 1)[0] if "200" in raw_dt[12:] else raw_dt)
+            elif not re.search(r"\b20\d\d-\d\d-\d\d\s+\d\d:\d\d", raw_dt):
+                yr_dt = extract_year(raw_dt)
+            else:
+                yr_dt = None
+            if yr_dt is not None and 1850 <= yr_dt <= 2004:
+                year = yr_dt
+                year_label = str(yr_dt)
+        if year is None:
+            desc_head = desc.split("Copyright")[0].split("Restrictions")[0]
+            cleaned_desc = re.sub(r"\b1[789]\d\d\s*[-–]\s*19\d\d\b", "", desc_head.split("Reference")[0])
+            yr_d = extract_year(cleaned_desc)
+            if yr_d is not None and 1850 <= yr_d <= 2004:
+                year = yr_d
+                year_label = str(yr_d)
+        if year is None:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        # Prefer clean English title from LAC "Title / Titre : <English> / <French>" when available
+        title = clean_str(raw_t, max_len=150)
+        m_lt = re.search(r"Title\s*(?:/\s*Titre)?\s*:\s*([^/\n]{6,135}?)(?:\s*/\s*|\s+Creator|\s+Date|$)", desc, re.I)
+        if m_lt:
+            en_t = clean_str(m_lt.group(1), max_len=145)
+            if en_t and len(en_t) >= 8:
+                title = en_t
+
+        # Extract real geographic place from LAC "Location / Lieu : ..."
+        place = "Canada & Overseas Archives"
+        m_loc = _LAC_LOC_FIELD_RE.search(desc)
+        if m_loc:
+            loc_clean = clean_str(m_loc.group(1).split(" / ")[0].strip(" .,;:-"), max_len=65)
+            if loc_clean and len(loc_clean) >= 3 and not loc_clean.lower().startswith(("unknown", "inconnu")):
+                place = loc_clean
+
+        art = clean_str(r.get("art"), max_len=55)
+        art_low = art.lower()
+        if not art or any(k in art_low for k in ("unknown", "anonymous", "inconnu", "biblioarchives", "libraryarchives", "library and archives canada")):
+            art = ""
+            m_cr = _LAC_CREATOR_RE.search(desc)
+            if m_cr:
+                cand = clean_str(m_cr.group(1), max_len=55)
+                if cand and not any(k in cand.lower() for k in ("unknown", "anonymous", "inconnu", "biblioarchives", "library and archives")):
+                    art = cand
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain / CC BY 2.0"
+
+        notes_parts = [place]
+        if art:
+            notes_parts.append(art)
+        notes_parts.append(f"Library and Archives Canada · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label or str(year), year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "laccanada",
+        "title": "Library and Archives Canada — Historic Documentary Archive (1850–2004)",
+        "shortTitle": "Library & Archives Canada",
+        "badge": "LAC",
+        "city": "Ottawa, Montréal, Toronto, Québec, Vancouver, Prairies & WWII Overseas",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Library_and_Archives_Canada",
+        "publisher": "Library and Archives Canada / Bibliothèque et Archives Canada (via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical documentary, daguerreotype, railway, civic, Indigenous heritage, and wartime "
+            "photographs (1850–2004) from Library and Archives Canada (Bibliothèque et Archives Canada), released "
+            "openly under Public Domain / CC BY 2.0 via Wikimedia Commons."
+        ),
+        "center": [48.5, -86.0],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 79. State of Hawaii Office of Planning — Historic Aerial Photography (1950–2000)
+# ---------------------------------------------------------------------------
+HAWAII_BASE = "https://geodata.hawaii.gov/arcgis/rest/services/SoH_Imagery"
+HAWAII_SERVICES = [
+    ("y1950", 1950, "Maui1950BW", "1950 USGS B&W Aerial"),
+    ("y1965", 1965, "NRCS_1965", "1965 USDA NRCS Aerial"),
+    ("y1977", 1977, "BW_1977", "1976–1977 B&W Aerial DOQ"),
+    ("y2000c", 2000, "coastal_2000", "2000 Coastal Aerial"),
+    ("y2000d", 2000, "doqq_2000", "2000 Natural Color DOQQ"),
+]
+
+
+def _hawaii_island_name(lat: float, lng: float) -> str:
+    if lng < -159.0:
+        return "Kauaʻi / Niʻihau"
+    if lng < -157.5:
+        return "Oʻahu"
+    if lat > 21.02 and lng < -156.65:
+        return "Molokaʻi"
+    if lat < 20.95 and lng < -156.75:
+        return "Lānaʻi"
+    if lat < 20.62 and lng < -156.50:
+        return "Kahoʻolawe"
+    if lng < -155.92:
+        return "Maui"
+    return "Hawaiʻi Island (Big Island)"
+
+
+def build_hawaiiaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[79/80] Building State of Hawaii Office of Planning — Historic Aerial Photography (1950–2000)...", flush=True)
+    cache_file = (raw_cache / "hawaiiaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, svc, label in HAWAII_SERVICES:
+            srv = f"{HAWAII_BASE}/{svc}/ImageServer"
+            offset = 0
+            page_size = 500
+            yr_count = 0
+            while True:
+                qparams = {
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name,Category",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": str(page_size),
+                    "returnGeometry": "true",
+                    "outSR": "4326",
+                    "f": "json",
+                }
+                url = f"{srv}/query?{urllib.parse.urlencode(qparams)}"
+                data = None
+                last_err = None
+                for attempt in range(5):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                        with urllib.request.urlopen(req, timeout=45) as resp:
+                            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                        if "error" in data:
+                            raise RuntimeError(str(data["error"]))
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        time.sleep(1.0 * (2**attempt))
+                if data is None:
+                    raise RuntimeError(f"Hawaii {svc} fetch failed at offset {offset}: {last_err}")
+                batch = data.get("features") or []
+                if not batch:
+                    break
+                for f in batch:
+                    a = f.get("attributes") or {}
+                    oid = a.get("OBJECTID")
+                    rings = (f.get("geometry") or {}).get("rings") or []
+                    if oid is None or not rings:
+                        continue
+                    parsed = _ring_centroid_and_bbox(rings)
+                    if not parsed:
+                        continue
+                    lat, lng, bbox = parsed
+                    rows.append(
+                        {
+                            "rk": rkey,
+                            "yr": yr,
+                            "lbl": label,
+                            "oid": int(oid),
+                            "nm": clean_str(a.get("Name"), max_len=55),
+                            "lat": lat,
+                            "lng": lng,
+                            "bb": bbox,
+                        }
+                    )
+                    yr_count += 1
+                if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(batch)
+                time.sleep(0.05)
+            print(f"    [Hawaii Aerials] {svc}: {yr_count:,} frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        oid = int(r["oid"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (18.80 <= lat <= 22.35 and -160.35 <= lng <= -154.70):
+            continue
+        island = _hawaii_island_name(lat, lng)
+        nm = r.get("nm") or f"Frame {oid}"
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"{island} {yr} Aerial — {nm}", max_len=135)
+        notes = f"{island}, Hawaii, USA · {lbl} · Hawaii Statewide GIS Program (Public Domain)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, svc, _ in HAWAII_SERVICES:
+        srv = f"{HAWAII_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://geoportal.hawaii.gov/",
+        }
+    url_rules["default"] = url_rules["y1977"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "hawaiiaerials",
+        "title": "State of Hawaii GIS — Historic Aerial Photography (1950–2000)",
+        "shortTitle": "Hawaii Historic Aerials (1950–2000)",
+        "badge": "HI",
+        "city": "Oʻahu, Maui, Kauaʻi, Molokaʻi, Lānaʻi & Hawaiʻi Island (Big Island)",
+        "sourceUrl": "https://geoportal.hawaii.gov/",
+        "publisher": "State of Hawaii Office of Planning — Statewide GIS Program (USGS / USDA NRCS)",
+        "rights": (
+            "Historic aerial photography spanning the Hawaiian Islands from 1950 through 2000 (1950 Maui USGS B&W, "
+            "1965 USDA NRCS, 1976–1977 statewide B&W DOQ, and 2000 coastal & natural-color DOQQ surveys), "
+            "published openly via the Hawaii Statewide GIS Program."
+        ),
+        "center": [20.65, -157.3],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 80. Nationaal Archief (National Archives of the Netherlands) — Historic Photos (1880s–2004)
+# ---------------------------------------------------------------------------
+_NA_NONPHOTO_RE = re.compile(
+    r"\b(?:kaart|map|plattegrond|drawing|tekening|poster|affiche|brief|letter|document|manuscript|charter|logo|coat of arms|wapen)\b",
+    re.I,
+)
+
+
+def build_nationaalarchief(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[80/80] Building Nationaal Archief (Netherlands) — Historic Documentary Archive (1880s–2004)...", flush=True)
+    cache_file = (raw_cache / "nationaalarchief_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap incategory:"Images from Nationaal Archief" nearcoord:20000km,52.0,5.0',
+            "Nationaal Archief",
+            max_results=1000,
+            use_thumb=False,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w = int(r.get("w") or 0)
+        h = int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = re.sub(r",?\s*Bestanddeelnr\s+[\w\-\.]+(?:\s*\([^)]*\))?\s*$", "", raw_t, flags=re.I).strip(" -,;:")
+        if not raw_t or _NA_NONPHOTO_RE.search(raw_t):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        yr_dt = extract_year(raw_dt) if raw_dt else None
+        yr_ti = extract_year_from_title(raw_t)
+        if yr_dt is not None and 1850 <= yr_dt <= 2004:
+            year = yr_dt
+        elif yr_ti is not None and 1850 <= yr_ti <= 2004:
+            year = yr_ti
+        else:
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=155) or f"Nationaal Archief #{pid}"
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        year_label = raw_dt_clean if (yr_dt == year and raw_dt_clean and len(raw_dt_clean) <= 20) else str(year)
+
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "CC0 1.0"
+        notes_parts = ["Netherlands & Europe"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "nationaal archief", "fotograaf onbekend / anefo"):
+            notes_parts.append(art)
+        notes_parts.append(f"Nationaal Archief (Netherlands) · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nationaalarchief",
+        "title": "Nationaal Archief (Netherlands) — Historic Press & Documentary Archive (1860s–2004)",
+        "shortTitle": "Nationaal Archief (Netherlands)",
+        "badge": "NLNA",
+        "city": "Amsterdam, Rotterdam, The Hague, Europe, Indonesia & Suriname",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Nationaal_Archief",
+        "publisher": "Nationaal Archief — National Archives of the Netherlands (via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical documentary, press (Anefo / Spaarnestad), street, and architectural photographs "
+            "(1860s–2004) from the National Archives of the Netherlands (Nationaal Archief), released openly under "
+            "CC0 1.0 / CC BY-SA 3.0 nl / Public Domain via Wikimedia Commons."
+        ),
+        "center": [52.15, 5.25],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -12310,6 +13290,13 @@ BUILDERS = {
     "fairfaxaerials": build_fairfaxaerials,
     "wishoreline": build_wishoreline,
     "fergussonindia": build_fergussonindia,
+    "montanaaerials": build_montanaaerials,
+    "southlandnz": build_southlandnz,
+    "guilfordaerials": build_guilfordaerials,
+    "wisconsin1930s": build_wisconsin1930s,
+    "laccanada": build_laccanada,
+    "hawaiiaerials": build_hawaiiaerials,
+    "nationaalarchief": build_nationaalarchief,
 }
 
 

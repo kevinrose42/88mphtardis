@@ -92,6 +92,13 @@
     fairfaxaerials: { label: "Fairfax County GIS — Historic Aerial Photography (1937–2004)", center: { lat: 38.84, lng: -77.27 }, zoom: 10 },
     wishoreline: { label: "Wisconsin Great Lakes Oblique Shoreline Photos (1976 & 1978)", center: { lat: 44.95, lng: -89.2 }, zoom: 7 },
     fergussonindia: { label: "Boston Public Library — Fergusson Indian Architecture (1850s–1880s)", center: { lat: 21.5, lng: 78.5 }, zoom: 5 },
+    montanaaerials: { label: "Montana DNRC — Water Resources Survey Aerials (1940s–1960s)", center: { lat: 46.85, lng: -110.35 }, zoom: 6 },
+    southlandnz: { label: "Environment Southland — Historic Aerial Photography (1964–2004)", center: { lat: -46.0, lng: 168.1 }, zoom: 8 },
+    guilfordaerials: { label: "Guilford County GIS — Historic Aerial Photography (1937–2002)", center: { lat: 36.07, lng: -79.79 }, zoom: 10 },
+    wisconsin1930s: { label: "Wisconsin DNR / SCO — 1937–1941 Historic Aerials (WHAIFinder)", center: { lat: 44.5, lng: -89.8 }, zoom: 7 },
+    laccanada: { label: "Library and Archives Canada — Historic Documentary Archive (1850–2004)", center: { lat: 48.5, lng: -86.0 }, zoom: 4 },
+    hawaiiaerials: { label: "State of Hawaii GIS — Historic Aerial Photography (1950–2000)", center: { lat: 20.65, lng: -157.3 }, zoom: 7 },
+    nationaalarchief: { label: "Nationaal Archief (Netherlands) — Historic Documentary Archive (1860s–2004)", center: { lat: 52.15, lng: 5.25 }, zoom: 7 },
   };
 
   const PIN_COLORS = {
@@ -169,6 +176,13 @@
     fairfaxaerials: { background: "#217739", borderColor: "#165227", glyphColor: "#fff" },
     wishoreline: { background: "#1258a6", borderColor: "#0c3d75", glyphColor: "#fff" },
     fergussonindia: { background: "#ad3815", borderColor: "#7a260d", glyphColor: "#fff" },
+    montanaaerials: { background: "#92561b", borderColor: "#663b12", glyphColor: "#fff" },
+    southlandnz: { background: "#147a66", borderColor: "#0d5446", glyphColor: "#fff" },
+    guilfordaerials: { background: "#991f31", borderColor: "#6b1421", glyphColor: "#fff" },
+    wisconsin1930s: { background: "#273a9b", borderColor: "#1a286e", glyphColor: "#fff" },
+    laccanada: { background: "#a82219", borderColor: "#751711", glyphColor: "#fff" },
+    hawaiiaerials: { background: "#117d9c", borderColor: "#0b576e", glyphColor: "#fff" },
+    nationaalarchief: { background: "#b34e0f", borderColor: "#7d360a", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -277,7 +291,14 @@
           this._col === "canterburyflood" ||
           this._col === "fairfaxaerials" ||
           this._col === "wishoreline" ||
-          this._col === "fergussonindia") &&
+          this._col === "fergussonindia" ||
+          this._col === "montanaaerials" ||
+          this._col === "southlandnz" ||
+          this._col === "guilfordaerials" ||
+          this._col === "wisconsin1930s" ||
+          this._col === "laccanada" ||
+          this._col === "hawaiiaerials" ||
+          this._col === "nationaalarchief") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -395,6 +416,13 @@
       case "fairfaxaerials": return "Fairfax County Historic Imagery";
       case "wishoreline": return "Wisconsin Shoreline Viewer";
       case "fergussonindia": return "Boston Public Library / DC";
+      case "montanaaerials": return "Montana DNRC Imagery";
+      case "southlandnz": return "Environment Southland Maps";
+      case "guilfordaerials": return "Guilford County GIS";
+      case "wisconsin1930s": return "Wisconsin WHAIFinder";
+      case "laccanada": return "Library & Archives Canada";
+      case "hawaiiaerials": return "Hawaii Statewide GIS";
+      case "nationaalarchief": return "Nationaal Archief / Commons";
       default: return "Library Record";
     }
   }
@@ -1319,7 +1347,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201l");
+      const resp = await fetch("data/archives/manifest.json?v=20261201m");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1338,7 +1366,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201l`);
+            const r = await fetch(`${entry.file}?v=20261201m`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

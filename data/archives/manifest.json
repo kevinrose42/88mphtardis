@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T10:43:39Z",
-  "totalGeolocated": 1764894,
-  "totalLocations": 1017300,
+  "generatedAt": "2026-12-02T11:53:26Z",
+  "totalGeolocated": 1821667,
+  "totalLocations": 1071708,
   "archives": [
     {
       "slug": "oldsf",
@@ -1316,6 +1316,132 @@
       "geolocatedCount": 1061,
       "uniqueLocationCount": 237,
       "sizeBytes": 263515
+    },
+    {
+      "slug": "montanaaerials",
+      "file": "data/archives/montanaaerials.json",
+      "title": "Montana DNRC \u2014 Water Resources Survey Historic Aerial Photography (1940s\u20131960s)",
+      "shortTitle": "Montana Historic Aerials (1940s\u201360s)",
+      "badge": "MT",
+      "city": "Helena, Bozeman, Missoula, Billings, Great Falls & Statewide Montana",
+      "sourceUrl": "https://dnrc.mt.gov/",
+      "center": [
+        46.85,
+        -110.35
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 40023,
+      "geolocatedCount": 40023,
+      "uniqueLocationCount": 40012,
+      "sizeBytes": 11136716
+    },
+    {
+      "slug": "southlandnz",
+      "file": "data/archives/southlandnz.json",
+      "title": "Environment Southland \u2014 Historic Aerial Photography Archive (1964\u20132004)",
+      "shortTitle": "Southland Historic Aerials (NZ)",
+      "badge": "SLNZ",
+      "city": "Invercargill, Fiordland, Stewart Island, Gore, Bluff & Southland, NZ",
+      "sourceUrl": "https://maps.es.govt.nz/",
+      "center": [
+        -46.0,
+        168.1
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 9809,
+      "geolocatedCount": 9077,
+      "uniqueLocationCount": 8684,
+      "sizeBytes": 2656311
+    },
+    {
+      "slug": "guilfordaerials",
+      "file": "data/archives/guilfordaerials.json",
+      "title": "Guilford County GIS \u2014 Historic Aerial Photography (1937\u20132002)",
+      "shortTitle": "Guilford County NC Aerials (1937\u20132002)",
+      "badge": "GNC",
+      "city": "Greensboro, High Point, Jamestown & Guilford County, North Carolina",
+      "sourceUrl": "https://www.guilfordcountync.gov/our-county/information-services/geographic-information-systems",
+      "center": [
+        36.07,
+        -79.79
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 4501,
+      "geolocatedCount": 4501,
+      "uniqueLocationCount": 3230,
+      "sizeBytes": 1175612
+    },
+    {
+      "slug": "wisconsin1930s",
+      "file": "data/archives/wisconsin1930s.json",
+      "title": "Wisconsin DNR & State Cartographer's Office \u2014 1937\u20131941 Historic Aerials",
+      "shortTitle": "Wisconsin 1937\u201341 Aerials (WHAIFinder)",
+      "badge": "WI37",
+      "city": "Madison, Milwaukee, Green Bay, Driftless Area & Statewide Wisconsin",
+      "sourceUrl": "https://maps.sco.wisc.edu/WHAIFinder/",
+      "center": [
+        44.5,
+        -89.8
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 1013,
+      "geolocatedCount": 1011,
+      "uniqueLocationCount": 872,
+      "sizeBytes": 275859
+    },
+    {
+      "slug": "laccanada",
+      "file": "data/archives/laccanada.json",
+      "title": "Library and Archives Canada \u2014 Historic Documentary Archive (1850\u20132004)",
+      "shortTitle": "Library & Archives Canada",
+      "badge": "LAC",
+      "city": "Ottawa, Montr\u00e9al, Toronto, Qu\u00e9bec, Vancouver, Prairies & WWII Overseas",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Library_and_Archives_Canada",
+      "center": [
+        48.5,
+        -86.0
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 1079,
+      "geolocatedCount": 838,
+      "uniqueLocationCount": 423,
+      "sizeBytes": 311875
+    },
+    {
+      "slug": "hawaiiaerials",
+      "file": "data/archives/hawaiiaerials.json",
+      "title": "State of Hawaii GIS \u2014 Historic Aerial Photography (1950\u20132000)",
+      "shortTitle": "Hawaii Historic Aerials (1950\u20132000)",
+      "badge": "HI",
+      "city": "O\u02bbahu, Maui, Kaua\u02bbi, Moloka\u02bbi, L\u0101na\u02bbi & Hawai\u02bbi Island (Big Island)",
+      "sourceUrl": "https://geoportal.hawaii.gov/",
+      "center": [
+        20.65,
+        -157.3
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 840,
+      "geolocatedCount": 839,
+      "uniqueLocationCount": 834,
+      "sizeBytes": 231891
+    },
+    {
+      "slug": "nationaalarchief",
+      "file": "data/archives/nationaalarchief.json",
+      "title": "Nationaal Archief (Netherlands) \u2014 Historic Press & Documentary Archive (1860s\u20132004)",
+      "shortTitle": "Nationaal Archief (Netherlands)",
+      "badge": "NLNA",
+      "city": "Amsterdam, Rotterdam, The Hague, Europe, Indonesia & Suriname",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Nationaal_Archief",
+      "center": [
+        52.15,
+        5.25
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 507,
+      "geolocatedCount": 484,
+      "uniqueLocationCount": 353,
+      "sizeBytes": 147400
     }
   ]
 }

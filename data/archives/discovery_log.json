@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T10:50:00Z",
+  "updatedAt": "2026-12-02T11:40:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -964,6 +964,104 @@
       "url": "https://www.europeana.eu/",
       "status": "rejected",
       "reason": "24–100% single-centroid coordinate collapse, biological/museum-object specimens, 0/100 geolocated items on Commons institutional categories, or <=1 geolocated photo outside already-ingested Aomori on Japan Search (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Montana DNRC — Water Resources Survey Historic Aerial Photography (1940s–1960s)",
+      "slug": "montanaaerials",
+      "url": "https://gis.dnrc.mt.gov/imagery/rest/services/Historic/DNRC_WaterResourcesSurvey/ImageServer",
+      "status": "added",
+      "count": 40023,
+      "reason": "Open state data scanned historical aerial negatives (1940s–1960s) across 40,012 locations covering statewide Montana via DNRC catalog-enabled ArcGIS ImageServer (exact WGS84 polygon-bbox JPEG rendering, top1=0.00%, 12/12 thumb & 12/12 full Chromium PASS with GitHub Pages Referer)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Environment Southland (NZ) — Historic Aerial Photography Archive (1964–2004)",
+      "slug": "southlandnz",
+      "url": "https://maps.es.govt.nz/server/rest/services/Public/General/MapServer/34",
+      "status": "added",
+      "count": 9077,
+      "reason": "Public regional council historical aerial survey photography across 8,684 locations in Southland, Fiordland & Stewart Island, South Island, New Zealand (strictly filtered to 1964–2004, post-2004 frames excluded, 0% overlap with retrolens and canterburyflood, top1=0.32%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Guilford County GIS (North Carolina) — Historic Aerial Photography (1937–2002)",
+      "slug": "guilfordaerials",
+      "url": "https://gcgis.guilfordcountync.gov/imagery/rest/services/Imagery",
+      "status": "added",
+      "count": 4501,
+      "reason": "Open county GIS historical aerial frames across 3,230 locations in Greensboro, High Point & Guilford County, NC spanning 14 multi-frame surveys from the 1937 Abrams Aerial Survey through 2002 (single-tile 1986/1991 mosaics excluded, top1=0.11%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wisconsin DNR & State Cartographer's Office — 1937–1941 Historic Aerials (WHAIFinder)",
+      "slug": "wisconsin1930s",
+      "url": "https://maps.sco.wisc.edu/WHAIFinder/",
+      "status": "added",
+      "count": 1011,
+      "reason": "Public Domain 1937–1941 Depression-era USDA historic film negatives across 872 locations statewide in Wisconsin via Wisconsin DNR catalog-enabled ArcGIS ImageServer (exact WGS84 bbox rendering, top1=0.20%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Library and Archives Canada — Historic Documentary Archive (1850–2004)",
+      "slug": "laccanada",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Library_and_Archives_Canada",
+      "status": "added",
+      "count": 838,
+      "reason": "Public Domain / CC BY 2.0 geolocated documentary, daguerreotype, railway, civic, Indigenous heritage, and wartime photographs across 423 locations in Canada & WWII overseas via Wikimedia Commons deepcategory:\"Images from Library and Archives Canada\" (strictly dated 1850–2004 from archival Date fields, fine-art Acc. No. / Peter Winkworth prints & maps excluded, 0% overlap with existing Commons archives, top1=4.53%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "State of Hawaii GIS — Historic Aerial Photography (1950–2000)",
+      "slug": "hawaiiaerials",
+      "url": "https://geoportal.hawaii.gov/",
+      "status": "added",
+      "count": 839,
+      "reason": "Public Domain USGS & USDA NRCS historic aerial photography across 834 locations spanning all major Hawaiian Islands across 5 catalog-enabled ImageServers (Maui1950BW, NRCS_1965, BW_1977, coastal_2000, doqq_2000; top1=0.36%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Nationaal Archief (Netherlands) — Historic Press & Documentary Archive (1860s–2004)",
+      "slug": "nationaalarchief",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Nationaal_Archief",
+      "status": "added",
+      "count": 484,
+      "reason": "CC0 1.0 / CC BY-SA 3.0 nl / Public Domain press (Anefo / Spaarnestad) and documentary photographs across 353 locations in the Netherlands, Europe, Indonesia & Suriname via Wikimedia Commons incategory:\"Images from Nationaal Archief\" (strictly <=2004, non-photo maps/drawings excluded, 0% overlap with oldams/rcenetherlands/europeana/Commons, top1=1.86%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Route 66 Postcards FeatureServer (Route_66_Postcards_1, NTHP / Newberry Library)",
+      "url": "https://services3.arcgis.com/8mRVhBBtAu5eqZUu/arcgis/rest/services/Route_66_Postcards_1/FeatureServer/0",
+      "status": "rejected",
+      "reason": "988 of 1,009 records carry Rights_status 'Copyright Not Evaluated' (only 18 marked Public Domain, 3 Copyright Protected) under terms placing copyright liability solely on downstream users (same Gate 3 rejection as Route_66_Postcards_view)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "NC OneMap DOQQ_NC_1993 ImageServer (services.nconemap.gov)",
+      "url": "https://services.nconemap.gov/secure/rest/services/Imagery/DOQQ_NC_1993/ImageServer",
+      "status": "rejected",
+      "reason": "4,525 frames render solid black JPEGs when queried via /image?bbox=...&bboxSR=4326 (fails Gate 4 visual inspection)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Digital Commonwealth Additional Collections (Frank Cousins, Mass. Water Works, John B. Sanromá, Edmund L. Mitchell, First Naval District, Mass. WPA, Ernst Halberstadt DOCUMERICA)",
+      "url": "https://www.digitalcommonwealth.org/",
+      "status": "rejected",
+      "reason": "17.5–60.5% single-centroid coordinate collapse (Salem, Worcester, Boston, or Weymouth centroids; fails Gate 2 <=15% threshold)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Europeana Top 10 Fresh Open Providers (De Hollandsche Molen, Baden-Württemberg, Girona, NL Poland, NL Latvia, Gothenburg, Malmö, Jamtli, Helsingborg, Upplands)",
+      "url": "https://www.europeana.eu/",
+      "status": "rejected",
+      "reason": "42–100% single-centroid coordinate collapse and/or maps and museum objects (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "QLD ImageryFootprint, ACTGOV Canberra Footprints, MN DNR Historic_Air_Photo_Centerpoints, SIT Puglia Ortofoto1997, Hawaii Molokai_1950_mosaic, Lancashire UK, MD iMAP, Indiana IGWS, Iowa ISU Mosaics, Grand Paris Sud Postcards & Commons Taiwan/Brazil/Portugal",
+      "url": "https://www.arcgis.com/",
+      "status": "rejected",
+      "reason": "Footprints without direct image URLs, HTTP 404/503/timeout, Catalog capability disabled, county-level stitched mosaics, missing geo fields, or predominantly modern 2005–2025 photos (fails Gates 1, 2 & 4)."
     }
   ]
 }
