@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T00:15:13Z",
-  "totalGeolocated": 962837,
-  "totalLocations": 398303,
+  "generatedAt": "2026-12-02T01:11:15Z",
+  "totalGeolocated": 1192891,
+  "totalLocations": 596861,
   "archives": [
     {
       "slug": "oldsf",
@@ -614,6 +614,114 @@
       "geolocatedCount": 1068,
       "uniqueLocationCount": 976,
       "sizeBytes": 281906
+    },
+    {
+      "slug": "floridaaerials",
+      "file": "data/archives/floridaaerials.json",
+      "title": "University of Florida GeoPlan \u2014 Historic Aerials of Florida (1937\u20131985)",
+      "shortTitle": "Florida Historic Aerials (UFDC)",
+      "badge": "FL",
+      "city": "All 67 Counties of Florida, USA",
+      "sourceUrl": "https://ufdc.ufl.edu/collections/aerials",
+      "center": [
+        27.95,
+        -82.45
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 90876,
+      "geolocatedCount": 89532,
+      "uniqueLocationCount": 89462,
+      "sizeBytes": 21027785
+    },
+    {
+      "slug": "retrolens",
+      "file": "data/archives/retrolens.json",
+      "title": "Retrolens New Zealand \u2014 LINZ Historic Aerial Archive (1936\u20131949)",
+      "shortTitle": "Retrolens NZ (1936\u20131949 Aerials)",
+      "badge": "RLNZ",
+      "city": "All 16 Regions of New Zealand",
+      "sourceUrl": "https://retrolens.co.nz/",
+      "center": [
+        -41.3,
+        173.2
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 66988,
+      "geolocatedCount": 66988,
+      "uniqueLocationCount": 66987,
+      "sizeBytes": 17057144
+    },
+    {
+      "slug": "natlibnz",
+      "file": "data/archives/natlibnz.json",
+      "title": "National Library of New Zealand \u2014 Alexander Turnbull Library (1860s\u20131990s)",
+      "shortTitle": "National Library NZ (Turnbull)",
+      "badge": "NLNZ",
+      "city": "Auckland, Wellington, Christchurch & All New Zealand",
+      "sourceUrl": "https://natlib.govt.nz/",
+      "center": [
+        -41.2,
+        174.0
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 37061,
+      "geolocatedCount": 28860,
+      "uniqueLocationCount": 1510,
+      "sizeBytes": 5753699
+    },
+    {
+      "slug": "geographhistoric",
+      "file": "data/archives/geographhistoric.json",
+      "title": "Geograph Britain & Ireland \u2014 Vintage Street Archive (1900\u20131989)",
+      "shortTitle": "Geograph UK & Ireland (Pre-1990)",
+      "badge": "GBI",
+      "city": "England, Scotland, Wales & Northern Ireland",
+      "sourceUrl": "https://www.geograph.org.uk/",
+      "center": [
+        54.4,
+        -2.8
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 34830,
+      "geolocatedCount": 19516,
+      "uniqueLocationCount": 18919,
+      "sizeBytes": 4599070
+    },
+    {
+      "slug": "montrealaerials",
+      "file": "data/archives/montrealaerials.json",
+      "title": "Ville de Montr\u00e9al \u2014 Historical Aerial Photo Archive (1930\u20132004)",
+      "shortTitle": "Montr\u00e9al Historic Aerials (1930\u20132004)",
+      "badge": "MTL",
+      "city": "Montr\u00e9al, Qu\u00e9bec, Canada",
+      "sourceUrl": "https://donnees.montreal.ca/dataset/vues-aeriennes-archives",
+      "center": [
+        45.5088,
+        -73.5878
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 21991,
+      "geolocatedCount": 20923,
+      "uniqueLocationCount": 20892,
+      "sizeBytes": 5847347
+    },
+    {
+      "slug": "romaniapostcards",
+      "file": "data/archives/romaniapostcards.json",
+      "title": "National Heritage Institute of Romania \u2014 Vintage Postcards (1895\u20131965)",
+      "shortTitle": "Romania Vintage Postcards (INP)",
+      "badge": "RO",
+      "city": "Bucharest, Timi\u0219oara, Arad, Cluj, Bra\u0219ov, Constan\u021ba & Romania",
+      "sourceUrl": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22National%20Heritage%20Institute%2C%20Bucharest%22",
+      "center": [
+        45.94,
+        24.97
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 4666,
+      "geolocatedCount": 4235,
+      "uniqueLocationCount": 788,
+      "sizeBytes": 1581886
     }
   ]
 }

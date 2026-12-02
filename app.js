@@ -22,12 +22,14 @@
     "menlo-park": { label: "Menlo Park Historical Archive", center: { lat: 37.4529, lng: -122.1842 }, zoom: 14 },
     "santa-cruz": { label: "Santa Cruz Public Libraries", center: { lat: 37.015, lng: -122.055 }, zoom: 11 },
     oldphilly: { label: "OldPhilly — Philadelphia City Archives", center: { lat: 39.9526, lng: -75.1652 }, zoom: 12 },
+    floridaaerials: { label: "Florida Historic Aerials — UFDC / GeoPlan (1937–1985)", center: { lat: 27.95, lng: -82.45 }, zoom: 7 },
     photogrammar: { label: "Photogrammar — US FSA/OWI (1935–1944)", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
     oldnyc: { label: "OldNYC — New York Public Library", center: { lat: 40.7306, lng: -73.9866 }, zoom: 12 },
     oldto: { label: "OldTO — City of Toronto Archives", center: { lat: 43.6532, lng: -79.3832 }, zoom: 12 },
     digitalcommonwealth: { label: "Digital Commonwealth — Boston & Massachusetts", center: { lat: 42.3555, lng: -71.0655 }, zoom: 11 },
     yesterdays: { label: "Yesterdays — VA & Inland Empire", center: { lat: 37.5407, lng: -77.4360 }, zoom: 12 },
     habshaer: { label: "HABS / HAER / HALS — Historic America Survey", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
+    montrealaerials: { label: "Ville de Montréal — Historical Aerials (1930–2004)", center: { lat: 45.5088, lng: -73.5878 }, zoom: 11 },
     loccommons: { label: "Library of Congress — World Views, Photochroms & Color", center: { lat: 38.0, lng: 12.0 }, zoom: 3 },
     germanarchives: { label: "Bundesarchiv & Deutsche Fotothek — Germany", center: { lat: 51.5, lng: 11.8 }, zoom: 6 },
     curatescape: { label: "Curatescape — 15 Historic Cities", center: { lat: 38.9072, lng: -77.0369 }, zoom: 5 },
@@ -37,11 +39,13 @@
     dimu: { label: "DigitaltMuseum — Norway Historical Photos", center: { lat: 60.8, lng: 9.8 }, zoom: 6 },
     ajapaik: { label: "Ajapaik — Estonia, Finland & Baltics", center: { lat: 59.437, lng: 24.7536 }, zoom: 6 },
     europeana: { label: "Europeana — Open European Heritage", center: { lat: 47.2, lng: 14.5 }, zoom: 5 },
+    geographhistoric: { label: "Geograph Britain & Ireland — Vintage Street Archive (1900–1989)", center: { lat: 54.4, lng: -2.8 }, zoom: 6 },
     kypbristol: { label: "Know Your Place — Bristol Historic Archives", center: { lat: 51.4545, lng: -2.5879 }, zoom: 13 },
     kypwest: { label: "Know Your Place — West of England Historic Archives", center: { lat: 51.3811, lng: -2.359 }, zoom: 9 },
     hautsdeseine: { label: "Hauts-de-Seine — Greater Paris Vintage Postcards", center: { lat: 48.842, lng: 2.248 }, zoom: 12 },
     layersoflondon: { label: "Layers of London — Greater London Archive", center: { lat: 51.5099, lng: -0.1181 }, zoom: 12 },
     stockholmskallan: { label: "Stockholmskällan — Stockholm City Museum", center: { lat: 59.3293, lng: 18.0686 }, zoom: 12 },
+    romaniapostcards: { label: "Romania National Heritage — Vintage Postcards (INP)", center: { lat: 45.94, lng: 24.97 }, zoom: 7 },
     ourtownstories: { label: "Our Town Stories — Edinburgh City Libraries", center: { lat: 55.9533, lng: -3.1883 }, zoom: 13 },
     saintmaur: { label: "Saint-Maur-des-Fossés — Greater Paris Postcards", center: { lat: 48.7995, lng: 2.4935 }, zoom: 13 },
     fondspochard: { label: "Fonds Pochard — Stereoscopic Glass Plates (France)", center: { lat: 47.2, lng: 2.2 }, zoom: 6 },
@@ -50,6 +54,8 @@
     archivalidaho: { label: "Archival Idaho — University of Idaho Library", center: { lat: 45.4, lng: -114.8 }, zoom: 6 },
     imaginerio: { label: "imagineRio — Rio de Janeiro", center: { lat: -22.9122, lng: -43.1800 }, zoom: 13 },
     smvk: { label: "K-samsök — World Culture Museums (Sweden & Asia)", center: { lat: 39.92, lng: 116.39 }, zoom: 4 },
+    retrolens: { label: "Retrolens New Zealand — LINZ Historic Aerials (1936–1949)", center: { lat: -41.3, lng: 173.2 }, zoom: 6 },
+    natlibnz: { label: "National Library of New Zealand — Alexander Turnbull Library", center: { lat: -41.2, lng: 174.0 }, zoom: 6 },
     slvcua: { label: "State Library Victoria — Melbourne & Victoria", center: { lat: -37.8136, lng: 144.9631 }, zoom: 12 },
     oldperth: { label: "OldPerth — State Library of Western Australia", center: { lat: -31.9523, lng: 115.8613 }, zoom: 13 },
     ecan: { label: "Canterbury Maps — New Zealand Oblique Archive", center: { lat: -43.5321, lng: 172.6362 }, zoom: 9 },
@@ -60,6 +66,7 @@
     opensfhistory: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
     oldsf: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
     oldphilly: { background: "#4338ca", borderColor: "#312e81", glyphColor: "#fff" },
+    floridaaerials: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
     photogrammar: { background: "#92400e", borderColor: "#78350f", glyphColor: "#fff" },
     oldnyc: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
     oldto: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
@@ -67,6 +74,7 @@
     oldams: { background: "#ea580c", borderColor: "#9a3412", glyphColor: "#fff" },
     yesterdays: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     habshaer: { background: "#1e40af", borderColor: "#172554", glyphColor: "#fff" },
+    montrealaerials: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
     loccommons: { background: "#5b21b6", borderColor: "#3b0764", glyphColor: "#fff" },
     germanarchives: { background: "#b91c1c", borderColor: "#7f1d1d", glyphColor: "#fff" },
     curatescape: { background: "#1e40af", borderColor: "#1e3a8a", glyphColor: "#fff" },
@@ -75,17 +83,21 @@
     dimu: { background: "#1d4f91", borderColor: "#133663", glyphColor: "#fff" },
     ajapaik: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     europeana: { background: "#3730a3", borderColor: "#262075", glyphColor: "#fff" },
+    geographhistoric: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     kypbristol: { background: "#b93815", borderColor: "#7c2d12", glyphColor: "#fff" },
     kypwest: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
     hautsdeseine: { background: "#be185d", borderColor: "#831843", glyphColor: "#fff" },
     layersoflondon: { background: "#a21caf", borderColor: "#701a75", glyphColor: "#fff" },
     stockholmskallan: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
+    romaniapostcards: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
     ourtownstories: { background: "#7e22ce", borderColor: "#581c87", glyphColor: "#fff" },
     saintmaur: { background: "#b91c3c", borderColor: "#88132c", glyphColor: "#fff" },
     fondspochard: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
     albertkahn: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     portadelaide: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
     archivalidaho: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
+    retrolens: { background: "#047857", borderColor: "#064e3b", glyphColor: "#fff" },
+    natlibnz: { background: "#0f766e", borderColor: "#115e59", glyphColor: "#fff" },
     slvcua: { background: "#047857", borderColor: "#065f46", glyphColor: "#fff" },
     oldperth: { background: "#b45309", borderColor: "#78350f", glyphColor: "#fff" },
     ecan: { background: "#0e7490", borderColor: "#155e75", glyphColor: "#fff" },
@@ -162,7 +174,12 @@
           this._col === "habshaer" ||
           this._col === "loccommons" ||
           this._col === "germanarchives" ||
-          this._col === "kypwest") &&
+          this._col === "kypwest" ||
+          this._col === "floridaaerials" ||
+          this._col === "retrolens" ||
+          this._col === "natlibnz" ||
+          this._col === "montrealaerials" ||
+          this._col === "romaniapostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -241,6 +258,12 @@
       case "germanarchives": return "Bundesarchiv / Fotothek Record";
       case "hautsdeseine": return "Hauts-de-Seine Open Data";
       case "fondspochard": return "Fonds Pochard Open Data";
+      case "floridaaerials": return "UFDC Aerial Viewer";
+      case "retrolens": return "Retrolens NZ Portal";
+      case "natlibnz": return "National Library NZ";
+      case "geographhistoric": return "Geograph / Commons";
+      case "montrealaerials": return "Montréal Open Data";
+      case "romaniapostcards": return "Europeana / INP";
       default: return "Library Record";
     }
   }

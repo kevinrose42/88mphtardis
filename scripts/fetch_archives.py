@@ -6123,6 +6123,888 @@ def build_fondspochard(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 35. University of Florida GeoPlan / UFDC — Historic Aerials of Florida (1937–1985)
+# ---------------------------------------------------------------------------
+FL_AERIALS_BASE = "https://services.arcgis.com/LBbVDC0hKPAnLRpO/arcgis/rest/services/Historic_Aerials/FeatureServer"
+FL_AERIALS_LAYERS = [
+    (5, "1930s"),
+    (4, "1940s"),
+    (3, "1950s"),
+    (2, "1960s"),
+    (1, "1970s"),
+    (0, "1980s"),
+]
+_FL_UFDC_IMG_PREFIX = "https://ufdcimages.uflib.ufl.edu/"
+_FL_UFDC_VIEWER_PREFIX = "https://ufdc.ufl.edu/"
+
+
+def _fetch_arcgis_layer_all(
+    layer_url: str,
+    where: str,
+    out_fields: str,
+    order_field: str = "OBJECTID",
+    page_size: int = 2000,
+    label: str = "ArcGIS",
+) -> list[dict]:
+    """Paginate an ArcGIS FeatureServer/MapServer layer cleanly with retries."""
+    features = []
+    offset = 0
+    while True:
+        params = urllib.parse.urlencode(
+            {
+                "where": where,
+                "outFields": out_fields,
+                "outSR": "4326",
+                "orderByFields": f"{order_field} ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "f": "json",
+            }
+        )
+        url = f"{layer_url}/query?{params}"
+        data = None
+        last_err = None
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if "error" in data:
+                    raise RuntimeError(str(data["error"]))
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.0 * (2**attempt))
+        if data is None:
+            raise RuntimeError(f"{label} fetch failed at offset {offset}: {last_err}")
+        batch = data.get("features") or []
+        if not batch:
+            break
+        features.extend(batch)
+        if len(features) % 10000 < len(batch) or len(batch) < page_size:
+            print(f"    [{label}] fetched {len(features):,} rows...", flush=True)
+        if len(batch) < page_size and not data.get("exceededTransferLimit"):
+            break
+        offset += len(batch)
+        time.sleep(0.05)
+    return features
+
+
+def build_floridaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[35/40] Building University of Florida GeoPlan — Historic Aerials of Florida (1937–1985)...", flush=True)
+    layer_cache_dir = (raw_cache / "floridaaerials_layers") if raw_cache else None
+    if layer_cache_dir:
+        layer_cache_dir.mkdir(parents=True, exist_ok=True)
+
+    all_features = []
+    out_fields = "OBJECTID,FNAME3,FLT_CNTY,FLT_YR,FLT_NUM_TEXT,FLT_NUM,TILE_NUM,VIEWER,JPEGS,LAT_DD,LONG_DD"
+
+    def load_layer(cfg):
+        lid, decade_lbl = cfg
+        cfile = (layer_cache_dir / f"fl_L{lid}_{decade_lbl}.json") if layer_cache_dir else None
+        if cfile and cfile.exists():
+            rows = json.loads(cfile.read_text(encoding="utf-8"))
+            print(f"  Using cached FL {decade_lbl} (L{lid}): {len(rows):,} features", flush=True)
+            return rows
+        rows = _fetch_arcgis_layer_all(
+            f"{FL_AERIALS_BASE}/{lid}",
+            where="JPEGS IS NOT NULL",
+            out_fields=out_fields,
+            order_field="OBJECTID",
+            page_size=2000,
+            label=f"FL {decade_lbl}",
+        )
+        if cfile:
+            cfile.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        return rows
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [pool.submit(load_layer, cfg) for cfg in FL_AERIALS_LAYERS]
+        for fut in as_completed(futs):
+            all_features.extend(fut.result())
+
+    buckets = defaultdict(list)
+    seen = set()
+    for ft in all_features:
+        attrs = ft.get("attributes") or {}
+        geom = ft.get("geometry") or {}
+        jpg_url = str(attrs.get("JPEGS") or "").strip()
+        if not jpg_url.startswith(_FL_UFDC_IMG_PREFIX):
+            continue
+        jpg_rel = jpg_url[len(_FL_UFDC_IMG_PREFIX) :]
+        if "|" in jpg_rel or " " in jpg_rel:
+            continue
+
+        viewer_url = str(attrs.get("VIEWER") or "").strip()
+        viewer_rel = viewer_url[len(_FL_UFDC_VIEWER_PREFIX) :] if viewer_url.startswith(_FL_UFDC_VIEWER_PREFIX) else ""
+
+        x = geom.get("x")
+        y = geom.get("y")
+        if x is None or y is None:
+            x = attrs.get("LONG_DD")
+            y = attrs.get("LAT_DD")
+        if x is None or y is None:
+            continue
+        try:
+            lat = round(float(y), 6)
+            lng = round(float(x), 6)
+        except Exception:
+            continue
+        if not (24.0 <= lat <= 31.2 and -87.8 <= lng <= -79.8):
+            continue
+
+        yr_raw = attrs.get("FLT_YR")
+        year = None
+        if isinstance(yr_raw, (int, float)) and 1930 <= int(yr_raw) <= 2004:
+            year = int(yr_raw)
+        else:
+            year = extract_year(str(yr_raw or ""))
+        if year is not None and year > 2004:
+            continue
+        year_label = str(year) if year else "Historic"
+
+        fname = str(attrs.get("FNAME3") or "").strip()
+        pid = fname or f"fl_{attrs.get('OBJECTID')}"
+        if pid in seen:
+            continue
+
+        # Prefer compact template when JPEG ends with /{fname}.jpg and viewer ends with ?file={fname}
+        rule_key = None
+        expected_tail = f"/{pid}.jpg"
+        viewer_file_tail = f"?file={pid}"
+        if jpg_rel.endswith(expected_tail) and viewer_rel.endswith(viewer_file_tail):
+            dir_part = jpg_rel[: -len(expected_tail)]
+            viewer_part = viewer_rel[: -len(viewer_file_tail)]
+            img_key = f"{dir_part}|{viewer_part}"
+        elif jpg_rel.lower().endswith(".jpg"):
+            base_no_ext = jpg_rel[:-4]
+            img_key = f"{base_no_ext}|{viewer_rel}"
+            rule_key = "raw"
+        else:
+            continue
+
+        county_raw = str(attrs.get("FLT_CNTY") or "").strip()
+        county = county_raw.title().replace("Dade", "Miami-Dade") if county_raw else "Florida"
+        if county.startswith("St "):
+            county = "St. " + county[3:]
+        elif county == "Desoto":
+            county = "DeSoto"
+        flt_num = str(attrs.get("FLT_NUM_TEXT") or attrs.get("FLT_NUM") or "").strip()
+        tile_num = str(attrs.get("TILE_NUM") or "").strip()
+        parts = [f"{county} County Aerial"]
+        if flt_num and flt_num != "0":
+            parts.append(f"Flight {flt_num}")
+        if tile_num:
+            parts.append(f"Tile {tile_num}")
+        title = clean_str(" — ".join(parts), max_len=140)
+        notes = clean_str(
+            f"{county} County, FL · USDA Aerial ({year_label}) · UFDC / GeoPlan · Public Domain",
+            max_len=145,
+        )
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 630, 630, img_key, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "floridaaerials",
+        "title": "University of Florida GeoPlan — Historic Aerials of Florida (1937–1985)",
+        "shortTitle": "Florida Historic Aerials (UFDC)",
+        "badge": "FL",
+        "city": "All 67 Counties of Florida, USA",
+        "sourceUrl": "https://ufdc.ufl.edu/collections/aerials",
+        "publisher": "University of Florida George A. Smathers Libraries (UFDC) & UF GeoPlan Center (USDA Public Domain)",
+        "rights": (
+            "Geolocated historical USDA aerial photographs (1937–1985) covering all 67 Florida counties, digitized by the "
+            "University of Florida George A. Smathers Libraries Map & Imagery Library and indexed by the UF GeoPlan Center. "
+            "Public Domain (U.S. federal USDA photography)."
+        ),
+        "center": [27.95, -82.45],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(all_features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://ufdcimages.uflib.ufl.edu/{v0}/{id}thm.jpg",
+                "preview": "https://ufdcimages.uflib.ufl.edu/{v0}/{id}.jpg",
+                "full": "https://ufdcimages.uflib.ufl.edu/{v0}/{id}.jpg",
+                "page": "https://ufdc.ufl.edu/{v1}?file={id}",
+            },
+            "raw": {
+                "thumb": "https://ufdcimages.uflib.ufl.edu/{v0}thm.jpg",
+                "preview": "https://ufdcimages.uflib.ufl.edu/{v0}.jpg",
+                "full": "https://ufdcimages.uflib.ufl.edu/{v0}.jpg",
+                "page": "https://ufdc.ufl.edu/{v1}",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 36. Retrolens New Zealand — LINZ Historic Aerial Archive (1936–1949)
+# ---------------------------------------------------------------------------
+RETROLENS_URL = "https://services1.arcgis.com/ligOmcZkuYGDjlNm/arcgis/rest/services/Retrolens_Refresh_Data/FeatureServer/0"
+
+
+def build_retrolens(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[36/40] Building Retrolens New Zealand — LINZ Historic Aerial Archive (1936–1949)...", flush=True)
+    cache_file = (raw_cache / "retrolens_30s40s_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        features = _fetch_arcgis_layer_all(
+            RETROLENS_URL,
+            where="Scanned='Y' AND Released_Filename IS NOT NULL AND Decade IN ('1930s','1940s')",
+            out_fields="OBJECTID,sufi,Survey,Run,Photo_Number,Date,Decade,Region,Altitude,Scale,Camera,Photo_Type,Released_Filename,Photo_Centre_Lat,Photo_Centre_Long",
+            order_field="OBJECTID",
+            page_size=2000,
+            label="Retrolens NZ 1936-1949",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+
+    for ft in features:
+        attrs = ft.get("attributes") or {}
+        geom = ft.get("geometry") or {}
+        survey = str(attrs.get("Survey") or "").strip()
+        rel_fn = str(attrs.get("Released_Filename") or "").strip()
+        if not survey or not rel_fn or "|" in rel_fn or " " in rel_fn:
+            continue
+
+        pid = str(attrs.get("sufi") or rel_fn or attrs.get("OBJECTID") or "").strip()
+        if not pid or pid in seen:
+            continue
+
+        x = geom.get("x")
+        y = geom.get("y")
+        if x is None or y is None:
+            x = attrs.get("Photo_Centre_Long")
+            y = attrs.get("Photo_Centre_Lat")
+        if x is None or y is None:
+            continue
+        try:
+            lat = round(float(y), 6)
+            lng = round(float(x), 6)
+        except Exception:
+            continue
+        if not (-48.0 <= lat <= -33.5 and 165.0 <= lng <= 179.5):
+            continue
+
+        dt_ms = attrs.get("Date")
+        year = None
+        year_label = str(attrs.get("Decade") or "1940s")
+        if isinstance(dt_ms, (int, float)):
+            try:
+                dt = epoch + datetime.timedelta(milliseconds=float(dt_ms))
+                if 1930 <= dt.year <= 2004:
+                    year = dt.year
+                    year_label = dt.strftime("%Y-%m-%d")
+            except Exception:
+                pass
+        if year is None:
+            year = extract_year(year_label)
+        if year is not None and year > 2004:
+            continue
+
+        region = clean_str(attrs.get("Region"), max_len=45) or "New Zealand"
+        run = str(attrs.get("Run") or "").strip()
+        pno = str(attrs.get("Photo_Number") or "").strip()
+        title = clean_str(f"{region} — Survey SN{survey}, Run {run}, Frame {pno}", max_len=145)
+
+        notes_parts = [f"{region}, New Zealand" if region.lower() != "new zealand" else "New Zealand"]
+        scale = attrs.get("Scale")
+        alt = attrs.get("Altitude")
+        if isinstance(scale, (int, float)) and scale > 0:
+            notes_parts.append(f"Scale 1:{int(scale):,}")
+        if isinstance(alt, (int, float)) and alt > 0:
+            notes_parts.append(f"Alt {int(alt):,} ft")
+        cam = clean_str(attrs.get("Camera"), max_len=35)
+        if cam:
+            notes_parts.append(cam)
+        notes_parts.append("Retrolens · LINZ CC-BY 3.0 NZ")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        img_key = f"{survey}|{rel_fn}"
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 2275, 2275, img_key, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "retrolens",
+        "title": "Retrolens New Zealand — LINZ Historic Aerial Archive (1936–1949)",
+        "shortTitle": "Retrolens NZ (1936–1949 Aerials)",
+        "badge": "RLNZ",
+        "city": "All 16 Regions of New Zealand",
+        "sourceUrl": "https://retrolens.co.nz/",
+        "publisher": "Land Information New Zealand (LINZ) & Local Government Geospatial Alliance (Retrolens)",
+        "rights": (
+            "Geolocated historical Crown aerial survey photographs (1936–1949) covering all 16 regions of New Zealand, "
+            "sourced from Retrolens (retrolens.co.nz) and licensed by Toitū Te Whenua Land Information New Zealand "
+            "under Creative Commons Attribution 3.0 New Zealand (CC-BY 3.0 NZ)."
+        ),
+        "center": [-41.3, 173.2],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://files.interpret.co.nz/Retrolens/Imagery/SN{v0}/{v1}/thumbnail.jpg",
+                "preview": "https://files.interpret.co.nz/Retrolens/Imagery/SN{v0}/{v1}/Med.jpg",
+                "full": "https://files.interpret.co.nz/Retrolens/Imagery/SN{v0}/{v1}/Med.jpg",
+                "page": "https://retrolens.co.nz/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 37. National Library of New Zealand — Alexander Turnbull Library (via DigitalNZ)
+# ---------------------------------------------------------------------------
+DIGITALNZ_API_URL = "https://api.digitalnz.org/v3/records.json"
+NATLIBNZ_SLICES = (
+    [("decade", str(d)) for d in (1860, 1880, 1890, 1900, 1910, 1920, 1930, 1940)]
+    + [("year", str(y)) for y in range(1950, 1960)]
+    + [("decade", str(d)) for d in (1960, 1970, 1980, 1990)]
+)
+_NLNZ_PID_RE = re.compile(r"dps_pid=(IE\d+)")
+
+
+def _fetch_digitalnz_slice(kind: str, val: str) -> list[dict]:
+    out = []
+    page = 1
+    while page <= 100:
+        params = [
+            ("and[category][]", "Images"),
+            ("and[usage][]", "Share"),
+            ("and[content_partner][]", "Alexander Turnbull Library"),
+            (f"and[{kind}][]", val),
+            ("geo_bbox", "-34.0,165.0,-47.5,179.5"),
+            ("per_page", "100"),
+            ("page", str(page)),
+            (
+                "fields",
+                "id,title,display_date,date,creator,collection,locations,large_thumbnail_url,landing_url",
+            ),
+        ]
+        url = f"{DIGITALNZ_API_URL}?{urllib.parse.urlencode(params)}"
+        data = None
+        last_err = None
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(0.8 * (2**attempt))
+        if data is None:
+            print(f"    DigitalNZ [{kind}={val}] stopped at page={page}: {last_err}", flush=True)
+            break
+        search = data.get("search") or {}
+        batch = search.get("results") or []
+        if not batch:
+            break
+        out.extend(batch)
+        total = int(search.get("result_count") or 0)
+        if len(out) >= total or len(batch) < 100:
+            break
+        page += 1
+        time.sleep(0.3)
+    print(f"  DigitalNZ ATL [{kind}={val:4s}]: {len(out):5,} records", flush=True)
+    return out
+
+
+def build_natlibnz(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[37/40] Building National Library of New Zealand — Alexander Turnbull Library...", flush=True)
+    parts_dir = (raw_cache / "natlibnz_parts") if raw_cache else None
+    if parts_dir:
+        parts_dir.mkdir(parents=True, exist_ok=True)
+
+    def load_slice(cfg):
+        kind, val = cfg
+        cfile = (parts_dir / f"atl_{kind}_{val}.json") if parts_dir else None
+        if cfile and cfile.exists():
+            rows = json.loads(cfile.read_text(encoding="utf-8"))
+            print(f"  DigitalNZ ATL [{kind}={val:4s}]: {len(rows):5,} records (cached)", flush=True)
+            return rows
+        rows = _fetch_digitalnz_slice(kind, val)
+        if cfile:
+            cfile.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        return rows
+
+    all_rows = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        futs = [pool.submit(load_slice, cfg) for cfg in NATLIBNZ_SLICES]
+        for fut in as_completed(futs):
+            all_rows.extend(fut.result())
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in all_rows:
+        rid = str(r.get("id") or "").strip()
+        if not rid or rid in seen:
+            continue
+
+        lg = str(r.get("large_thumbnail_url") or "")
+        m_pid = _NLNZ_PID_RE.search(lg)
+        if not m_pid:
+            continue
+        dps_pid = m_pid.group(1)
+
+        lat = lng = None
+        placename = ""
+        for loc in r.get("locations") or []:
+            if loc.get("lat") is not None and loc.get("lng") is not None:
+                try:
+                    la = round(float(loc["lat"]), 6)
+                    lo = round(float(loc["lng"]), 6)
+                except Exception:
+                    continue
+                if -48.0 <= la <= -33.5 and 165.0 <= lo <= 179.5:
+                    lat, lng = la, lo
+                    placename = clean_str(loc.get("placename"), max_len=65)
+                    break
+        if lat is None or lng is None:
+            continue
+
+        title = clean_str(r.get("title"), max_len=155) or (f"{placename} — Alexander Turnbull Library" if placename else f"Alexander Turnbull Library #{rid}")
+
+        disp_dt = clean_str(r.get("display_date"), max_len=36)
+        year = extract_year(disp_dt)
+        if year is None:
+            for d_item in r.get("date") or []:
+                year = extract_year(str(d_item))
+                if year:
+                    break
+        if year is None:
+            year = extract_year_from_title(title)
+        if year is not None and year > 2004:
+            continue
+        year_label = disp_dt if disp_dt and len(disp_dt) <= 28 else (str(year) if year else "Historic")
+
+        creators = [
+            clean_str(c, max_len=55)
+            for c in (r.get("creator") or [])
+            if c and clean_str(c, max_len=55).lower() not in (
+                "not specified", "unknown", "photographer unknown", "unidentified", "anonymous", "none",
+            )
+        ]
+        colls = [clean_str(c, max_len=60) for c in (r.get("collection") or []) if c and c not in ("TAPUHI", "Photographic Archive")]
+        notes_parts = []
+        if placename and not placename.lower().endswith("new zealand"):
+            notes_parts.append(f"{placename}, New Zealand")
+        elif placename:
+            notes_parts.append(placename)
+        else:
+            notes_parts.append("New Zealand")
+        if creators:
+            notes_parts.append(creators[0])
+        elif colls:
+            notes_parts.append(colls[0])
+        notes_parts.append("Alexander Turnbull Library (NLNZ)")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(rid)
+        buckets[(lat, lng)].append([rid, title, year_label, year, notes, 700, 525, dps_pid, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "natlibnz",
+        "title": "National Library of New Zealand — Alexander Turnbull Library (1860s–1990s)",
+        "shortTitle": "National Library NZ (Turnbull)",
+        "badge": "NLNZ",
+        "city": "Auckland, Wellington, Christchurch & All New Zealand",
+        "sourceUrl": "https://natlib.govt.nz/",
+        "publisher": "Alexander Turnbull Library, National Library of New Zealand Te Puna Mātauranga o Aotearoa (via DigitalNZ)",
+        "rights": (
+            "Open-share historical photographs (1860s–1990s), including the Whites Aviation nationwide collection and "
+            "Alexander Turnbull Library archival photographs across New Zealand, indexed via the DigitalNZ Open API "
+            "(usage: Share). See each linked National Library record for exact credit and terms."
+        ),
+        "center": [-41.2, 174.0],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(all_rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://ndhadeliver.natlib.govt.nz/NLNZStreamGate/get?dps_pid={v}",
+                "preview": "https://ndhadeliver.natlib.govt.nz/NLNZStreamGate/get?dps_pid={v}",
+                "full": "https://ndhadeliver.natlib.govt.nz/NLNZStreamGate/get?dps_pid={v}",
+                "page": "https://natlib.govt.nz/records/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 38. Geograph Britain & Ireland — Vintage Street Archive (1900–1989)
+# ---------------------------------------------------------------------------
+GEOGRAPH_YEARS = [str(y) for y in range(1950, 1983)]
+_GEOGRAPH_SUFFIX_RE = re.compile(r"\s*[-–]\s*geograph\.org\.uk\s*[-–]\s*\d+\s*$", re.I)
+
+
+def build_geographhistoric(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[38/40] Building Geograph Britain & Ireland — Vintage Street Archive (1900–1989)...", flush=True)
+    parts_dir = (raw_cache / "geographhistoric_parts") if raw_cache else None
+    if parts_dir:
+        parts_dir.mkdir(parents=True, exist_ok=True)
+
+    def load_year(yr: str) -> list[dict]:
+        cfile = (parts_dir / f"geograph_{yr}.json") if parts_dir else None
+        if cfile and cfile.exists():
+            rows = json.loads(cfile.read_text(encoding="utf-8"))
+            print(f"  Commons [Geograph {yr}]: {len(rows):5,} geolocated files (cached)", flush=True)
+            return rows
+        q = f'filetype:bitmap nearcoord:1000km,54,-2 hastemplate:"Geograph" "{yr}"'
+        rows = _fetch_commons_search(q, f"Geograph {yr}", max_results=1200)
+        if cfile:
+            cfile.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        return rows
+
+    by_pid = {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [pool.submit(load_year, yr) for yr in GEOGRAPH_YEARS]
+        for fut in as_completed(futs):
+            for row in fut.result():
+                pid = row["pid"]
+                if pid not in by_pid:
+                    by_pid[pid] = row
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in by_pid.values():
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (49.0 <= lat <= 61.2 and -11.0 <= lng <= 2.2):
+            continue
+
+        # Gate 1 strict check: require an explicit pre-1990 DateTimeOriginal so contemporary photos are never admitted
+        raw_dt = (r.get("dt") or "").strip()
+        if not raw_dt or raw_dt.lower().startswith(("unknown", "undated")):
+            continue
+        year = extract_year(raw_dt)
+        if year is None or not (1880 <= year <= 1989):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _GEOGRAPH_SUFFIX_RE.sub("", raw_t).strip(" -,;:")
+        title = clean_str(raw_t, max_len=155) or f"Geograph Britain & Ireland #{pid}"
+
+        year_label = raw_dt if len(raw_dt) <= 22 else str(year)
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "CC BY-SA 2.0"
+        notes_parts = ["Geograph Britain & Ireland"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous"):
+            notes_parts.append(art)
+        notes_parts.append(lic)
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 800), int(r.get("h") or 600), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "geographhistoric",
+        "title": "Geograph Britain & Ireland — Vintage Street Archive (1900–1989)",
+        "shortTitle": "Geograph UK & Ireland (Pre-1990)",
+        "badge": "GBI",
+        "city": "England, Scotland, Wales & Northern Ireland",
+        "sourceUrl": "https://www.geograph.org.uk/",
+        "publisher": "Geograph Britain & Ireland Contributors (via Wikimedia Commons CC BY-SA 2.0)",
+        "rights": (
+            "Geolocated pre-1990 historical street, railway, harbour, townscape, and countryside photographs across "
+            "Great Britain and Ireland from the Geograph Britain & Ireland project, licensed under Creative Commons "
+            "Attribution-ShareAlike 2.0 (CC BY-SA 2.0) via Wikimedia Commons."
+        ),
+        "center": [54.4, -2.8],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(by_pid), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 39. Ville de Montréal — Historical Aerial Photo Archive (1930–2004)
+# ---------------------------------------------------------------------------
+MONTREAL_AERIALS_URL = "https://services1.arcgis.com/cDXczVv5LUqant4Y/arcgis/rest/services/phototheque/FeatureServer/0"
+_MTL_VIGNETTE_RE = re.compile(r'src=["\']https?://depot\.ville\.montreal\.qc\.ca/geomatique/photo_aerienne/([^"\']+)["\']', re.I)
+
+
+def build_montrealaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[39/40] Building Ville de Montréal — Historical Aerial Photo Archive (1930–2004)...", flush=True)
+    cache_file = (raw_cache / "montrealaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        features = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        features = _fetch_arcgis_layer_all(
+            MONTREAL_AERIALS_URL,
+            where="vignette LIKE '%depot.ville.montreal.qc.ca%' AND annee >= '1930' AND annee <= '2004'",
+            out_fields="FID,numero,annee,rouleau,ligne,photo,echelle,societe,date,bande_spec,vignette",
+            order_field="FID",
+            page_size=2000,
+            label="Montréal 1930-2004",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(features, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for ft in features:
+        attrs = ft.get("attributes") or {}
+        geom = ft.get("geometry") or {}
+        vig = str(attrs.get("vignette") or "")
+        m_img = _MTL_VIGNETTE_RE.search(vig)
+        if not m_img:
+            continue
+        rel_path = m_img.group(1).strip()
+        fname_part = rel_path.rsplit("/", 1)[-1]
+        if not rel_path.lower().endswith((".jpg", ".jpeg", ".png")) or len(fname_part) <= 4 or fname_part.startswith("."):
+            continue
+
+        rings = geom.get("rings") or []
+        if not rings or not rings[0]:
+            continue
+        pts = rings[0]
+        if len(pts) > 1 and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        if not pts:
+            continue
+        try:
+            lng = round(sum(float(pt[0]) for pt in pts) / len(pts), 6)
+            lat = round(sum(float(pt[1]) for pt in pts) / len(pts), 6)
+        except Exception:
+            continue
+        if not (45.2 <= lat <= 45.85 and -74.1 <= lng <= -73.3):
+            continue
+
+        year = extract_year(str(attrs.get("annee") or attrs.get("date") or ""))
+        if year is None or not (1930 <= year <= 2004) or year == 1993:
+            # Ville de Montréal's 1993/vignette/ directory returns HTTP 404 upstream
+            continue
+        raw_dt = clean_str(attrs.get("date"), max_len=20)
+        year_label = raw_dt if raw_dt and "?" not in raw_dt else str(year)
+
+        numero = clean_str(attrs.get("numero"), max_len=45)
+        pid = numero or f"mtl_{attrs.get('FID')}"
+        if pid in seen:
+            continue
+
+        title = clean_str(f"Montréal Aerial Survey ({year}) — {numero}" if numero else f"Montréal Aerial Survey ({year})", max_len=145)
+        notes_parts = ["Montréal, Québec, Canada"]
+        echelle = str(attrs.get("echelle") or "").strip()
+        if echelle and echelle.isdigit():
+            notes_parts.append(f"Scale 1:{int(echelle):,}")
+        soc = clean_str(attrs.get("societe"), max_len=45)
+        if soc and soc.lower() not in ("inconnue", "inconnu", "unknown", "n/a", "none", "aucune"):
+            notes_parts.append(soc)
+        notes_parts.append("Ville de Montréal · CC-BY 4.0")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 600, 600, rel_path, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "montrealaerials",
+        "title": "Ville de Montréal — Historical Aerial Photo Archive (1930–2004)",
+        "shortTitle": "Montréal Historic Aerials (1930–2004)",
+        "badge": "MTL",
+        "city": "Montréal, Québec, Canada",
+        "sourceUrl": "https://donnees.montreal.ca/dataset/vues-aeriennes-archives",
+        "publisher": "Ville de Montréal — Division de la géomatique & Données Québec",
+        "rights": (
+            "Geolocated historical aerial photographs of Montréal (1930–2004, including the 1960s and Expo '67 eras) "
+            "published by Ville de Montréal / Données Québec under Creative Commons Attribution 4.0 (CC-BY 4.0)."
+        ),
+        "center": [45.5088, -73.5878],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(features), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://depot.ville.montreal.qc.ca/geomatique/photo_aerienne/{v}",
+                "preview": "https://depot.ville.montreal.qc.ca/geomatique/photo_aerienne/{v}",
+                "full": "https://depot.ville.montreal.qc.ca/geomatique/photo_aerienne/{v}",
+                "page": "https://donnees.montreal.ca/dataset/vues-aeriennes-archives",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 40. National Heritage Institute of Romania — Vintage Postcards (via Europeana)
+# ---------------------------------------------------------------------------
+def build_romaniapostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[40/40] Building National Heritage Institute of Romania — Vintage Postcards...", flush=True)
+    cache_file = (raw_cache / "romaniapostcards_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw_items = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_items = _fetch_europeana_cursor(
+            query="pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+            qfs=[
+                'DATA_PROVIDER:"National Heritage Institute, Bucharest"',
+                "TYPE:IMAGE",
+                "YEAR:[1840 TO 2004]",
+            ],
+            max_items=6000,
+            label="Romania National Heritage Postcards",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_items, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    uri_param_re = re.compile(r"[?&]uri=([^&]+)")
+
+    for it in raw_items:
+        rec_id = str(it.get("id") or "").strip()
+        pid = rec_id.lstrip("/")
+        if not pid or pid in seen:
+            continue
+
+        coord = _pick_europeana_coord(it)
+        if not coord:
+            continue
+        lat, lng = coord
+        if not (43.0 <= lat <= 49.0 and 19.5 <= lng <= 30.5):
+            continue
+
+        prev_list = it.get("edmPreview") or []
+        prev_url = str(prev_list[0]) if prev_list else ""
+        m_uri = uri_param_re.search(prev_url)
+        if not m_uri:
+            continue
+        enc_uri = m_uri.group(1)
+
+        title_raw = (it.get("title") or [""])[0]
+        title = clean_str(title_raw, max_len=155)
+        place = _pick_europeana_place(it, "")
+        if not title:
+            title = f"{place} Vintage Postcard" if place else f"Romania Postcard #{pid}"
+
+        year = None
+        year_label = "Historic"
+        for yv in it.get("year") or []:
+            y = extract_year(yv)
+            if y:
+                year = y
+                year_label = str(y)
+                break
+        if year is None:
+            y2 = extract_year_from_title(title)
+            if y2:
+                year = y2
+                year_label = str(y2)
+        if year is not None and year > 2004:
+            continue
+
+        if place and place.lower() not in ("romania", "românia") and not place.lower().endswith(("romania", "românia")):
+            notes_parts = [f"{place}, Romania"]
+        elif place and place.lower() not in ("romania", "românia"):
+            notes_parts = [place]
+        else:
+            notes_parts = ["Romania"]
+        creator = clean_str((it.get("dcCreator") or [""])[0], max_len=55)
+        if creator and not creator.startswith(("http://", "https://")) and creator.lower() not in ("unknown", "anonim", "necunoscut"):
+            notes_parts.append(creator)
+        notes_parts.append("National Heritage Institute, Bucharest (INP)")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 640, 420, enc_uri, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "romaniapostcards",
+        "title": "National Heritage Institute of Romania — Vintage Postcards (1895–1965)",
+        "shortTitle": "Romania Vintage Postcards (INP)",
+        "badge": "RO",
+        "city": "Bucharest, Timișoara, Arad, Cluj, Brașov, Constanța & Romania",
+        "sourceUrl": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22National%20Heritage%20Institute%2C%20Bucharest%22",
+        "publisher": "National Heritage Institute, Bucharest (Institutul Național al Patrimoniului / CIMEC via Europeana)",
+        "rights": (
+            "Open-access historical Romanian postcards (1895–1965) published by the National Heritage Institute, Bucharest "
+            "(Institutul Național al Patrimoniului) and aggregated via Europeana Open Access. See each linked Europeana "
+            "record for exact institutional credit and license."
+        ),
+        "center": [45.94, 24.97],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_items), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "preview": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "full": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "page": "https://www.europeana.eu/item/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -6158,6 +7040,12 @@ BUILDERS = {
     "kypwest": build_kypwest,
     "hautsdeseine": build_hautsdeseine,
     "fondspochard": build_fondspochard,
+    "floridaaerials": build_floridaaerials,
+    "retrolens": build_retrolens,
+    "natlibnz": build_natlibnz,
+    "geographhistoric": build_geographhistoric,
+    "montrealaerials": build_montrealaerials,
+    "romaniapostcards": build_romaniapostcards,
 }
 
 
