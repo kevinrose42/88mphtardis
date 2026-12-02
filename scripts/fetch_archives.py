@@ -13233,7 +13233,13 @@ LOUDOUN_VA_SERVICES = [
 ]
 
 
-def _query_arcgis_imageserver_oid(srv: str, label: str, out_fields: str = "OBJECTID,Name,Category", page_size: int = 1000) -> list[dict]:
+def _query_arcgis_imageserver_oid(
+    srv: str,
+    label: str,
+    out_fields: str = "OBJECTID,Name,Category",
+    page_size: int = 1000,
+    min_fill_ratio: float = 0.0,
+) -> list[dict]:
     """Fetch an ArcGIS ImageServer raster catalog cleanly using returnIdsOnly + concurrent OID ranges."""
     def _fetch_json(url: str) -> dict:
         last_err = None
@@ -13264,6 +13270,19 @@ def _query_arcgis_imageserver_oid(srv: str, label: str, out_fields: str = "OBJEC
             if not parsed:
                 continue
             lat, lng, bbox = parsed
+            if min_fill_ratio > 0.0:
+                ring0 = rings[0]
+                if len(ring0) >= 3:
+                    area2 = 0.0
+                    for idx in range(len(ring0)):
+                        x1, y1 = float(ring0[idx][0]), float(ring0[idx][1])
+                        x2, y2 = float(ring0[(idx + 1) % len(ring0)][0]), float(ring0[(idx + 1) % len(ring0)][1])
+                        area2 += x1 * y2 - x2 * y1
+                    poly_area = abs(area2) * 0.5
+                    parts = [float(v) for v in bbox.split(",")]
+                    bbox_area = max((parts[2] - parts[0]) * (parts[3] - parts[1]), 1e-12)
+                    if (poly_area / bbox_area) < min_fill_ratio:
+                        continue
             rec = {
                 "id": int(oid),
                 "nm": clean_str(a.get("Name"), max_len=48),
@@ -14415,6 +14434,980 @@ def build_quedenfeldt(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Shared helper for multi-survey ArcGIS ImageServer historical aerial archives
+# ---------------------------------------------------------------------------
+def _build_arcgis_survey_archive(
+    *,
+    out_dir: Path,
+    raw_cache: Path | None,
+    idx_label: str,
+    slug: str,
+    title: str,
+    short_title: str,
+    badge: str,
+    city: str,
+    source_url: str,
+    page_url: str,
+    publisher: str,
+    rights: str,
+    center: list[float],
+    zoom: int,
+    base_url: str,
+    services: list[tuple[str, int, str, str, str]],
+    lat_bounds: tuple[float, float],
+    lng_bounds: tuple[float, float],
+    region_fn,
+    notes_suffix: str,
+    page_size: int = 500,
+    min_fill_ratio: float = 0.35,
+    max_aspect: float = 2.0,
+) -> dict:
+    """Generic builder for open multi-survey ArcGIS ImageServer historic aerial collections.
+    Each tuple in services is (rule_key, year_int, date_label, service_path, survey_label).
+    """
+    print(f"\n[{idx_label}] Building {title}...", flush=True)
+    cache_file = (raw_cache / f"{slug}_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, date_lbl, svc, label in services:
+            srv = f"{base_url}/{svc}/ImageServer"
+            sub = _query_arcgis_imageserver_oid(
+                srv,
+                f"{badge} {date_lbl}",
+                out_fields="OBJECTID,Name,Category",
+                page_size=page_size,
+                min_fill_ratio=min_fill_ratio,
+            )
+            for r in sub:
+                r["rk"] = rkey
+                r["yr"] = yr
+                r["dl"] = date_lbl
+                r["lbl"] = label
+                rows.append(r)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    min_lat, max_lat = lat_bounds
+    min_lng, max_lng = lng_bounds
+    for r in rows:
+        rk = r["rk"]
+        yr = int(r["yr"])
+        date_lbl = str(r.get("dl") or yr)
+        oid = int(r["id"])
+        pid = f"{rk}_{oid}"
+        if pid in seen:
+            continue
+        raw_nm = str(r.get("nm") or "").strip()
+        if raw_nm.startswith("Ov_") or raw_nm.lower().startswith("overview"):
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (min_lat <= lat <= max_lat and min_lng <= lng <= max_lng):
+            continue
+        if max_aspect > 0 and r.get("bb"):
+            try:
+                x0, y0, x1, y1 = (float(v) for v in str(r["bb"]).split(","))
+                dx = abs(x1 - x0) * math.cos(math.radians(lat))
+                dy = abs(y1 - y0)
+                if dx <= 0 or dy <= 0 or max(dx / dy, dy / dx) > max_aspect:
+                    continue
+            except Exception:
+                pass
+        region = region_fn(lat, lng, rk)
+        nm = re.sub(r"^(?:ProjectRaster|Clip_ProjectR)_*", "", raw_nm)
+        nm = re.sub(r"(?:_Clip)?_ProjectR(?:aster|as)?$", "", nm, flags=re.I).strip(" _-") or f"Frame {oid}"
+        lbl = r.get("lbl") or f"{date_lbl} Aerial"
+        item_title = clean_str(f"{region} {date_lbl} Aerial — {nm}", max_len=130)
+        notes = clean_str(f"{region} · {lbl} · {notes_suffix}", max_len=175)
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, item_title, date_lbl, yr, notes, 1200, 1200, img_key, rk, None])
+
+    url_rules = {}
+    for rkey, _, _, svc, _ in services:
+        srv = f"{base_url}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": page_url,
+        }
+    url_rules["default"] = url_rules[services[0][0]]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": slug,
+        "title": title,
+        "shortTitle": short_title,
+        "badge": badge,
+        "city": city,
+        "sourceUrl": source_url,
+        "publisher": publisher,
+        "rights": rights,
+        "center": center,
+        "zoom": zoom,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 91. Regione Umbria (Italy) — Historic Orthophoto Archive (1954–2000)
+# ---------------------------------------------------------------------------
+UMBRIA_BASE = "https://maps.regione.umbria.it/server/rest/services/ORTOFOTO"
+UMBRIA_SERVICES = [
+    ("y1954", 1954, "1954–1955", "ORTOFOTO_1954_55", "1954–55 Volo GAI Historic Aerial Survey"),
+    ("y1977", 1977, "1977", "ORTOFOTO1977", "1977 Regional B&W Orthophoto"),
+    ("y1997", 1997, "1997", "ORTOFOTO1997", "1997 Regional Orthophoto"),
+    ("y2000", 2000, "2000", "ORTOFOTO2000", "2000 Regional Color Orthophoto"),
+]
+
+
+def _umbria_region_name(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 43.25 and lng < 12.30:
+        return "Lake Trasimeno & Città di Castello"
+    if lat >= 43.25:
+        return "Gubbio & Upper Tiber Valley"
+    if lat >= 42.95 and lng < 12.50:
+        return "Perugia & Lake Trasimeno"
+    if lat >= 42.85:
+        return "Assisi, Foligno & Spoleto"
+    if lng < 12.40:
+        return "Orvieto & Todi"
+    return "Terni, Narni & Valnerina"
+
+
+def build_umbriaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="91/102",
+        slug="umbriaaerials",
+        title="Regione Umbria — Historic Italian Orthophoto Archive (1954–2000)",
+        short_title="Umbria Italy Aerials (1954–2000)",
+        badge="UMB",
+        city="Perugia, Assisi, Terni, Orvieto, Spoleto, Gubbio & Lake Trasimeno, Italy",
+        source_url="https://maps.regione.umbria.it/server/rest/services/ORTOFOTO",
+        page_url="https://siat.regione.umbria.it/",
+        publisher="Regione Umbria — Sistema Informativo Ambientale e Territoriale (SIAT)",
+        rights=(
+            "Regional historical aerial orthophotography of Umbria, Italy spanning the landmark 1954–55 Volo GAI "
+            "(Gruppo Aereo Italiano) postwar survey along with 1977, 1997, and 2000 regional surveys, published "
+            "openly by Regione Umbria."
+        ),
+        center=[42.98, 12.45],
+        zoom=9,
+        base_url=UMBRIA_BASE,
+        services=UMBRIA_SERVICES,
+        lat_bounds=(42.30, 43.70),
+        lng_bounds=(11.80, 13.35),
+        region_fn=_umbria_region_name,
+        notes_suffix="Umbria, Italy · Regione Umbria SIAT (Open Regional Data)",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 92. Oakland County GIS (Michigan) — Detroit North Metro Historic Aerials (1940–2002)
+# ---------------------------------------------------------------------------
+OAKLAND_MI_BASE = "https://gisservices.oakgov.com/arcgis/rest/services/ImageServices"
+OAKLAND_MI_SERVICES = [
+    ("y1940", 1940, "1940", "EnterpriseOrthoBW1940ImageService", "1940 County B&W Aerial Survey"),
+    ("y1949", 1949, "1949", "EnterpriseOrthoBW1949ImageService", "1949 County B&W Aerial Survey"),
+    ("y1963", 1963, "1963", "EnterpriseOrthoBW1963ImageService", "1963 County B&W Aerial Survey"),
+    ("y1974", 1974, "1974", "EnterpriseOrthoBW1974ImageService", "1974 County B&W Aerial Survey"),
+    ("y1980", 1980, "1980", "EnterpriseOrthoBW1980ImageService", "1980 County B&W Aerial Survey"),
+    ("y1990", 1990, "1990", "EnterpriseOrthoBW1990ImageService", "1990 County B&W Orthophoto"),
+    ("y2000", 2000, "2000", "EnterpriseOrthoCIR2000ImageService", "2000 Color-Infrared Orthophoto"),
+    ("y2002", 2002, "2002", "EnterpriseOrthoTC2002ImageService", "2002 True-Color Orthophoto"),
+]
+
+
+def _oakland_mi_region(lat: float, lng: float, _rk: str) -> str:
+    if lat < 42.44:
+        return "Metro Detroit & Wayne County"
+    if lng > -83.09:
+        return "Macomb County & Metro Detroit East"
+    if lat < 42.54 and lng >= -83.28:
+        return "Royal Oak, Ferndale & Southfield"
+    if lat < 42.56:
+        return "Novi & Farmington Hills"
+    if lat < 42.68 and lng >= -83.25:
+        return "Troy, Birmingham & Bloomfield Hills"
+    if lat < 42.69 and lng >= -83.42:
+        return "Pontiac & West Bloomfield"
+    if lat < 42.70:
+        return "Milford, Commerce & Highland"
+    if lng >= -83.24:
+        return "Rochester, Auburn Hills & Oxford"
+    return "Clarkston, Holly & Northern Oakland"
+
+
+def build_oaklandmiaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="92/102",
+        slug="oaklandmiaerials",
+        title="Oakland County GIS — Detroit North Metro Historic Aerials (1940–2002)",
+        short_title="Oakland County MI Aerials (1940–2002)",
+        badge="OAK",
+        city="Pontiac, Royal Oak, Troy, Bloomfield Hills, Rochester, Novi & Metro Detroit, MI",
+        source_url="https://gisservices.oakgov.com/arcgis/rest/services/ImageServices",
+        page_url="https://accessoakland.oakgov.com/",
+        publisher="Oakland County, Michigan — Information Technology / GIS Utility",
+        rights=(
+            "Multi-decade historical aerial orthophotography across Oakland County and Metro Detroit, "
+            "spanning 8 surveys from 1940 through 2002, published openly by Oakland County GIS."
+        ),
+        center=[42.66, -83.38],
+        zoom=10,
+        base_url=OAKLAND_MI_BASE,
+        services=OAKLAND_MI_SERVICES,
+        lat_bounds=(42.05, 42.95),
+        lng_bounds=(-83.75, -82.55),
+        region_fn=_oakland_mi_region,
+        notes_suffix="Oakland County & Metro Detroit, Michigan, USA · Oakland County GIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 93. Anne Arundel County GIS (Maryland) — Annapolis & Chesapeake Bay Aerials (1952–2002)
+# ---------------------------------------------------------------------------
+ANNE_ARUNDEL_BASE = "https://gis.aacounty.org/image/rest/services/Ortho"
+ANNE_ARUNDEL_SERVICES = [
+    ("y1952", 1952, "1952", "Georef_1952", "1952 County B&W Aerial Survey"),
+    ("y1962", 1962, "1961–1963", "Georef_1961_1962_1963", "1961–63 County B&W Aerial Survey"),
+    ("y1970", 1970, "1970", "Georef_1970", "1970 County B&W Aerial Survey"),
+    ("y1977", 1977, "1977", "Georef_1977", "1977 County B&W Aerial Survey"),
+    ("y1980", 1980, "1980", "Georef_1980", "1980 County B&W Aerial Survey"),
+    ("y1984", 1984, "1984", "Georef_1984", "1984 County B&W Aerial Survey"),
+    ("y1988", 1988, "1988", "Georef_1988", "1988 County B&W Aerial Survey"),
+    ("y1990", 1990, "1990", "Georef_1990_ColorIR", "1990 Color-Infrared Aerial Survey"),
+    ("y1995", 1995, "1995", "BW_1995", "1995 County B&W Orthophoto"),
+    ("y1998", 1998, "1998", "Color_1998", "1998 Color Orthophoto"),
+    ("y2000", 2000, "2000", "Color_2000", "2000 Color Orthophoto"),
+    ("y2002", 2002, "2002", "Color_2002", "2002 Color Orthophoto"),
+]
+
+
+def _anne_arundel_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 39.13 and lng < -76.57:
+        return "Glen Burnie, BWI & Northern Anne Arundel"
+    if lat >= 39.09:
+        return "Pasadena & Magothy River"
+    if lat >= 39.02 and lng >= -76.60:
+        return "Severna Park & Arnold"
+    if lat >= 39.00 and lng < -76.62:
+        return "Odenton, Fort Meade & Crofton"
+    if lat >= 38.94:
+        return "Annapolis & Severn River"
+    if lat >= 38.86:
+        return "Edgewater, Mayo & South River"
+    return "Deale, Shady Side & Southern Chesapeake Bay"
+
+
+def build_annearundelaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="93/102",
+        slug="annearundelaerials",
+        title="Anne Arundel County GIS — Annapolis & Chesapeake Bay Historic Aerials (1952–2002)",
+        short_title="Anne Arundel MD Aerials (1952–2002)",
+        badge="AAMD",
+        city="Annapolis, U.S. Naval Academy, Glen Burnie, Severna Park & Chesapeake Bay, MD",
+        source_url="https://gis.aacounty.org/image/rest/services/Ortho",
+        page_url="https://www.aacounty.org/office-of-information-technology/gis",
+        publisher="Anne Arundel County, Maryland — Office of Information Technology / GIS",
+        rights=(
+            "Twelve historical aerial photography surveys spanning 1952–2002 across Annapolis, the Severn River, "
+            "and Chesapeake Bay, published openly by Anne Arundel County GIS."
+        ),
+        center=[38.98, -76.56],
+        zoom=10,
+        base_url=ANNE_ARUNDEL_BASE,
+        services=ANNE_ARUNDEL_SERVICES,
+        lat_bounds=(38.68, 39.29),
+        lng_bounds=(-76.88, -76.30),
+        region_fn=_anne_arundel_region,
+        notes_suffix="Anne Arundel County, Maryland, USA · Anne Arundel County GIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+        max_aspect=3.0,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 94. Montgomery County GIS (Maryland) — Bethesda, Rockville & DC Suburbs Aerials (1951–2004)
+# ---------------------------------------------------------------------------
+MONTGOMERY_MD_BASE = "https://geohub.montgomerycountymd.gov/imageserver/rest/services/Images"
+MONTGOMERY_MD_SERVICES = [
+    ("y1951", 1951, "1951", "SID1951", "1951 County B&W Aerial Survey"),
+    ("y1970", 1970, "1970", "SID1970", "1970 County B&W Aerial Survey"),
+    ("y1979", 1979, "1979", "SID1979", "1979 County B&W Aerial Survey"),
+    ("y1993", 1993, "1993", "SID1993", "1993 County B&W Orthophoto"),
+    ("y1998", 1998, "1998", "SID1998", "1998 County Orthophoto"),
+    ("y2002", 2002, "2002", "SID2002", "2002 County Orthophoto"),
+    ("y2004", 2004, "2004", "SID2004", "2004 County Color Orthophoto"),
+]
+
+
+def _montgomery_md_region(lat: float, lng: float, _rk: str) -> str:
+    if lat < 39.04 and lng >= -77.08:
+        return "Silver Spring, Takoma Park & Wheaton"
+    if lat < 39.05:
+        return "Bethesda, Chevy Chase & Potomac"
+    if lat < 39.13 and lng >= -77.22:
+        return "Rockville & North Bethesda"
+    if lng < -77.31:
+        return "Poolesville, Darnestown & Agricultural Reserve"
+    if lat >= 39.21:
+        return "Damascus, Clarksburg & Northern Montgomery"
+    if lng >= -77.12:
+        return "Olney, Sandy Spring & Eastern Montgomery"
+    return "Gaithersburg & Germantown"
+
+
+def build_montgomerymdaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="94/102",
+        slug="montgomerymdaerials",
+        title="Montgomery County GIS — Bethesda, Rockville & DC Suburbs Historic Aerials (1951–2004)",
+        short_title="Montgomery County MD Aerials (1951–2004)",
+        badge="MCMD",
+        city="Bethesda, Silver Spring, Rockville, Gaithersburg & Potomac, MD",
+        source_url="https://geohub.montgomerycountymd.gov/imageserver/rest/services/Images",
+        page_url="https://gisdata.montgomerycountymd.gov/",
+        publisher="Montgomery County, Maryland — TEBS / GIS Open Data GeoHub",
+        rights=(
+            "Seven countywide historical aerial surveys (1951–2004) documenting the transformation of Bethesda, "
+            "Silver Spring, Rockville, Gaithersburg, and the Potomac corridor, published openly by Montgomery County GIS."
+        ),
+        center=[39.12, -77.20],
+        zoom=10,
+        base_url=MONTGOMERY_MD_BASE,
+        services=MONTGOMERY_MD_SERVICES,
+        lat_bounds=(38.90, 39.38),
+        lng_bounds=(-77.58, -76.85),
+        region_fn=_montgomery_md_region,
+        notes_suffix="Montgomery County, Maryland, USA · Montgomery County GIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 95. Pinellas County GIS (Florida) — St. Petersburg & Clearwater Aerials (1980–2004)
+# ---------------------------------------------------------------------------
+PINELLAS_FL_BASE = "https://egis.pinellas.gov/gis/rest/services/Aerials"
+# Intentionally exclude Aerials1984 to maintain 0% year overlap with UFDC floridaaerials in Pinellas County.
+PINELLAS_FL_SERVICES = [
+    ("y1980", 1980, "1980", "Aerials1980", "1980 County B&W Aerial Survey"),
+    ("y1990", 1990, "1990", "Aerials1990", "1990 County B&W Aerial Survey"),
+    ("y1994", 1994, "1994", "Aerials1994", "1994 County Orthophoto"),
+    ("y1997", 1997, "1997", "Aerials1997", "1997 County Orthophoto"),
+    ("y2002", 2002, "2002", "Aerials2002", "2002 County Color Orthophoto"),
+    ("y2004", 2004, "2004", "Aerials2004", "2004 County Color Orthophoto"),
+]
+
+
+def _pinellas_fl_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 28.10:
+        return "Tarpon Springs & Northern Pinellas"
+    if lat >= 28.00:
+        return "Dunedin, Palm Harbor & Safety Harbor"
+    if lat >= 27.93:
+        return "Clearwater & Clearwater Beach"
+    if lat >= 27.84:
+        return "Largo, Seminole & Pinellas Park"
+    if lng < -82.74:
+        return "St. Pete Beach, Treasure Island & Gulf Beaches"
+    return "St. Petersburg & Tampa Bay"
+
+
+def build_pinellasaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="95/102",
+        slug="pinellasaerials",
+        title="Pinellas County GIS — St. Petersburg & Clearwater Historic Aerials (1980–2004)",
+        short_title="Pinellas County FL Aerials (1980–2004)",
+        badge="PIN",
+        city="St. Petersburg, Clearwater, Dunedin, Largo & Tarpon Springs, FL",
+        source_url="https://egis.pinellas.gov/gis/rest/services/Aerials",
+        page_url="https://pinellas-egis.opendata.arcgis.com/",
+        publisher="Pinellas County, Florida — Enterprise GIS (EGIS)",
+        rights=(
+            "Six countywide historical aerial surveys (1980, 1990, 1994, 1997, 2002, and 2004) covering St. Petersburg, "
+            "Clearwater, and the Pinellas Gulf barrier islands, published openly by Pinellas County Enterprise GIS."
+        ),
+        center=[27.88, -82.73],
+        zoom=10,
+        base_url=PINELLAS_FL_BASE,
+        services=PINELLAS_FL_SERVICES,
+        lat_bounds=(27.60, 28.20),
+        lng_bounds=(-82.90, -82.58),
+        region_fn=_pinellas_fl_region,
+        notes_suffix="Pinellas County, Florida, USA · Pinellas County EGIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 96. Henrico County GIS (Virginia) — Greater Richmond Historic Aerials (1998–2003)
+# ---------------------------------------------------------------------------
+HENRICO_VA_BASE = "https://portal.henrico.gov/mapping/rest/services/Imagery"
+HENRICO_VA_SERVICES = [
+    ("y1998", 1998, "1998", "AerialPhotos1998", "1998 County True-Color Orthophoto"),
+    ("y2002", 2002, "2002", "AerialPhotos2002", "2002 County True-Color Orthophoto"),
+    ("y2003", 2003, "2003", "AerialPhotos2003", "2003 County True-Color Orthophoto"),
+]
+
+
+def _henrico_va_region(lat: float, lng: float, _rk: str) -> str:
+    if lat > 37.73 or lat < 37.35 or lng < -77.68 or lng > -77.12:
+        return "Greater Richmond Metro & Central Virginia"
+    if lng < -77.56:
+        return "Short Pump & Far West End"
+    if lng < -77.48 and lat < 37.62:
+        return "Tuckahoe & Near West End"
+    if lng < -77.44:
+        return "Glen Allen & Lakeside"
+    if lat >= 37.58:
+        return "Brookland & North Richmond Suburbs"
+    if lat >= 37.49:
+        return "Highland Springs, Sandston & RIC Airport"
+    return "Varina & James River Corridor"
+
+
+def build_henricoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="96/102",
+        slug="henricoaerials",
+        title="Henrico County GIS — Greater Richmond Historic Aerials (1998–2003)",
+        short_title="Henrico County VA Aerials (1998–2003)",
+        badge="HEN",
+        city="Greater Richmond, Short Pump, Glen Allen, Tuckahoe & Varina, VA",
+        source_url="https://portal.henrico.gov/mapping/rest/services/Imagery",
+        page_url="https://data-henrico.opendata.arcgis.com/",
+        publisher="Henrico County, Virginia — Information Technology / GIS",
+        rights=(
+            "High-resolution true-color historic orthophoto surveys (1998, 2002, and 2003) across Greater Richmond "
+            "and Henrico County, Virginia, published openly by Henrico County GIS."
+        ),
+        center=[37.55, -77.40],
+        zoom=11,
+        base_url=HENRICO_VA_BASE,
+        services=HENRICO_VA_SERVICES,
+        lat_bounds=(36.95, 38.05),
+        lng_bounds=(-78.20, -76.70),
+        region_fn=_henrico_va_region,
+        notes_suffix="Henrico County & Greater Richmond, Virginia, USA · Henrico County GIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 97. Oregon Parks & Recreation Dept. — Columbia Gorge & Coast Historic Aerials (1935–1984)
+# ---------------------------------------------------------------------------
+OREGON_PRD_BASE = "https://gis.prd.state.or.us/arcgis/rest/services/Aerial_Imagery"
+OREGON_PRD_SERVICES = [
+    ("y1935", 1935, "1935", "USACE_ColumbiaGorge_1935", "1935 USACE Pre-Bonneville Dam Columbia Gorge Survey"),
+    ("y1939", 1939, "1939", "USACE_ColumbiaGorge_1939", "1939 USACE Columbia River Gorge Survey"),
+    ("y1967", 1967, "1967", "OC3_1967", "1967 Oregon Ocean Shore Historic Aerial Survey"),
+    ("y1976", 1976, "1976", "WillametteRiver_1976", "1976 Willamette River Historic Aerial Survey"),
+    ("y1979", 1979, "1979–1980", "OC_22_1980_1979_DRAFT", "1979–80 Oregon Coast Aerial Survey"),
+    ("y1984", 1984, "1984", "OC_23_1984_DRAFT", "1984 Oregon Coast Aerial Survey"),
+]
+
+
+def _oregon_prd_region(lat: float, lng: float, rk: str) -> str:
+    if rk in ("y1935", "y1939"):
+        return "Columbia River Gorge (Hood River & The Dalles)" if lng > -121.75 else "Columbia River Gorge (Bonneville & Bridal Veil)"
+    if rk == "y1976":
+        return "Willamette River Corridor"
+    if lat >= 45.20:
+        return "North Oregon Coast (Astoria & Cannon Beach)"
+    if lat >= 43.80:
+        return "Central Oregon Coast (Newport & Lincoln City)"
+    return "South Oregon Coast (Coos Bay & Gold Beach)"
+
+
+def build_oregonprdaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="97/102",
+        slug="oregonprdaerials",
+        title="Oregon Parks & Recreation — Columbia Gorge & Coast Historic Aerials (1935–1984)",
+        short_title="Oregon Gorge & Coast Aerials (1935–84)",
+        badge="OPRD",
+        city="Columbia River Gorge, Cannon Beach, Newport, Coos Bay & Willamette River, OR",
+        source_url="https://gis.prd.state.or.us/arcgis/rest/services/Aerial_Imagery",
+        page_url="https://stateparks.oregon.gov/",
+        publisher="Oregon Parks and Recreation Department (OPRD) & U.S. Army Corps of Engineers",
+        rights=(
+            "Historic pre-Bonneville Dam USACE Columbia River Gorge aerial photography (1935 & 1939), "
+            "Oregon Ocean Shore coastal surveys (1967, 1979–80, 1984), and the 1976 Willamette River survey, "
+            "published openly by Oregon Parks and Recreation Department."
+        ),
+        center=[45.05, -123.15],
+        zoom=7,
+        base_url=OREGON_PRD_BASE,
+        services=OREGON_PRD_SERVICES,
+        lat_bounds=(41.95, 46.30),
+        lng_bounds=(-124.70, -120.50),
+        region_fn=_oregon_prd_region,
+        notes_suffix="Oregon, USA · Oregon Parks & Recreation Dept. (Open State Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 98. Brown County GIS (Wisconsin) — Green Bay & Fox Valley Historic Aerials (1948–2000)
+# ---------------------------------------------------------------------------
+BROWN_WI_BASE = "https://bcgis.browncountywi.gov/arcgis/rest/services/AerialImagery"
+# Intentionally exclude 1938 to guarantee 0% overlap with statewide wisconsin1930s (WHAIFinder 1937-1941).
+BROWN_WI_SERVICES = [
+    ("y1948", 1948, "1948", "AerialPhotos_1948", "1948 County B&W Aerial Survey"),
+    ("y1960", 1960, "1960", "AerialPhotos_1960", "1960 County B&W Aerial Survey"),
+    ("y1967", 1967, "1967", "AerialPhotos_1967", "1967 County B&W Aerial Survey"),
+    ("y1978", 1978, "1978", "AerialPhotos_1978", "1978 County B&W Aerial Survey"),
+    ("y1990", 1990, "1990", "AerialPhotos_1990", "1990 County B&W Aerial Survey"),
+    ("y1992", 1992, "1992", "AerialPhotos_1992", "1992 County B&W Orthophoto"),
+    ("y2000", 2000, "2000", "AerialPhotos_2000April", "April 2000 County Orthophoto"),
+]
+
+
+def _brown_wi_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 44.56 and lng < -88.02:
+        return "Howard, Suamico & Green Bay West Shore"
+    if lat >= 44.55:
+        return "New Franken & Green Bay East Shore"
+    if lat >= 44.48 and lng >= -88.08 and lng <= -87.92:
+        return "Green Bay & Fox River Mouth"
+    if lat >= 44.41 and lng >= -88.14 and lng <= -87.98:
+        return "De Pere & Ashwaubenon"
+    if lng < -88.10:
+        return "Pulaski, Hobart & Western Brown County"
+    return "Denmark, Wrightstown & Southern Brown County"
+
+
+def build_browncountywi(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="98/102",
+        slug="browncountywi",
+        title="Brown County GIS — Green Bay & Fox Valley Historic Aerials (1948–2000)",
+        short_title="Green Bay / Brown Co. WI (1948–2000)",
+        badge="GBWI",
+        city="Green Bay, De Pere, Ashwaubenon, Howard & Fox River Valley, WI",
+        source_url="https://bcgis.browncountywi.gov/arcgis/rest/services/AerialImagery",
+        page_url="https://www.browncountywi.gov/departments/planning-and-land-services/land-information-office/",
+        publisher="Brown County, Wisconsin — Planning & Land Services / GIS",
+        rights=(
+            "Seven historic countywide aerial photography surveys (1948, 1960, 1967, 1978, 1990, 1992, and 2000) "
+            "across Green Bay, De Pere, and the Fox River Valley, published openly by Brown County GIS."
+        ),
+        center=[44.48, -88.00],
+        zoom=10,
+        base_url=BROWN_WI_BASE,
+        services=BROWN_WI_SERVICES,
+        lat_bounds=(44.20, 44.72),
+        lng_bounds=(-88.30, -87.70),
+        region_fn=_brown_wi_region,
+        notes_suffix="Brown County, Wisconsin, USA · Brown County GIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 99. Southwest Florida Water Management District (SWFWMD) — Regional Aerials (1970s–1984)
+# ---------------------------------------------------------------------------
+SWFWMD_BASE = "https://www45.swfwmd.state.fl.us/arcgisimg/rest/services/Imagery"
+SWFWMD_SERVICES = [
+    ("y1974", 1974, "1970s", "District_1970s_BW", "1970s SWFWMD Regional B&W Aerial Survey"),
+    ("y1984", 1984, "1984", "swfwmd_1984_NHAP_CIR", "1984 USGS NHAP Color-Infrared Regional Survey"),
+]
+
+
+def _swfwmd_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 28.85:
+        return "Ocala, Citrus & Withlacoochee River"
+    if lat >= 28.40 and lng < -82.25:
+        return "Hernando, Pasco & Nature Coast"
+    if lat >= 27.80 and lng < -82.10:
+        return "Tampa Bay & Hillsborough"
+    if lat >= 27.65:
+        return "Lakeland, Polk Ridge & Green Swamp"
+    if lng < -82.25:
+        return "Sarasota, Bradenton & Manatee"
+    return "Arcadia, Charlotte Harbor & Peace River"
+
+
+def build_swfwmdaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="99/102",
+        slug="swfwmdaerials",
+        title="Southwest Florida Water Mgmt. District — Historic Regional Aerials (1970s–1984)",
+        short_title="SW Florida Regional Aerials (1970s–84)",
+        badge="SWFL",
+        city="Tampa Bay, Sarasota, Bradenton, Lakeland, Ocala & Peace River, FL",
+        source_url="https://www45.swfwmd.state.fl.us/arcgisimg/rest/services/Imagery",
+        page_url="https://data-swfwmd.opendata.arcgis.com/",
+        publisher="Southwest Florida Water Management District (SWFWMD) & USGS NHAP",
+        rights=(
+            "Regional 1970s black-and-white and 1984 USGS NHAP false-color infrared aerial orthophotos spanning "
+            "16 counties across Southwest Florida, published openly by SWFWMD."
+        ),
+        center=[28.05, -82.05],
+        zoom=8,
+        base_url=SWFWMD_BASE,
+        services=SWFWMD_SERVICES,
+        lat_bounds=(26.70, 29.60),
+        lng_bounds=(-82.95, -80.90),
+        region_fn=_swfwmd_region,
+        notes_suffix="Southwest Florida, USA · SWFWMD (Open Public Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 100. Santa Clara County GIS (California) — Silicon Valley 1995 Historic Orthophotos
+# ---------------------------------------------------------------------------
+SANTA_CLARA_BASE = "https://maps.santaclaracounty.gov/image/rest/services/Imagery"
+SANTA_CLARA_SERVICES = [
+    ("y1995", 1995, "1995", "OrthoImagery1995", "1995 USGS-Scale Silicon Valley Orthophoto Quad"),
+]
+
+
+def _santa_clara_region(lat: float, lng: float, _rk: str) -> str:
+    if lat >= 37.36 and lng < -122.05:
+        return "Palo Alto, Mountain View & Los Altos"
+    if lat >= 37.30 and lng < -121.95:
+        return "Sunnyvale, Santa Clara & Cupertino"
+    if lat >= 37.38:
+        return "North San Jose & Milpitas"
+    if lat >= 37.28 and lng < -121.78:
+        return "Downtown San Jose & Central Silicon Valley"
+    if lat >= 37.18 and lng < -121.90:
+        return "Saratoga, Los Gatos & Campbell"
+    if lat >= 37.16:
+        return "South San Jose, Evergreen & Diablo Range"
+    return "Morgan Hill, Gilroy & South Santa Clara Valley"
+
+
+def build_santaclara1995(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="100/102",
+        slug="santaclara1995",
+        title="Santa Clara County GIS — Silicon Valley 1995 Historic Orthophotos",
+        short_title="Silicon Valley 1995 Aerials (SCC)",
+        badge="SV95",
+        city="San Jose, Palo Alto, Mountain View, Sunnyvale, Cupertino, Morgan Hill & Gilroy, CA",
+        source_url="https://maps.santaclaracounty.gov/image/rest/services/Imagery/OrthoImagery1995/ImageServer",
+        page_url="https://data.sccgov.org/",
+        publisher="County of Santa Clara, California — Information Services / GIS",
+        rights=(
+            "1995 countywide USGS-scale black-and-white historic orthophoto quads capturing Silicon Valley and "
+            "Santa Clara County at the dawn of the dot-com era, published openly by Santa Clara County GIS."
+        ),
+        center=[37.25, -121.85],
+        zoom=10,
+        base_url=SANTA_CLARA_BASE,
+        services=SANTA_CLARA_SERVICES,
+        lat_bounds=(36.85, 37.52),
+        lng_bounds=(-122.25, -121.15),
+        region_fn=_santa_clara_region,
+        notes_suffix="Santa Clara County, California, USA · Santa Clara County GIS (Open County Data)",
+        page_size=500,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 101. National Library of Wales (NLW / WMUK) — Historic Wales Photography (1870s–2004)
+# ---------------------------------------------------------------------------
+_NLW_NONPHOTO_RE = re.compile(
+    r"\b(?:painting|watercolour|watercolor|drawing|lithograph|engraving|etching|woodcut|aquatint|mezzotint|"
+    r"manuscript|charter|map of|plan of|coat of arms|title page|frontispiece|book cover|poster|leaflet|"
+    r"pamphlet|document|letter |certificate|seal of|sketch|caricature|cartoon|illustration|print of|diagram)\b",
+    re.I,
+)
+_NLW_TRAILING_ID_RE = re.compile(r"\s*\(\d{5,12}\)\s*$")
+_NLW_HIST_COLLECTION_RE = re.compile(
+    r"(?:Geoff\s+Charles|Martin\s+Ridley|John\s+Thomas|PBW|Llyfrgell\s+Genedlaethol|National\s+Library\s+of\s+Wales)",
+    re.I,
+)
+
+
+def build_nlwwales(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[101/102] Building National Library of Wales — Historic Wales Photography (1870s–2004)...", flush=True)
+    cache_file = (raw_cache / "nlwwales_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Images uploaded as part of NLW - WMUK collaboration" nearcoord:20000km,52.4,-3.8',
+            "National Library of Wales",
+            max_results=2000,
+            use_thumb=False,
+            desc_max_len=500,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _NLW_TRAILING_ID_RE.sub("", raw_t).strip(" -,;:")
+        if raw_t.startswith("(") and raw_t.endswith(")") and raw_t.count("(") == 1:
+            raw_t = raw_t[1:-1].strip()
+        desc = str(r.get("desc") or "").strip()
+        cats = str(r.get("cats") or "")
+        art = clean_str(r.get("art"), max_len=65)
+        if not raw_t or _NLW_NONPHOTO_RE.search(raw_t) or _NLW_NONPHOTO_RE.search(cats) or _NLW_NONPHOTO_RE.search(desc[:220]):
+            continue
+
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        raw_dt = re.sub(r"^(?:Taken\s+(?:on|in)\s+)", "", raw_dt, flags=re.I).strip()
+        yr_dt = extract_year(raw_dt) if raw_dt else None
+        is_modern_exif = bool(yr_dt and yr_dt >= 2005 and re.search(r"\b20\d\d[-/]\d\d[-/]\d\d\s+\d\d:\d\d", raw_dt))
+
+        year = None
+        year_label = None
+        if yr_dt is not None and 1850 <= yr_dt <= 2004:
+            year = yr_dt
+            dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+            year_label = dt_clean if (dt_clean and len(dt_clean) <= 22) else str(year)
+        elif yr_dt is not None and yr_dt >= 2005:
+            # Allow only if it is an archival Flickr scan timestamp AND title/desc provides a confirmed pre-2005 date
+            if not is_modern_exif or not _NLW_HIST_COLLECTION_RE.search(art + " " + desc):
+                continue
+            m_hist = re.search(r"\b(18[5-9]\d|19\d\d|200[0-4])\b", raw_t + " " + desc[:300])
+            if not m_hist:
+                continue
+            year = int(m_hist.group(1))
+            year_label = str(year)
+        else:
+            m_hist = re.search(r"\b(18[5-9]\d|19\d\d|200[0-4])\b", raw_t + " " + desc[:300])
+            if not m_hist:
+                continue
+            year = int(m_hist.group(1))
+            year_label = str(year)
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=150) or f"National Library of Wales #{pid}"
+        lic = clean_str(r.get("lic"), max_len=35) or "CC BY-SA 4.0"
+        credit = f"{art} · " if (art and "llyfrgell" not in art.lower() and "national library" not in art.lower()) else ""
+        notes = clean_str(f"Wales, UK · {credit}National Library of Wales (NLW) · {lic}", max_len=175)
+        seen.add(pid)
+        buckets[(round(float(lat), 5), round(float(lng), 5))].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nlwwales",
+        "title": "National Library of Wales — Historic Wales Photography (1868–2004)",
+        "shortTitle": "National Library of Wales",
+        "badge": "NLW",
+        "city": "Cardiff, Aberystwyth, Caerphilly, Snowdonia, Anglesey & Historic Wales",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_uploaded_as_part_of_NLW_-_WMUK_collaboration",
+        "publisher": "Llyfrgell Genedlaethol Cymru / The National Library of Wales (via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical photographs of Wales (1868–2004), including the Geoff Charles photojournalism "
+            "archive and Martin Ridley South Wales views from The National Library of Wales, released under CC0, "
+            "Public Domain, and CC BY-SA licenses via Wikimedia Commons."
+        ),
+        "center": [52.40, -3.75],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 102. Bibliothèque de Toulouse — Fonds Eugène Trutat Glass Plates (1858–1910)
+# ---------------------------------------------------------------------------
+_TRUTAT_NONPHOTO_RE = re.compile(
+    r"\b(?:carte|map|plan de|gravure|engraving|dessin|drawing|lithograph|estampe|manuscrit|affiche|poster|"
+    r"couverture|frontispice|diplôme|lettre|portrait de studio)\b",
+    re.I,
+)
+_TRUTAT_YEAR_RE = re.compile(r"\b(18[5-9]\d|190\d|1910)\b")
+
+
+def build_fondstrutat(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[102/102] Building Bibliothèque de Toulouse — Fonds Eugène Trutat Glass Plates (1858–1910)...", flush=True)
+    cache_file = (raw_cache / "fondstrutat_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap deepcategory:"Fonds Trutat - Bibliothèque municipale de Toulouse" nearcoord:20000km,43.6,1.4',
+            "Fonds Eugène Trutat Toulouse",
+            max_results=1000,
+            use_thumb=False,
+            desc_max_len=500,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _NLW_TRAILING_ID_RE.sub("", raw_t).strip(" -,;:")
+        desc = str(r.get("desc") or "").strip()
+        cats = str(r.get("cats") or "")
+        if not raw_t or _TRUTAT_NONPHOTO_RE.search(raw_t) or _TRUTAT_NONPHOTO_RE.search(cats):
+            continue
+
+        # Eugène Trutat (1840-1910): ignore 2008-2015 Flickr upload timestamps; parse real 1858-1910 plate date
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        raw_dt = re.sub(r"^(?:Taken\s+(?:on|in)\s+)", "", raw_dt, flags=re.I).strip()
+        is_flickr_ts = bool(re.search(r"\b20\d\d-\d\d-\d\d\s+\d\d:\d\d", raw_dt))
+        yr_dt = None if is_flickr_ts else (extract_year(raw_dt) if raw_dt else None)
+
+        m_ty = _TRUTAT_YEAR_RE.search(raw_t)
+        m_dy = _TRUTAT_YEAR_RE.search(desc)
+        if m_ty:
+            year = int(m_ty.group(1))
+            year_label = str(year)
+        elif yr_dt is not None and 1858 <= yr_dt <= 1910:
+            year = yr_dt
+            dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+            year_label = dt_clean if (dt_clean and len(dt_clean) <= 20) else str(year)
+        elif m_dy:
+            year = int(m_dy.group(1))
+            year_label = str(year)
+        else:
+            year = 1890
+            year_label = "c. 1880–1910"
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        title = clean_str(raw_t, max_len=150) or f"Fonds Trutat #{pid}"
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        lat_f, lng_f = float(lat), float(lng)
+        if lat_f > 55.0:
+            place_lbl = "Stockholm & Uppsala, Sweden"
+        elif lat_f < 41.5 and lng_f > 11.0:
+            place_lbl = "Sorrento & Southern Italy"
+        else:
+            place_lbl = "Toulouse & Pyrenees, France"
+        notes = clean_str(
+            f"{place_lbl} · Eugène Trutat · Bibliothèque municipale de Toulouse · {lic}",
+            max_len=175,
+        )
+        seen.add(pid)
+        buckets[(round(lat_f, 5), round(lng_f, 5))].append(
+            [pid, title, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "fondstrutat",
+        "title": "Bibliothèque de Toulouse — Fonds Eugène Trutat Glass Plates (1858–1910)",
+        "shortTitle": "Fonds Trutat Toulouse (1858–1910)",
+        "badge": "TRUT",
+        "city": "Toulouse, Pyrenees, Ariège, Cantal, Tarn & European Travels",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Fonds_Trutat_-_Biblioth%C3%A8que_municipale_de_Toulouse",
+        "publisher": "Bibliothèque municipale de Toulouse — Fonds Eugène Trutat (via Flickr & Wikimedia Commons)",
+        "rights": (
+            "Geolocated 19th-century glass-plate photographs (1858–1910) by naturalist and pioneer French photographer "
+            "Eugène Trutat across Toulouse, the Pyrenees, Southern France, and European travels, released with no known "
+            "copyright restrictions / Public Domain via Bibliothèque municipale de Toulouse and Wikimedia Commons."
+        ),
+        "center": [43.55, 1.55],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -14506,6 +15499,18 @@ BUILDERS = {
     "anmmaustralia": build_anmmaustralia,
     "bulgariaarchives": build_bulgariaarchives,
     "quedenfeldt": build_quedenfeldt,
+    "umbriaaerials": build_umbriaaerials,
+    "oaklandmiaerials": build_oaklandmiaerials,
+    "annearundelaerials": build_annearundelaerials,
+    "montgomerymdaerials": build_montgomerymdaerials,
+    "pinellasaerials": build_pinellasaerials,
+    "henricoaerials": build_henricoaerials,
+    "oregonprdaerials": build_oregonprdaerials,
+    "browncountywi": build_browncountywi,
+    "swfwmdaerials": build_swfwmdaerials,
+    "santaclara1995": build_santaclara1995,
+    "nlwwales": build_nlwwales,
+    "fondstrutat": build_fondstrutat,
 }
 
 

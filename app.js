@@ -109,6 +109,18 @@
     anmmaustralia: { label: "Australian National Maritime Museum — Historic Harbour & Maritime Archive (1865–1955)", center: { lat: -33.855, lng: 151.215 }, zoom: 12 },
     bulgariaarchives: { label: "Bulgarian Archives State Agency (BASA) — Historic Balkans Photography (1880–1974)", center: { lat: 42.70, lng: 25.20 }, zoom: 7 },
     quedenfeldt: { label: "ULB Düsseldorf — Erwin Quedenfeldt Historic Rhineland Photography (1909–1915)", center: { lat: 51.25, lng: 6.75 }, zoom: 8 },
+    umbriaaerials: { label: "Regione Umbria — Historic Italian Orthophoto Archive (1954–2000)", center: { lat: 42.98, lng: 12.45 }, zoom: 9 },
+    oaklandmiaerials: { label: "Oakland County GIS — Detroit North Metro Historic Aerials (1940–2002)", center: { lat: 42.66, lng: -83.38 }, zoom: 10 },
+    annearundelaerials: { label: "Anne Arundel County GIS — Annapolis & Chesapeake Bay Historic Aerials (1952–2002)", center: { lat: 38.98, lng: -76.56 }, zoom: 10 },
+    montgomerymdaerials: { label: "Montgomery County GIS — Bethesda, Rockville & DC Suburbs Historic Aerials (1951–2004)", center: { lat: 39.12, lng: -77.20 }, zoom: 10 },
+    pinellasaerials: { label: "Pinellas County GIS — St. Petersburg & Clearwater Historic Aerials (1980–2004)", center: { lat: 27.88, lng: -82.73 }, zoom: 10 },
+    henricoaerials: { label: "Henrico County GIS — Greater Richmond Historic Aerials (1998–2003)", center: { lat: 37.55, lng: -77.40 }, zoom: 11 },
+    oregonprdaerials: { label: "Oregon Parks & Recreation — Columbia Gorge & Coast Historic Aerials (1935–1984)", center: { lat: 45.05, lng: -123.15 }, zoom: 7 },
+    browncountywi: { label: "Brown County GIS — Green Bay & Fox Valley Historic Aerials (1948–2000)", center: { lat: 44.48, lng: -88.00 }, zoom: 10 },
+    swfwmdaerials: { label: "Southwest Florida Water Mgmt. District — Historic Regional Aerials (1970s–1984)", center: { lat: 28.05, lng: -82.05 }, zoom: 8 },
+    santaclara1995: { label: "Santa Clara County GIS — Silicon Valley 1995 Historic Orthophotos", center: { lat: 37.25, lng: -121.85 }, zoom: 10 },
+    nlwwales: { label: "National Library of Wales — Historic Wales Photography (1868–2004)", center: { lat: 52.40, lng: -3.75 }, zoom: 7 },
+    fondstrutat: { label: "Bibliothèque de Toulouse — Fonds Eugène Trutat Glass Plates (1858–1910)", center: { lat: 43.55, lng: 1.55 }, zoom: 7 },
   };
 
   const PIN_COLORS = {
@@ -203,6 +215,18 @@
     anmmaustralia: { background: "#10679c", borderColor: "#0a466b", glyphColor: "#fff" },
     bulgariaarchives: { background: "#1b7a52", borderColor: "#125438", glyphColor: "#fff" },
     quedenfeldt: { background: "#91551b", borderColor: "#633a12", glyphColor: "#fff" },
+    umbriaaerials: { background: "#1d7a47", borderColor: "#12522f", glyphColor: "#fff" },
+    oaklandmiaerials: { background: "#185ca3", borderColor: "#0f3f73", glyphColor: "#fff" },
+    annearundelaerials: { background: "#13779c", borderColor: "#0c526b", glyphColor: "#fff" },
+    montgomerymdaerials: { background: "#4338a6", borderColor: "#2d2573", glyphColor: "#fff" },
+    pinellasaerials: { background: "#118791", borderColor: "#0b5c63", glyphColor: "#fff" },
+    henricoaerials: { background: "#a31e39", borderColor: "#701326", glyphColor: "#fff" },
+    oregonprdaerials: { background: "#167859", borderColor: "#0e523c", glyphColor: "#fff" },
+    browncountywi: { background: "#1d7524", borderColor: "#124f17", glyphColor: "#fff" },
+    swfwmdaerials: { background: "#1564a6", borderColor: "#0d4473", glyphColor: "#fff" },
+    santaclara1995: { background: "#ab4817", borderColor: "#75300e", glyphColor: "#fff" },
+    nlwwales: { background: "#ab231a", borderColor: "#751710", glyphColor: "#fff" },
+    fondstrutat: { background: "#782899", borderColor: "#511a69", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -328,7 +352,19 @@
           this._col === "floridamemory" ||
           this._col === "anmmaustralia" ||
           this._col === "bulgariaarchives" ||
-          this._col === "quedenfeldt") &&
+          this._col === "quedenfeldt" ||
+          this._col === "umbriaaerials" ||
+          this._col === "oaklandmiaerials" ||
+          this._col === "annearundelaerials" ||
+          this._col === "montgomerymdaerials" ||
+          this._col === "pinellasaerials" ||
+          this._col === "henricoaerials" ||
+          this._col === "oregonprdaerials" ||
+          this._col === "browncountywi" ||
+          this._col === "swfwmdaerials" ||
+          this._col === "santaclara1995" ||
+          this._col === "nlwwales" ||
+          this._col === "fondstrutat") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -463,6 +499,18 @@
       case "anmmaustralia": return "Australian Maritime Museum";
       case "bulgariaarchives": return "Bulgarian State Archives";
       case "quedenfeldt": return "ULB Düsseldorf / Commons";
+      case "umbriaaerials": return "Regione Umbria SIAT";
+      case "oaklandmiaerials": return "Oakland County GIS";
+      case "annearundelaerials": return "Anne Arundel County GIS";
+      case "montgomerymdaerials": return "Montgomery County GeoHub";
+      case "pinellasaerials": return "Pinellas County EGIS";
+      case "henricoaerials": return "Henrico County GIS";
+      case "oregonprdaerials": return "Oregon Parks & Recreation";
+      case "browncountywi": return "Brown County WI GIS";
+      case "swfwmdaerials": return "SWFWMD Open Data";
+      case "santaclara1995": return "Santa Clara County GIS";
+      case "nlwwales": return "National Library of Wales";
+      case "fondstrutat": return "Bibliothèque de Toulouse";
       default: return "Library Record";
     }
   }
@@ -1387,7 +1435,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201n");
+      const resp = await fetch("data/archives/manifest.json?v=20261201o");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1406,7 +1454,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201n`);
+            const r = await fetch(`${entry.file}?v=20261201o`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

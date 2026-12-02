@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T13:47:00Z",
-  "totalGeolocated": 1852924,
-  "totalLocations": 1095408,
+  "generatedAt": "2026-12-02T15:10:32Z",
+  "totalGeolocated": 1886801,
+  "totalLocations": 1121754,
   "archives": [
     {
       "slug": "oldsf",
@@ -1622,6 +1622,222 @@
       "geolocatedCount": 319,
       "uniqueLocationCount": 317,
       "sizeBytes": 75661
+    },
+    {
+      "slug": "umbriaaerials",
+      "file": "data/archives/umbriaaerials.json",
+      "title": "Regione Umbria \u2014 Historic Italian Orthophoto Archive (1954\u20132000)",
+      "shortTitle": "Umbria Italy Aerials (1954\u20132000)",
+      "badge": "UMB",
+      "city": "Perugia, Assisi, Terni, Orvieto, Spoleto, Gubbio & Lake Trasimeno, Italy",
+      "sourceUrl": "https://maps.regione.umbria.it/server/rest/services/ORTOFOTO",
+      "center": [
+        42.98,
+        12.45
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 1113,
+      "geolocatedCount": 1109,
+      "uniqueLocationCount": 805,
+      "sizeBytes": 325724
+    },
+    {
+      "slug": "oaklandmiaerials",
+      "file": "data/archives/oaklandmiaerials.json",
+      "title": "Oakland County GIS \u2014 Detroit North Metro Historic Aerials (1940\u20132002)",
+      "shortTitle": "Oakland County MI Aerials (1940\u20132002)",
+      "badge": "OAK",
+      "city": "Pontiac, Royal Oak, Troy, Bloomfield Hills, Rochester, Novi & Metro Detroit, MI",
+      "sourceUrl": "https://gisservices.oakgov.com/arcgis/rest/services/ImageServices",
+      "center": [
+        42.66,
+        -83.38
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 7365,
+      "geolocatedCount": 7360,
+      "uniqueLocationCount": 4118,
+      "sizeBytes": 2317294
+    },
+    {
+      "slug": "annearundelaerials",
+      "file": "data/archives/annearundelaerials.json",
+      "title": "Anne Arundel County GIS \u2014 Annapolis & Chesapeake Bay Historic Aerials (1952\u20132002)",
+      "shortTitle": "Anne Arundel MD Aerials (1952\u20132002)",
+      "badge": "AAMD",
+      "city": "Annapolis, U.S. Naval Academy, Glen Burnie, Severna Park & Chesapeake Bay, MD",
+      "sourceUrl": "https://gis.aacounty.org/image/rest/services/Ortho",
+      "center": [
+        38.98,
+        -76.56
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 6645,
+      "geolocatedCount": 6644,
+      "uniqueLocationCount": 6494,
+      "sizeBytes": 2138614
+    },
+    {
+      "slug": "montgomerymdaerials",
+      "file": "data/archives/montgomerymdaerials.json",
+      "title": "Montgomery County GIS \u2014 Bethesda, Rockville & DC Suburbs Historic Aerials (1951\u20132004)",
+      "shortTitle": "Montgomery County MD Aerials (1951\u20132004)",
+      "badge": "MCMD",
+      "city": "Bethesda, Silver Spring, Rockville, Gaithersburg & Potomac, MD",
+      "sourceUrl": "https://geohub.montgomerycountymd.gov/imageserver/rest/services/Images",
+      "center": [
+        39.12,
+        -77.2
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 4603,
+      "geolocatedCount": 4597,
+      "uniqueLocationCount": 2288,
+      "sizeBytes": 1436926
+    },
+    {
+      "slug": "pinellasaerials",
+      "file": "data/archives/pinellasaerials.json",
+      "title": "Pinellas County GIS \u2014 St. Petersburg & Clearwater Historic Aerials (1980\u20132004)",
+      "shortTitle": "Pinellas County FL Aerials (1980\u20132004)",
+      "badge": "PIN",
+      "city": "St. Petersburg, Clearwater, Dunedin, Largo & Tarpon Springs, FL",
+      "sourceUrl": "https://egis.pinellas.gov/gis/rest/services/Aerials",
+      "center": [
+        27.88,
+        -82.73
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 3928,
+      "geolocatedCount": 3353,
+      "uniqueLocationCount": 3352,
+      "sizeBytes": 1055068
+    },
+    {
+      "slug": "henricoaerials",
+      "file": "data/archives/henricoaerials.json",
+      "title": "Henrico County GIS \u2014 Greater Richmond Historic Aerials (1998\u20132003)",
+      "shortTitle": "Henrico County VA Aerials (1998\u20132003)",
+      "badge": "HEN",
+      "city": "Greater Richmond, Short Pump, Glen Allen, Tuckahoe & Varina, VA",
+      "sourceUrl": "https://portal.henrico.gov/mapping/rest/services/Imagery",
+      "center": [
+        37.55,
+        -77.4
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 4046,
+      "geolocatedCount": 3978,
+      "uniqueLocationCount": 3116,
+      "sizeBytes": 1340153
+    },
+    {
+      "slug": "oregonprdaerials",
+      "file": "data/archives/oregonprdaerials.json",
+      "title": "Oregon Parks & Recreation \u2014 Columbia Gorge & Coast Historic Aerials (1935\u20131984)",
+      "shortTitle": "Oregon Gorge & Coast Aerials (1935\u201384)",
+      "badge": "OPRD",
+      "city": "Columbia River Gorge, Cannon Beach, Newport, Coos Bay & Willamette River, OR",
+      "sourceUrl": "https://gis.prd.state.or.us/arcgis/rest/services/Aerial_Imagery",
+      "center": [
+        45.05,
+        -123.15
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 2778,
+      "geolocatedCount": 2530,
+      "uniqueLocationCount": 2530,
+      "sizeBytes": 933639
+    },
+    {
+      "slug": "browncountywi",
+      "file": "data/archives/browncountywi.json",
+      "title": "Brown County GIS \u2014 Green Bay & Fox Valley Historic Aerials (1948\u20132000)",
+      "shortTitle": "Green Bay / Brown Co. WI (1948\u20132000)",
+      "badge": "GBWI",
+      "city": "Green Bay, De Pere, Ashwaubenon, Howard & Fox River Valley, WI",
+      "sourceUrl": "https://bcgis.browncountywi.gov/arcgis/rest/services/AerialImagery",
+      "center": [
+        44.48,
+        -88.0
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1355,
+      "geolocatedCount": 1355,
+      "uniqueLocationCount": 1354,
+      "sizeBytes": 437387
+    },
+    {
+      "slug": "swfwmdaerials",
+      "file": "data/archives/swfwmdaerials.json",
+      "title": "Southwest Florida Water Mgmt. District \u2014 Historic Regional Aerials (1970s\u20131984)",
+      "shortTitle": "SW Florida Regional Aerials (1970s\u201384)",
+      "badge": "SWFL",
+      "city": "Tampa Bay, Sarasota, Bradenton, Lakeland, Ocala & Peace River, FL",
+      "sourceUrl": "https://www45.swfwmd.state.fl.us/arcgisimg/rest/services/Imagery",
+      "center": [
+        28.05,
+        -82.05
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 932,
+      "geolocatedCount": 932,
+      "uniqueLocationCount": 927,
+      "sizeBytes": 287970
+    },
+    {
+      "slug": "santaclara1995",
+      "file": "data/archives/santaclara1995.json",
+      "title": "Santa Clara County GIS \u2014 Silicon Valley 1995 Historic Orthophotos",
+      "shortTitle": "Silicon Valley 1995 Aerials (SCC)",
+      "badge": "SV95",
+      "city": "San Jose, Palo Alto, Mountain View, Sunnyvale, Cupertino, Morgan Hill & Gilroy, CA",
+      "sourceUrl": "https://maps.santaclaracounty.gov/image/rest/services/Imagery/OrthoImagery1995/ImageServer",
+      "center": [
+        37.25,
+        -121.85
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 403,
+      "geolocatedCount": 401,
+      "uniqueLocationCount": 401,
+      "sizeBytes": 144532
+    },
+    {
+      "slug": "nlwwales",
+      "file": "data/archives/nlwwales.json",
+      "title": "National Library of Wales \u2014 Historic Wales Photography (1868\u20132004)",
+      "shortTitle": "National Library of Wales",
+      "badge": "NLW",
+      "city": "Cardiff, Aberystwyth, Caerphilly, Snowdonia, Anglesey & Historic Wales",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_uploaded_as_part_of_NLW_-_WMUK_collaboration",
+      "center": [
+        52.4,
+        -3.75
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 1310,
+      "geolocatedCount": 1168,
+      "uniqueLocationCount": 770,
+      "sizeBytes": 296127
+    },
+    {
+      "slug": "fondstrutat",
+      "file": "data/archives/fondstrutat.json",
+      "title": "Biblioth\u00e8que de Toulouse \u2014 Fonds Eug\u00e8ne Trutat Glass Plates (1858\u20131910)",
+      "shortTitle": "Fonds Trutat Toulouse (1858\u20131910)",
+      "badge": "TRUT",
+      "city": "Toulouse, Pyrenees, Ari\u00e8ge, Cantal, Tarn & European Travels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Fonds_Trutat_-_Biblioth%C3%A8que_municipale_de_Toulouse",
+      "center": [
+        43.55,
+        1.55
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 460,
+      "geolocatedCount": 450,
+      "uniqueLocationCount": 191,
+      "sizeBytes": 123310
     }
   ]
 }

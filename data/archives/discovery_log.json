@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T11:40:00Z",
+  "updatedAt": "2026-12-02T14:52:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -1180,6 +1180,135 @@
       "url": "https://imagery.pasda.psu.edu/arcgis/rest/services/DVRPC_Historic_TileIndexes/MapServer/1",
       "status": "rejected",
       "reason": "DVRPC previews are low-res 240px with sparse HTTP 404s; UWM AGSL CONTENTdm lacks GPS lat/lng fields; Vermont/Kentucky/Milwaukee/Little Rock/USF lack Catalog capability or have 1 mosaic tile; Field Museum returns HTTP 500; NMDOT lacks image URLs; European endpoints returned HTTP 404 or modern catalog accessions (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Regione Umbria — Historic Italian Orthophoto Archive (1954–2000)",
+      "slug": "umbriaaerials",
+      "url": "https://maps.regione.umbria.it/server/rest/services/ORTOFOTO",
+      "status": "added",
+      "count": 1109,
+      "reason": "Open Italian regional historic aerial orthophotos across 805 locations spanning the landmark 1954–55 Volo GAI, 1977, 1997, and 2000 surveys across Perugia, Assisi, Terni, Orvieto, Spoleto, and Lake Trasimeno (0% overlap, top1=0.27%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Oakland County GIS — Detroit North Metro Historic Aerials (1940–2002)",
+      "slug": "oaklandmiaerials",
+      "url": "https://gisservices.oakgov.com/arcgis/rest/services/ImageServices",
+      "status": "added",
+      "count": 7360,
+      "reason": "Open county GIS multi-decade aerial photography across 4,118 locations in Oakland County and Metro Detroit spanning 8 surveys from 1940 through 2002 (0% overlap, top1=0.07%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Anne Arundel County GIS — Annapolis & Chesapeake Bay Historic Aerials (1952–2002)",
+      "slug": "annearundelaerials",
+      "url": "https://gis.aacounty.org/image/rest/services/Ortho",
+      "status": "added",
+      "count": 6644,
+      "reason": "Open county GIS historic aerial surveys (12 flights, 1952–2002) across 6,494 locations covering Annapolis, the Severn River, and Chesapeake Bay (0% overlap, top1=0.03%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Montgomery County GIS — Bethesda, Rockville & DC Suburbs Historic Aerials (1951–2004)",
+      "slug": "montgomerymdaerials",
+      "url": "https://geohub.montgomerycountymd.gov/imageserver/rest/services/Images",
+      "status": "added",
+      "count": 4597,
+      "reason": "Open county GIS historic aerial surveys (7 flights, 1951–2004) across 2,288 locations covering Bethesda, Silver Spring, Rockville, Gaithersburg, and the Potomac corridor (0% overlap, top1=0.15%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Pinellas County GIS — St. Petersburg & Clearwater Historic Aerials (1980–2004)",
+      "slug": "pinellasaerials",
+      "url": "https://egis.pinellas.gov/gis/rest/services/Aerials",
+      "status": "added",
+      "count": 3353,
+      "reason": "Open county GIS historic aerials across 3,352 locations in St. Petersburg, Clearwater, Dunedin, and Tampa Bay (6 non-overlapping surveys 1980–2004, excluding 1984 for 0% overlap with UFDC floridaaerials and filtering 543 overview tiles, top1=0.06%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Henrico County GIS — Greater Richmond Historic Aerials (1998–2003)",
+      "slug": "henricoaerials",
+      "url": "https://portal.henrico.gov/mapping/rest/services/Imagery",
+      "status": "added",
+      "count": 3978,
+      "reason": "Open county GIS high-resolution true-color historic orthophoto surveys (1998, 2002, and 2003) across 3,116 locations in Henrico County and Greater Richmond, Virginia (0% overlap, top1=0.07%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Oregon Parks & Recreation — Columbia Gorge & Coast Historic Aerials (1935–1984)",
+      "slug": "oregonprdaerials",
+      "url": "https://gis.prd.state.or.us/arcgis/rest/services/Aerial_Imagery",
+      "status": "added",
+      "count": 2530,
+      "reason": "Open state GIS historic aerial photography across 2,530 locations spanning 1935 & 1939 USACE pre-Bonneville Dam Columbia River Gorge flights, 1967–1984 Oregon Coast surveys, and 1976 Willamette River imagery (55 overview tiles and edge slivers excluded, 0% overlap with 1995–2000 oregonaerials, top1=0.04%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Brown County GIS — Green Bay & Fox Valley Historic Aerials (1948–2000)",
+      "slug": "browncountywi",
+      "url": "https://bcgis.browncountywi.gov/arcgis/rest/services/AerialImagery",
+      "status": "added",
+      "count": 1355,
+      "reason": "Open county GIS historic aerial surveys (7 flights, 1948–2000; 1938 excluded for 0% overlap with wisconsin1930s) across 1,354 locations in Green Bay, De Pere, and Fox Valley, Wisconsin (top1=0.15%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Southwest Florida Water Mgmt. District — Historic Regional Aerials (1970s–1984)",
+      "slug": "swfwmdaerials",
+      "url": "https://www45.swfwmd.state.fl.us/arcgisimg/rest/services/Imagery",
+      "status": "added",
+      "count": 932,
+      "reason": "Open regional water management district 1970s B&W and 1984 USGS NHAP color-infrared orthophoto quads across 927 locations in Southwest Florida (top1=0.21%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Santa Clara County GIS — Silicon Valley 1995 Historic Orthophotos",
+      "slug": "santaclara1995",
+      "url": "https://maps.santaclaracounty.gov/image/rest/services/Imagery/OrthoImagery1995/ImageServer",
+      "status": "added",
+      "count": 401,
+      "reason": "Open county GIS 1995 USGS-scale Silicon Valley orthophoto quads across 401 locations covering San Jose, Palo Alto, Mountain View, Sunnyvale, Cupertino, Morgan Hill, and Gilroy (top1=0.25%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "National Library of Wales — Historic Wales Photography (1868–2004)",
+      "slug": "nlwwales",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_uploaded_as_part_of_NLW_-_WMUK_collaboration",
+      "status": "added",
+      "count": 1168,
+      "reason": "Open CC0 / Public Domain / CC BY-SA geolocated historical photographs of Wales (Geoff Charles, Martin Ridley & NLW collections, 1868–2004) across 770 locations via Wikimedia Commons (contemporary 2005+ uploads and non-photos excluded, 0% overlap with all 18 existing Commons archives, top1=1.88%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Bibliothèque de Toulouse — Fonds Eugène Trutat Glass Plates (1858–1910)",
+      "slug": "fondstrutat",
+      "url": "https://commons.wikimedia.org/wiki/Category:Fonds_Trutat_-_Biblioth%C3%A8que_municipale_de_Toulouse",
+      "status": "added",
+      "count": 450,
+      "reason": "Public Domain / No known copyright restrictions 19th-century glass-plate photographs (1858–1910) by Eugène Trutat across 191 locations in Toulouse, the Pyrenees, and Southern France via Flickr Commons & Wikimedia Commons (0% overlap, top1=14.22%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Kamloops BC Historic Aerials (1928–1994)",
+      "url": "https://maps.kamloops.ca/image/rest/services/Aerial",
+      "status": "rejected",
+      "reason": "Visual inspection of exported sample JPEGs revealed severe halftone dot/moiré pyramid corruption artifacts (fails Gate 1/4 visual quality)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Leon County FL Historic Aerials (1937–2001) & Santa Clara County 2001 Orthos",
+      "url": "https://interraster.leoncountyfl.gov/interraster/rest/services/ImageryServices",
+      "status": "rejected",
+      "reason": "Leon County historic flights (1937, 1941, 1949, 1954, 1966) overlap 3,096 frames already in floridaaerials.json (UFDC); Santa Clara County OrthoImagery2001 consists of 63,943 artificial 500ft x 500ft mosaic sub-tiles rather than individual aerial frames (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Regione Lombardia 1975/1998/2003, ISGS Illinois 1938–40, Lake County FL, Everett WA, Regione Sicilia, Queensland TimeSeries, Tauranga NZ, DuPage County IL, IWM Commons & Small GIS Catalogs",
+      "url": "https://www.cartografia.servizirl.it/arcgis2/rest/services/BaseMap/ortofoto1975/ImageServer",
+      "status": "rejected",
+      "reason": "Lombardia 1975 exhibited 3–6s per-image latency (1998/2003 lack Catalog); DuPage 1956 exhibited 2.5–4.6s latency (1978 empty); ISGS Illinois, Lake County FL, Everett WA, and Regione Sicilia lack ImageServer Catalog capability; Tauranga NZ returned HTTP 403; Queensland TimeSeries (158), VIMS 1937 (38), DCGIS 1927 (119), Harrisonburg (135), Brazos TX (170), NBORTHOS (10), Vanves (93), and Évry (no GPS) failed Gate 2 minimums; Commons IWM & São Paulo DPH were predominantly post-2005 modern photos (fails Gates 1, 2 & 4)."
     }
   ]
 }
