@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T09:59:03Z",
-  "totalGeolocated": 1726820,
-  "totalLocations": 983482,
+  "generatedAt": "2026-12-02T10:43:39Z",
+  "totalGeolocated": 1764894,
+  "totalLocations": 1017300,
   "archives": [
     {
       "slug": "oldsf",
@@ -1208,6 +1208,114 @@
       "geolocatedCount": 782,
       "uniqueLocationCount": 563,
       "sizeBytes": 139679
+    },
+    {
+      "slug": "ndaerials",
+      "file": "data/archives/ndaerials.json",
+      "title": "North Dakota GIS Hub \u2014 USDA Historic Aerial Photography (1957\u20131962)",
+      "shortTitle": "North Dakota Aerials (1957\u20131962)",
+      "badge": "ND",
+      "city": "Bismarck, Fargo, Grand Forks, Minot, Badlands & Statewide North Dakota",
+      "sourceUrl": "https://www.gis.nd.gov/",
+      "center": [
+        47.55,
+        -100.45
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 18608,
+      "geolocatedCount": 18608,
+      "uniqueLocationCount": 18607,
+      "sizeBytes": 5183269
+    },
+    {
+      "slug": "delawareaerials",
+      "file": "data/archives/delawareaerials.json",
+      "title": "Delaware FirstMap \u2014 USDA Statewide Historic Aerial Photography (1937\u20131968)",
+      "shortTitle": "Delaware Historic Aerials (1937\u20131968)",
+      "badge": "DE",
+      "city": "Wilmington, Dover, Newark, Lewes, Rehoboth & Statewide Delaware",
+      "sourceUrl": "https://firstmap.delaware.gov/",
+      "center": [
+        39.15,
+        -75.48
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 8040,
+      "geolocatedCount": 8040,
+      "uniqueLocationCount": 5106,
+      "sizeBytes": 2228273
+    },
+    {
+      "slug": "canterburyflood",
+      "file": "data/archives/canterburyflood.json",
+      "title": "Environment Canterbury \u2014 Historic Flood & River Aerial Archive (1940s\u20132004)",
+      "shortTitle": "Canterbury Historic Flood Aerials (NZ)",
+      "badge": "ECFL",
+      "city": "Christchurch, Waimakariri, Rakaia, Selwyn, Waitaki & Canterbury, NZ",
+      "sourceUrl": "https://canterburymaps.govt.nz/",
+      "center": [
+        -43.65,
+        171.9
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 5469,
+      "geolocatedCount": 5262,
+      "uniqueLocationCount": 5223,
+      "sizeBytes": 1749415
+    },
+    {
+      "slug": "fairfaxaerials",
+      "file": "data/archives/fairfaxaerials.json",
+      "title": "Fairfax County GIS \u2014 Historic Aerial Photography (1937\u20132004)",
+      "shortTitle": "Fairfax County / DC Metro Aerials",
+      "badge": "FFX",
+      "city": "Fairfax, Tysons, Reston, McLean, Mount Vernon & Northern Virginia",
+      "sourceUrl": "https://www.fairfaxcounty.gov/maps/historic-imagery-viewer",
+      "center": [
+        38.84,
+        -77.27
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 2468,
+      "geolocatedCount": 2465,
+      "uniqueLocationCount": 2007,
+      "sizeBytes": 675837
+    },
+    {
+      "slug": "wishoreline",
+      "file": "data/archives/wishoreline.json",
+      "title": "Wisconsin Coastal Management Program \u2014 Great Lakes Oblique Shoreline Photos (1976 & 1978)",
+      "shortTitle": "Wisconsin Great Lakes Shoreline (1976\u201378)",
+      "badge": "WI",
+      "city": "Milwaukee, Door County, Apostle Islands, Sheboygan, Bayfield & Great Lakes WI",
+      "sourceUrl": "https://wisconsinshoreline.org/",
+      "center": [
+        44.95,
+        -89.2
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 2638,
+      "geolocatedCount": 2638,
+      "uniqueLocationCount": 2638,
+      "sizeBytes": 737798
+    },
+    {
+      "slug": "fergussonindia",
+      "file": "data/archives/fergussonindia.json",
+      "title": "Boston Public Library \u2014 James Fergusson Collection of Indian Architecture (1850s\u20131880s)",
+      "shortTitle": "Fergusson Indian Architecture (1850s\u201380s)",
+      "badge": "IND",
+      "city": "Ellora, Ajanta, Bhubaneswar, Mahabalipuram, Delhi, Agra, Hampi & India",
+      "sourceUrl": "https://www.digitalcommonwealth.org/collections/commonwealth:0c486p88k",
+      "center": [
+        21.5,
+        78.5
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 1198,
+      "geolocatedCount": 1061,
+      "uniqueLocationCount": 237,
+      "sizeBytes": 263515
     }
   ]
 }

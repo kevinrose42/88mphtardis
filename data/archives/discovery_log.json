@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T08:30:00Z",
+  "updatedAt": "2026-12-02T10:50:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -875,6 +875,95 @@
       "url": "https://commons.wikimedia.org/",
       "status": "rejected",
       "reason": "0–7/50 pre-2005 historical photos (predominantly 2005–2025 modern uploads) or 20–100% single-centroid coordinate collapse (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "North Dakota GIS Hub — USDA Historic Aerial Photography (1957–1962)",
+      "slug": "ndaerials",
+      "url": "https://ndgishub.nd.gov/arcgis/rest/services/Imagery/AerialImage_ND_19571962/ImageServer",
+      "status": "added",
+      "count": 18608,
+      "reason": "Public Domain USDA-APFO 1:20,000 statewide panchromatic vertical aerial photography across 18,607 locations covering North Dakota (1957–1962) via ND GIS Hub catalog-enabled ArcGIS ImageServer (client-side Category=1 filter, exact WGS84 bbox JPEG rendering, top1=0.01%, 12/12 thumb & 12/12 full Chromium PASS with GitHub Pages Referer)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Delaware FirstMap — USDA Statewide Historic Aerial Photography (1937–1968)",
+      "slug": "delawareaerials",
+      "url": "https://imagery.firstmap.delaware.gov/imagery/rest/services/DE_Imagery",
+      "status": "added",
+      "count": 8040,
+      "reason": "Public Domain USDA ASCS 1-meter panchromatic historic orthophotography spanning 1937, 1954, 1961, and 1968 (4 × 2,010 tiles across 5,106 locations in New Castle, Kent & Sussex counties) via Delaware FirstMap catalog-enabled ArcGIS ImageServers (1992/1997/2002 EarthData contractor layers excluded for strict Public Domain compliance; top1=0.04%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Environment Canterbury (NZ) — Historic Flood & River Aerial Archive (1940s–2004)",
+      "slug": "canterburyflood",
+      "url": "https://gis.ecan.govt.nz/arcgis/rest/services/Public/Flood_Photos/MapServer",
+      "status": "added",
+      "count": 5262,
+      "reason": "CC BY 3.0 NZ geolocated oblique (Layer 3) and vertical (Layer 4) historical flood and river aerial photographs across 5,223 locations in Canterbury, New Zealand (strictly pre-2005, 0% overlap with ecan, URL-encoded proxy handler paths, top1=0.15%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wisconsin Coastal Management Program — Great Lakes Oblique Shoreline Photos (1976 & 1978)",
+      "slug": "wishoreline",
+      "url": "https://wisconsinshoreline.org/",
+      "status": "added",
+      "count": 2638,
+      "reason": "Open WCMP / NOAA / Wisconsin DNR / UW-Madison 1976 and 1978 historic oblique aerial shoreline photographs across 2,638 locations along Lake Michigan and Lake Superior (10 Wisconsin coastal counties & Apostle Islands; top1=0.04%, 12/12 thumb & 12/12 full Chromium PASS in 53–131ms on web.s3.wisc.edu)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Fairfax County GIS — Historic Aerial Photography (1937–2004)",
+      "slug": "fairfaxaerials",
+      "url": "https://www.fairfaxcounty.gov/maps/historic-imagery-viewer",
+      "status": "added",
+      "count": 2465,
+      "reason": "Open public Fairfax County GIS scanned historical aerial film frames and orthophotos across 2,007 locations in Northern Virginia / Washington D.C. metro spanning 10 multi-frame surveys (1937, 1943, 1953, 1972, 1980, 1990, 1997, 2002, 2003, 2004; single-tile stitched mosaics excluded; top1=0.12%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Boston Public Library — James Fergusson Collection of Indian Architecture (1850s–1880s)",
+      "slug": "fergussonindia",
+      "url": "https://www.digitalcommonwealth.org/collections/commonwealth:0c486p88k",
+      "status": "added",
+      "count": 1061,
+      "reason": "Public Domain / NoC-US 19th-century albumen prints of temples, rock-cut caves, mosques, forts & monuments across 237 historic sites in India & South Asia (Ellora, Ajanta, Bhubaneswar, Mahabalipuram, Hampi, Delhi, Agra; coarse integer-only country centroids excluded, 0% overlap with digitalcommonwealth & tichnorpostcards, top1=8.77%, 12/12 thumb & 12/12 full Chromium PASS on BPL IIIF)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Prague IPR Aerial Survey (gs-pub.praha.eu/imgs/rest/services/ort/letecke_snimkovani)",
+      "url": "https://gs-pub.praha.eu/imgs/rest/services/ort/letecke_snimkovani",
+      "status": "rejected",
+      "reason": "2,229 rows are contemporary 2024 orthophotos (Datum snímkování: 8.6.2024) rather than historical pre-2005 photography (fails Gate 1)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "UConn MAGIC / Connecticut State Library CTDA Historic Aerials (1934 & 1965)",
+      "url": "https://magic.lib.uconn.edu/",
+      "status": "rejected",
+      "reason": "1934 (8,731) and 1965 (3,307) layers explicitly declare Rights_Statement 'IN COPYRIGHT' / 'IN COPYRIGHT - NON-COMMERCIAL USE PERMITTED' / 'All rights reserved' (fails Gate 3)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "URIEDC RIGIS Rhode Island Historic Aerials (1939–1997) & DORIS Upper Austria HistLuftbilder",
+      "url": "https://www.rigis.org/",
+      "status": "rejected",
+      "reason": "RIGIS links only to downloadable .sid.zip archives without a browser JPEG tier; DORIS Upper Austria (73,009 rows) exposes intranet-only paths (IMAGE_PATH_INTRANET / nicht vorhanden) with no public image URLs (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Museum of New Zealand Te Papa Tongarewa (DigitalNZ), Waukesha County WI & DCGIS Stitched Mosaics, GRAFCAN Canary Islands",
+      "url": "https://www.tepapa.govt.nz/",
+      "status": "rejected",
+      "reason": "Te Papa (110,339 geo) is predominantly biological/herbarium specimens (mosses/algae, fails Gate 1); Waukesha WI & DCGIS 1995/1999/2002 are 3-tile stitched county mosaics (<200 frames); GRAFCAN exposes WMS raster overlays only without catalog/WFS endpoints (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Europeana Top 18 Fresh Open Providers (NHM London, Skellefteå, Nationaal Archief, RBGE, Philatelic, BEIC, Estonian/Tallinn/Saaremaa/Järvamaa/Virumaa/Blekinge/Nord-Østerdalen/MNHN), Wikimedia Commons NYPL/Tropenmuseum/Nordiska/NAC/Finnish Heritage & Japan Search",
+      "url": "https://www.europeana.eu/",
+      "status": "rejected",
+      "reason": "24–100% single-centroid coordinate collapse, biological/museum-object specimens, 0/100 geolocated items on Commons institutional categories, or <=1 geolocated photo outside already-ingested Aomori on Japan Search (fails Gates 1 & 2)."
     }
   ]
 }

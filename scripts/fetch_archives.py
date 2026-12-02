@@ -11297,6 +11297,945 @@ def build_tekniskamuseet(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 68. North Dakota GIS Hub / USDA-FSA — Historical Aerial Photography (1957–1962)
+# ---------------------------------------------------------------------------
+ND_AERIALS_SRV = "https://ndgishub.nd.gov/arcgis/rest/services/Imagery/AerialImage_ND_19571962/ImageServer"
+_ND_ROLL_YEAR_RE = re.compile(r"^[A-Za-z]{2,4}(5[789]|6[012])(?:[_\-\s]|$)")
+
+
+def _ring_centroid_and_bbox(rings: list) -> tuple[float, float, str] | None:
+    xs = [float(pt[0]) for ring in rings for pt in ring if len(pt) >= 2]
+    ys = [float(pt[1]) for ring in rings for pt in ring if len(pt) >= 2]
+    if not xs or not ys:
+        return None
+    minx, maxx = min(xs), max(xs)
+    miny, maxy = min(ys), max(ys)
+    lat = round((miny + maxy) / 2.0, 5)
+    lng = round((minx + maxx) / 2.0, 5)
+    bbox = f"{minx:.5f},{miny:.5f},{maxx:.5f},{maxy:.5f}"
+    return lat, lng, bbox
+
+
+def build_ndaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[68/73] Building North Dakota GIS Hub / USDA-FSA — Historical Aerial Photography (1957–1962)...", flush=True)
+    cache_file = (raw_cache / "ndaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        offset = 0
+        page_size = 1000
+        while True:
+            # Query with where=1=1 (Category is unindexed on ND ImageServer) and filter Category==1 client-side
+            qparams = {
+                "where": "1=1",
+                "outFields": "OBJECTID,Name,Category",
+                "orderByFields": "OBJECTID ASC",
+                "resultOffset": str(offset),
+                "resultRecordCount": str(page_size),
+                "returnGeometry": "true",
+                "outSR": "4326",
+                "f": "json",
+            }
+            url = f"{ND_AERIALS_SRV}/query?{urllib.parse.urlencode(qparams)}"
+            data = None
+            last_err = None
+            for attempt in range(5):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if "error" in data:
+                        raise RuntimeError(str(data["error"]))
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.0 * (2**attempt))
+            if data is None:
+                raise RuntimeError(f"ND Aerials fetch failed at offset {offset}: {last_err}")
+            batch = data.get("features") or []
+            if not batch:
+                break
+            for f in batch:
+                a = f.get("attributes") or {}
+                if a.get("Category") != 1:
+                    continue
+                oid = a.get("OBJECTID")
+                rings = (f.get("geometry") or {}).get("rings") or []
+                if oid is None or not rings:
+                    continue
+                parsed = _ring_centroid_and_bbox(rings)
+                if not parsed:
+                    continue
+                lat, lng, bbox = parsed
+                rows.append(
+                    {
+                        "id": int(oid),
+                        "nm": clean_str(a.get("Name"), max_len=36),
+                        "lat": lat,
+                        "lng": lng,
+                        "bb": bbox,
+                    }
+                )
+            if len(rows) % 5000 < len(batch) or len(batch) < page_size:
+                print(f"    [ND Aerials] fetched {len(rows):,} primary frames (offset {offset + len(batch):,})...", flush=True)
+            if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                break
+            offset += len(batch)
+            time.sleep(0.05)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (45.85 <= lat <= 49.05 and -104.15 <= lng <= -96.45):
+            continue
+        nm = r.get("nm") or pid
+        m = _ND_ROLL_YEAR_RE.match(nm)
+        if m:
+            yr = 1900 + int(m.group(1))
+            yr_label = str(yr)
+        else:
+            yr = 1959
+            yr_label = "1957–1962"
+        title = clean_str(f"North Dakota Aerial {yr_label} — Frame {nm}", max_len=130)
+        notes = "North Dakota, USA · USDA-APFO 1:20,000 Vertical Aerial Survey · ND GIS Hub / State Water Commission (Public Domain)"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, yr_label, yr, notes, 1000, 1000, r["bb"], None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ndaerials",
+        "title": "North Dakota GIS Hub — USDA Historic Aerial Photography (1957–1962)",
+        "shortTitle": "North Dakota Aerials (1957–1962)",
+        "badge": "ND",
+        "city": "Bismarck, Fargo, Grand Forks, Minot, Badlands & Statewide North Dakota",
+        "sourceUrl": "https://www.gis.nd.gov/",
+        "publisher": "North Dakota GIS Hub / State Water Commission & USDA-APFO (Public Domain)",
+        "rights": (
+            "Statewide 1:20,000 panchromatic vertical aerial photography flown across North Dakota (1957–1962) by "
+            "the USDA Aerial Photography Field Office (APFO) and digitized in partnership with the North Dakota "
+            "State Water Commission and GIS Technical Committee (U.S. Federal Public Domain / Open State Data)."
+        ),
+        "center": [47.55, -100.45],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{ND_AERIALS_SRV}/{{id}}/thumbnail",
+                "preview": f"{ND_AERIALS_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+                "full": f"{ND_AERIALS_SRV}/{{id}}/image?bbox={{v}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+                "page": "https://www.gis.nd.gov/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 69. Delaware FirstMap — USDA Statewide Historic Aerial Photography (1937–1968)
+# ---------------------------------------------------------------------------
+DE_AERIALS_BASE = "https://imagery.firstmap.delaware.gov/imagery/rest/services/DE_Imagery"
+DE_AERIALS_YEARS = [1937, 1954, 1961, 1968]
+
+
+def _de_county_from_lat(lat: float) -> str:
+    if lat >= 39.28:
+        return "New Castle County"
+    if lat >= 38.82:
+        return "Kent County"
+    return "Sussex County"
+
+
+def build_delawareaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[69/73] Building Delaware FirstMap — USDA Historic Aerial Photography (1937–1968)...", flush=True)
+    cache_file = (raw_cache / "delawareaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for yr in DE_AERIALS_YEARS:
+            srv = f"{DE_AERIALS_BASE}/DE_Imagery_{yr}/ImageServer"
+            offset = 0
+            page_size = 1000
+            yr_count = 0
+            while True:
+                qparams = {
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name,Category",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": str(page_size),
+                    "returnGeometry": "true",
+                    "outSR": "4326",
+                    "f": "json",
+                }
+                url = f"{srv}/query?{urllib.parse.urlencode(qparams)}"
+                data = None
+                last_err = None
+                for attempt in range(5):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                        with urllib.request.urlopen(req, timeout=45) as resp:
+                            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                        if "error" in data:
+                            raise RuntimeError(str(data["error"]))
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        time.sleep(1.0 * (2**attempt))
+                if data is None:
+                    raise RuntimeError(f"DE Aerials {yr} fetch failed at offset {offset}: {last_err}")
+                batch = data.get("features") or []
+                if not batch:
+                    break
+                for f in batch:
+                    a = f.get("attributes") or {}
+                    oid = a.get("OBJECTID")
+                    rings = (f.get("geometry") or {}).get("rings") or []
+                    if oid is None or not rings:
+                        continue
+                    parsed = _ring_centroid_and_bbox(rings)
+                    if not parsed:
+                        continue
+                    lat, lng, bbox = parsed
+                    rows.append(
+                        {
+                            "yr": yr,
+                            "oid": int(oid),
+                            "nm": clean_str(a.get("Name"), max_len=36),
+                            "lat": lat,
+                            "lng": lng,
+                            "bb": bbox,
+                        }
+                    )
+                    yr_count += 1
+                if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(batch)
+                time.sleep(0.05)
+            print(f"    [DE Aerials] {yr}: {yr_count:,} orthophoto tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        yr = int(r["yr"])
+        oid = int(r["oid"])
+        pid = f"{yr}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (38.40 <= lat <= 39.88 and -75.85 <= lng <= -74.95):
+            continue
+        county = _de_county_from_lat(lat)
+        nm = r.get("nm") or f"Tile {oid}"
+        title = clean_str(f"Delaware {yr} Aerial — {county} ({nm})", max_len=135)
+        notes = f"{county}, Delaware, USA · {yr} USDA ASCS Panchromatic Aerial Survey · Delaware FirstMap (Public Domain)"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, f"y{yr}", None])
+
+    url_rules = {}
+    for yr in DE_AERIALS_YEARS:
+        srv = f"{DE_AERIALS_BASE}/DE_Imagery_{yr}/ImageServer"
+        url_rules[f"y{yr}"] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://firstmap.delaware.gov/",
+        }
+    url_rules["default"] = url_rules["y1937"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "delawareaerials",
+        "title": "Delaware FirstMap — USDA Statewide Historic Aerial Photography (1937–1968)",
+        "shortTitle": "Delaware Historic Aerials (1937–1968)",
+        "badge": "DE",
+        "city": "Wilmington, Dover, Newark, Lewes, Rehoboth & Statewide Delaware",
+        "sourceUrl": "https://firstmap.delaware.gov/",
+        "publisher": "Delaware FirstMap / USDA Agricultural Stabilization and Conservation Service (Public Domain)",
+        "rights": (
+            "Statewide 1937, 1954, 1961, and 1968 1-meter panchromatic historical aerial orthophotography flown by "
+            "the USDA Agricultural Stabilization and Conservation Service (ASCS) and published openly via Delaware "
+            "FirstMap (U.S. Federal Public Domain)."
+        ),
+        "center": [39.15, -75.48],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 70. Environment Canterbury (NZ) — Historic Flood & River Aerial Photography (1940s–2004)
+# ---------------------------------------------------------------------------
+ECAN_FLOOD_BASE = "https://gis.ecan.govt.nz/arcgis/rest/services/Public/Flood_Photos/MapServer"
+ECAN_FLOOD_PROXY = "https://apps.canterburymaps.govt.nz/FileHandler/proxy.ashx"
+_ECAN_FLOOD_SPLIT_RE = re.compile(
+    r"filename=\\+Historic_Flood_Imagery\\+([^\\&]+)\\+(?:Thumbnail|Display|Original)\\+([^&]+)",
+    re.I,
+)
+
+
+def _geom_centroid_xy(geom: dict) -> tuple[float, float] | None:
+    if not isinstance(geom, dict):
+        return None
+    if geom.get("x") is not None and geom.get("y") is not None:
+        return round(float(geom["y"]), 5), round(float(geom["x"]), 5)
+    pts = []
+    for key in ("paths", "rings"):
+        for seq in geom.get(key) or []:
+            for pt in seq:
+                if len(pt) >= 2:
+                    pts.append((float(pt[0]), float(pt[1])))
+    if not pts:
+        return None
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return round((min(ys) + max(ys)) / 2.0, 5), round((min(xs) + max(xs)) / 2.0, 5)
+
+
+def build_canterburyflood(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[70/73] Building Environment Canterbury (NZ) — Historic Flood & River Aerial Photography (1940s–2004)...", flush=True)
+    cache_file = (raw_cache / "canterburyflood_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for lid, ptype, prefix in [(3, "Oblique", "ob"), (4, "Vertical", "vt")]:
+            feats = _fetch_arcgis_layer_all(
+                f"{ECAN_FLOOD_BASE}/{lid}",
+                where="DATE_TAKEN < DATE '2005-01-01'",
+                out_fields="OBJECTID,PHOTO_ID,DATE_TAKEN,PHOTO_TYPE,DESCRIPTION,TAKEN_BY,DIRECTION,FLOOD_TYPE,CATCHMENT,THUMBNAIL,DISPLAY,ORIGINAL,LICENSE",
+                order_field="OBJECTID",
+                page_size=1000,
+                label=f"CanterburyFlood-{ptype}",
+            )
+            for f in feats:
+                a = f.get("attributes") or {}
+                oid = a.get("OBJECTID")
+                xy = _geom_centroid_xy(f.get("geometry") or {})
+                if oid is None or not xy:
+                    continue
+                lat, lng = xy
+                rows.append(
+                    {
+                        "pfx": prefix,
+                        "oid": int(oid),
+                        "pid": clean_str(a.get("PHOTO_ID"), max_len=24),
+                        "dt": a.get("DATE_TAKEN"),
+                        "pt": clean_str(a.get("PHOTO_TYPE"), max_len=24) or ptype,
+                        "desc": clean_str(a.get("DESCRIPTION"), max_len=165),
+                        "by": clean_str(a.get("TAKEN_BY"), max_len=60),
+                        "dir": clean_str(a.get("DIRECTION"), max_len=30),
+                        "ft": clean_str(a.get("FLOOD_TYPE"), max_len=45),
+                        "cat": clean_str(a.get("CATCHMENT"), max_len=55),
+                        "th": str(a.get("THUMBNAIL") or "").strip(),
+                        "dp": str(a.get("DISPLAY") or a.get("ORIGINAL") or "").strip(),
+                        "lic": str(a.get("LICENSE") or "").strip(),
+                        "lat": lat,
+                        "lng": lng,
+                    }
+                )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['pfx']}_{r['oid']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (-45.1 <= lat <= -41.8 and 169.5 <= lng <= 174.3):
+            continue
+        lic = (r.get("lic") or "").lower()
+        if lic and "creativecommons" not in lic and "cc" not in lic:
+            continue
+
+        dt_ms = r.get("dt")
+        if not isinstance(dt_ms, (int, float)):
+            continue
+        try:
+            dt_obj = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(
+                milliseconds=float(dt_ms)
+            )
+        except Exception:
+            continue
+        yr = dt_obj.year
+        if not (1925 <= yr <= 2004):
+            continue
+        dt_label = dt_obj.strftime("%Y-%m-%d")
+
+        th_url = r.get("th") or ""
+        dp_url = r.get("dp") or ""
+        if not dp_url:
+            continue
+        m_th = _ECAN_FLOOD_SPLIT_RE.search(th_url)
+        m_dp = _ECAN_FLOOD_SPLIT_RE.search(dp_url)
+        if m_th and m_dp and m_th.group(1) == m_dp.group(1) and m_th.group(2) == m_dp.group(2):
+            enc_dir = urllib.parse.quote(m_dp.group(1).strip(), safe="-_.()")
+            enc_fn = urllib.parse.quote(m_dp.group(2).strip(), safe="-_.()")
+            img_key = f"{enc_dir}|{enc_fn}"
+            rule_key = None
+        else:
+            # Fallback: preserve full encoded proxy query string for thumb|display
+            q_th = th_url.split("proxy.ashx?", 1)[1] if "proxy.ashx?" in th_url else ""
+            q_dp = dp_url.split("proxy.ashx?", 1)[1] if "proxy.ashx?" in dp_url else ""
+            if not q_dp:
+                continue
+            q_th = q_th or q_dp
+            enc_th = urllib.parse.quote(q_th, safe="=&:-_.()")
+            enc_dp = urllib.parse.quote(q_dp, safe="=&:-_.()")
+            img_key = f"{enc_th}|{enc_dp}"
+            rule_key = "raw"
+
+        desc = clean_str(r.get("desc"), max_len=145)
+        ptype = r.get("pt") or "Aerial"
+        cat = clean_str(r.get("cat"), max_len=50)
+        if desc:
+            title = desc
+        elif cat:
+            title = f"{cat} — Historic {ptype} Flood Photo ({yr})"
+        else:
+            title = f"Canterbury Historic {ptype} Flood Photo ({dt_label})"
+
+        notes_bits = ["Canterbury, New Zealand", f"{ptype} Flood Aerial"]
+        if cat and cat.lower() not in title.lower():
+            notes_bits.append(cat)
+        if r.get("ft"):
+            notes_bits.append(r["ft"])
+        if r.get("by"):
+            notes_bits.append(r["by"])
+        notes_bits.append("Environment Canterbury (CC BY 3.0 NZ)")
+        notes = clean_str(" · ".join(notes_bits), max_len=185)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, dt_label, yr, notes, 1200, 900, img_key, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "canterburyflood",
+        "title": "Environment Canterbury — Historic Flood & River Aerial Archive (1940s–2004)",
+        "shortTitle": "Canterbury Historic Flood Aerials (NZ)",
+        "badge": "ECFL",
+        "city": "Christchurch, Waimakariri, Rakaia, Selwyn, Waitaki & Canterbury, NZ",
+        "sourceUrl": "https://canterburymaps.govt.nz/",
+        "publisher": "Environment Canterbury Regional Council (CC BY 3.0 NZ)",
+        "rights": (
+            "Geolocated historical oblique and vertical flood and river aerial photographs across Canterbury, "
+            "South Island, New Zealand (1940s–2004), published by Environment Canterbury under Creative Commons "
+            "Attribution 3.0 New Zealand (CC BY 3.0 NZ)."
+        ),
+        "center": [-43.65, 171.9],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{ECAN_FLOOD_PROXY}?url=nothing&filename=%5CHistoric_Flood_Imagery%5C{{v0}}%5CThumbnail%5C{{v1}}",
+                "preview": f"{ECAN_FLOOD_PROXY}?url=nothing&filename=%5CHistoric_Flood_Imagery%5C{{v0}}%5CDisplay%5C{{v1}}&ccby=Environment%20Canterbury",
+                "full": f"{ECAN_FLOOD_PROXY}?url=nothing&filename=%5CHistoric_Flood_Imagery%5C{{v0}}%5CDisplay%5C{{v1}}&ccby=Environment%20Canterbury",
+                "page": "https://canterburymaps.govt.nz/",
+            },
+            "raw": {
+                "thumb": f"{ECAN_FLOOD_PROXY}?{{v0}}",
+                "preview": f"{ECAN_FLOOD_PROXY}?{{v1}}",
+                "full": f"{ECAN_FLOOD_PROXY}?{{v1}}",
+                "page": "https://canterburymaps.govt.nz/",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 71. Fairfax County, Virginia (Washington D.C. Metro) — Historic Aerials (1937–2004)
+# ---------------------------------------------------------------------------
+FAIRFAX_BASE = "https://www.fairfaxcounty.gov/gisimagery/rest/services/AerialPhotography"
+FAIRFAX_SERVICES = [
+    (1937, "Scanned1937AerialPhotography", "1937 Scanned Film"),
+    (1943, "Scanned1943AerialPhotography", "1943 Scanned Film"),
+    (1953, "Scanned1953AerialPhotography", "1953 Scanned Film"),
+    (1972, "Scanned1972AerialPhotography", "1972 Scanned Film"),
+    (1980, "Scanned1980AerialPhotography", "1980 Scanned Film"),
+    (1990, "Scanned1990AerialPhotography", "1990 Scanned Film"),
+    (1997, "1997AerialPhotography6inch", "1997 6-inch Aerial"),
+    (2002, "2002AerialPhotography1ft", "2002 1-ft Orthophoto"),
+    (2003, "2003AerialPhotography6in", "2003 6-inch Orthophoto"),
+    (2004, "2004AerialPhotography6inch", "2004 6-inch Orthophoto"),
+]
+
+
+def build_fairfaxaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[71/73] Building Fairfax County, Virginia (DC Metro) — Historic Aerial Photography (1937–2004)...", flush=True)
+    cache_file = (raw_cache / "fairfaxaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for yr, svc, label in FAIRFAX_SERVICES:
+            srv = f"{FAIRFAX_BASE}/{svc}/ImageServer"
+            offset = 0
+            page_size = 500
+            yr_count = 0
+            while True:
+                qparams = {
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name,Category",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": str(page_size),
+                    "returnGeometry": "true",
+                    "outSR": "4326",
+                    "f": "json",
+                }
+                url = f"{srv}/query?{urllib.parse.urlencode(qparams)}"
+                data = None
+                last_err = None
+                for attempt in range(5):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                        with urllib.request.urlopen(req, timeout=45) as resp:
+                            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                        if "error" in data:
+                            raise RuntimeError(str(data["error"]))
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        time.sleep(1.0 * (2**attempt))
+                if data is None:
+                    raise RuntimeError(f"Fairfax {yr} fetch failed at offset {offset}: {last_err}")
+                batch = data.get("features") or []
+                if not batch:
+                    break
+                for f in batch:
+                    a = f.get("attributes") or {}
+                    oid = a.get("OBJECTID")
+                    rings = (f.get("geometry") or {}).get("rings") or []
+                    if oid is None or not rings:
+                        continue
+                    parsed = _ring_centroid_and_bbox(rings)
+                    if not parsed:
+                        continue
+                    lat, lng, bbox = parsed
+                    rows.append(
+                        {
+                            "yr": yr,
+                            "lbl": label,
+                            "oid": int(oid),
+                            "nm": clean_str(a.get("Name"), max_len=45),
+                            "lat": lat,
+                            "lng": lng,
+                            "bb": bbox,
+                        }
+                    )
+                    yr_count += 1
+                if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(batch)
+                time.sleep(0.05)
+            print(f"    [Fairfax Aerials] {yr} ({svc}): {yr_count:,} frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        yr = int(r["yr"])
+        oid = int(r["oid"])
+        pid = f"{yr}_{oid}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (38.55 <= lat <= 39.12 and -77.60 <= lng <= -76.95):
+            continue
+        nm = r.get("nm") or f"Frame {oid}"
+        lbl = r.get("lbl") or f"{yr} Aerial"
+        title = clean_str(f"Fairfax County {yr} Aerial — {nm}", max_len=135)
+        notes = f"Fairfax County & Northern Virginia (Washington D.C. Metro), USA · {lbl} · Fairfax County GIS Open Data"
+        img_key = f"{oid}|{r['bb']}"
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1200, 1200, img_key, f"y{yr}", None])
+
+    url_rules = {}
+    for yr, svc, _ in FAIRFAX_SERVICES:
+        srv = f"{FAIRFAX_BASE}/{svc}/ImageServer"
+        url_rules[f"y{yr}"] = {
+            "thumb": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=360,360&format=jpg&f=image",
+            "preview": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/{{v0}}/image?bbox={{v1}}&bboxSR=4326&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.fairfaxcounty.gov/maps/historic-imagery-viewer",
+        }
+    url_rules["default"] = url_rules["y1937"]
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "fairfaxaerials",
+        "title": "Fairfax County GIS — Historic Aerial Photography (1937–2004)",
+        "shortTitle": "Fairfax County / DC Metro Aerials",
+        "badge": "FFX",
+        "city": "Fairfax, Tysons, Reston, McLean, Mount Vernon & Northern Virginia",
+        "sourceUrl": "https://www.fairfaxcounty.gov/maps/historic-imagery-viewer",
+        "publisher": "Fairfax County, Virginia — Geographic Information Systems (Open Public Data)",
+        "rights": (
+            "Geolocated historical scanned aerial film frames and orthophotos across Fairfax County and Northern "
+            "Virginia (Washington D.C. metro area) spanning 10 surveys from 1937 to 2004, published openly by "
+            "Fairfax County GIS."
+        ),
+        "center": [38.84, -77.27],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 72. Wisconsin Coastal Management Program — Great Lakes Oblique Shoreline Photos (1976 & 1978)
+# ---------------------------------------------------------------------------
+WI_SHORELINE_LAYER = (
+    "https://services3.arcgis.com/PwSEIra0zgvwmApz/arcgis/rest/services/"
+    "Wisconsin_Shoreline_Inventory_and_Oblique_Photo_Viewer__WCMP__WFL1/FeatureServer/1"
+)
+WI_SHORELINE_S3 = "https://web.s3.wisc.edu/shorelinephotos/1976_2007_inventories"
+_WI_FIPS_COUNTIES = {
+    "55003": "Ashland County",
+    "55007": "Bayfield County",
+    "55009": "Brown County",
+    "55029": "Door County",
+    "55031": "Douglas County",
+    "55051": "Iron County",
+    "55059": "Kenosha County",
+    "55061": "Kewaunee County",
+    "55071": "Manitowoc County",
+    "55075": "Marinette County",
+    "55079": "Milwaukee County",
+    "55083": "Oconto County",
+    "55089": "Ozaukee County",
+    "55101": "Racine County",
+    "55117": "Sheboygan County",
+}
+
+
+def build_wishoreline(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[72/73] Building Wisconsin Coastal Management Program — Great Lakes Oblique Shoreline Photos (1976 & 1978)...", flush=True)
+    cache_file = (raw_cache / "wishoreline_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        feats = _fetch_arcgis_layer_all(
+            WI_SHORELINE_LAYER,
+            where="Year <= 2004",
+            out_fields="OBJECTID_1,File_Name,Year,URL,URL_pop",
+            order_field="OBJECTID_1",
+            page_size=2000,
+            label="WIShoreline",
+        )
+        rows = []
+        for f in feats:
+            a = f.get("attributes") or {}
+            g = f.get("geometry") or {}
+            x, y = g.get("x"), g.get("y")
+            oid = a.get("OBJECTID_1")
+            if x is None or y is None or oid is None:
+                continue
+            rows.append(
+                {
+                    "id": int(oid),
+                    "fn": clean_str(a.get("File_Name"), max_len=80),
+                    "yr": a.get("Year"),
+                    "u": str(a.get("URL") or "").strip(),
+                    "up": str(a.get("URL_pop") or "").strip(),
+                    "lat": round(float(y), 5),
+                    "lng": round(float(x), 5),
+                }
+            )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = str(r["id"])
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (42.45 <= lat <= 47.20 and -92.30 <= lng <= -86.70):
+            continue
+        try:
+            yr = int(r["yr"])
+        except Exception:
+            continue
+        if not (1970 <= yr <= 2004):
+            continue
+        u = r.get("u") or ""
+        if "/LakeMichigan/1976/orig/" in u:
+            rule_key, lake = "lm76", "Lake Michigan"
+            base = u.rsplit("/orig/", 1)[1]
+        elif "/LakeSuperior/1976/orig/" in u:
+            rule_key, lake = "ls76", "Lake Superior"
+            base = u.rsplit("/orig/", 1)[1]
+        elif "/LakeSuperior/1978/orig/" in u:
+            rule_key, lake = "ls78", "Lake Superior"
+            base = u.rsplit("/orig/", 1)[1]
+        else:
+            continue
+        if not base.lower().endswith(".jpg"):
+            continue
+        stem = base[:-4]
+
+        # Build rich descriptive title from county FIPS or island filename
+        parts = stem.split("_")
+        county = _WI_FIPS_COUNTIES.get(parts[2], "") if len(parts) >= 3 else ""
+        if county:
+            seq = parts[-1]
+            title = f"{lake} Shoreline — {county}, WI ({yr}) #{seq}"
+        else:
+            # e.g. MadelineIsland_057 -> Madeline Island #057
+            pretty = re.sub(r"([a-z])([A-Z])", r"\1 \2", stem.replace("_", " #", 1).replace("_", " "))
+            title = clean_str(f"{lake} Shoreline — {pretty} ({yr})", max_len=135)
+        place = f"{county}, Wisconsin" if county else "Apostle Islands / Lake Superior, Wisconsin"
+        notes = f"{place} · {yr} Historic Oblique Shoreline Aerial · Wisconsin Coastal Management Program / NOAA / UW-Madison"
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, str(yr), yr, notes, 1489, 1000, stem, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "wishoreline",
+        "title": "Wisconsin Coastal Management Program — Great Lakes Oblique Shoreline Photos (1976 & 1978)",
+        "shortTitle": "Wisconsin Great Lakes Shoreline (1976–78)",
+        "badge": "WI",
+        "city": "Milwaukee, Door County, Apostle Islands, Sheboygan, Bayfield & Great Lakes WI",
+        "sourceUrl": "https://wisconsinshoreline.org/",
+        "publisher": "Wisconsin Coastal Management Program, NOAA Office for Coastal Management & UW-Madison",
+        "rights": (
+            "Geolocated 1976 and 1978 historic oblique coastal aerial photographs along Wisconsin's Lake Michigan "
+            "and Lake Superior shorelines, produced by the Wisconsin Coastal Management Program, Wisconsin DNR, "
+            "NOAA Office for Coastal Management, and University of Wisconsin–Madison."
+        ),
+        "center": [44.95, -89.2],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{WI_SHORELINE_S3}/LakeMichigan/1976/pop/{{v}}_pop.jpg",
+                "preview": f"{WI_SHORELINE_S3}/LakeMichigan/1976/orig/{{v}}.jpg",
+                "full": f"{WI_SHORELINE_S3}/LakeMichigan/1976/orig/{{v}}.jpg",
+                "page": "https://wisconsinshoreline.org/",
+            },
+            "lm76": {
+                "thumb": f"{WI_SHORELINE_S3}/LakeMichigan/1976/pop/{{v}}_pop.jpg",
+                "preview": f"{WI_SHORELINE_S3}/LakeMichigan/1976/orig/{{v}}.jpg",
+                "full": f"{WI_SHORELINE_S3}/LakeMichigan/1976/orig/{{v}}.jpg",
+                "page": "https://wisconsinshoreline.org/",
+            },
+            "ls76": {
+                "thumb": f"{WI_SHORELINE_S3}/LakeSuperior/1976/pop/{{v}}_pop.jpg",
+                "preview": f"{WI_SHORELINE_S3}/LakeSuperior/1976/orig/{{v}}.jpg",
+                "full": f"{WI_SHORELINE_S3}/LakeSuperior/1976/orig/{{v}}.jpg",
+                "page": "https://wisconsinshoreline.org/",
+            },
+            "ls78": {
+                "thumb": f"{WI_SHORELINE_S3}/LakeSuperior/1978/pop/{{v}}_pop.jpg",
+                "preview": f"{WI_SHORELINE_S3}/LakeSuperior/1978/orig/{{v}}.jpg",
+                "full": f"{WI_SHORELINE_S3}/LakeSuperior/1978/orig/{{v}}.jpg",
+                "page": "https://wisconsinshoreline.org/",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 73. Boston Public Library — James Fergusson Collection of Indian Architecture (1850s–1880s)
+# ---------------------------------------------------------------------------
+def build_fergussonindia(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[73/73] Building Boston Public Library — James Fergusson Collection of Indian Architecture (1850s–1880s)...", flush=True)
+    cache_file = (raw_cache / "fergussonindia_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        def fetch_ferg_page(page_num: int) -> dict:
+            qs = urllib.parse.urlencode(
+                [
+                    ("f[reuse_allowed_ssi][]", "no restrictions"),
+                    ("f[collection_name_ssim][]", "James Fergusson Collection of Photographs of Indian Architecture"),
+                    ("q", "subject_coordinates_geospatial:*"),
+                    ("per_page", "100"),
+                    ("page", str(page_num)),
+                ]
+            )
+            return _fetch_json_app(f"{DIGITALCOMMONWEALTH_SEARCH_URL}?{qs}", timeout=30)
+
+        def _slim_ferg(item: dict) -> dict | None:
+            a = item.get("attributes") or {}
+            eid = str(a.get("exemplary_image_ssi") or "").strip()
+            if not eid:
+                return None
+            lat, lng, place = _dc_parse_best_geo(a)
+            if lat is None or lng is None:
+                return None
+            names = a.get("name_tsim") or []
+            maker = clean_str(names[0], max_len=65) if names else ""
+            return {
+                "id": str(item.get("id") or "").strip(),
+                "eid": eid,
+                "t": clean_str(a.get("title_info_primary_tsi"), max_len=160),
+                "d": (a.get("date_tsim") or [None])[0],
+                "y": (a.get("date_start_dtsi") or ""),
+                "pl": clean_str(place, max_len=90),
+                "mk": maker,
+                "lat": lat,
+                "lng": lng,
+            }
+
+        first = fetch_ferg_page(1)
+        pages_info = (first.get("meta") or {}).get("pages") or {}
+        total_pages = int(pages_info.get("total_pages") or 1)
+        total_count = int(pages_info.get("total_count") or 0)
+        print(f"  [Fergusson India] {total_count:,} geolocated 19th-c. prints across {total_pages} pages", flush=True)
+
+        records = []
+        for item in first.get("data") or []:
+            slim = _slim_ferg(item)
+            if slim:
+                records.append(slim)
+
+        if total_pages > 1:
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                futs = {ex.submit(fetch_ferg_page, p): p for p in range(2, total_pages + 1)}
+                for fut in as_completed(futs):
+                    res = fut.result()
+                    for item in res.get("data") or []:
+                        slim = _slim_ferg(item)
+                        if slim:
+                            records.append(slim)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        raw_id = str(r.get("id") or "").strip()
+        raw_eid = str(r.get("eid") or "").strip()
+        if not raw_id or not raw_eid:
+            continue
+        pid = raw_id.replace("commonwealth:", "")
+        eid = raw_eid.replace("commonwealth:", "")
+        if not pid or not eid or pid in seen:
+            continue
+        lat, lng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+        # Keep South/Southeast Asian sites and skip coarse integer-only country centroids (e.g. 20.0, 77.0 India)
+        if not (5.0 <= lat <= 37.5 and 65.0 <= lng <= 108.0):
+            continue
+        if abs(lat - round(lat)) < 1e-4 and abs(lng - round(lng)) < 1e-4:
+            continue
+
+        raw_d = clean_str(r.get("d"), max_len=36)
+        raw_y = clean_str(r.get("y"), max_len=16)
+        yr = extract_year(raw_y) or extract_year(raw_d)
+        if yr is not None and yr > 1940:
+            continue
+        if yr is not None and yr < 1840:
+            yr = None
+        if raw_d:
+            year_label = raw_d.strip("[]")
+        elif yr:
+            year_label = str(yr)
+        else:
+            year_label = "ca. 1850–1886"
+
+        title = clean_str(r.get("t"), max_len=155) or f"Indian Architecture Print ({pid})"
+        place = clean_str(r.get("pl"), max_len=85)
+        maker = clean_str(r.get("mk"), max_len=60)
+        notes_bits = [p for p in (place, maker, "James Fergusson Collection · Boston Public Library (Public Domain)") if p]
+        notes = clean_str(" · ".join(notes_bits), max_len=185)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, yr, notes, 1400, 1100, eid, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "fergussonindia",
+        "title": "Boston Public Library — James Fergusson Collection of Indian Architecture (1850s–1880s)",
+        "shortTitle": "Fergusson Indian Architecture (1850s–80s)",
+        "badge": "IND",
+        "city": "Ellora, Ajanta, Bhubaneswar, Mahabalipuram, Delhi, Agra, Hampi & India",
+        "sourceUrl": "https://www.digitalcommonwealth.org/collections/commonwealth:0c486p88k",
+        "publisher": "Boston Public Library — Fine Arts Department (via Digital Commonwealth IIIF)",
+        "rights": (
+            "19th-century albumen photographs of historic rock-cut caves, temples, mosques, forts, and monuments "
+            "across India and South Asia (1850s–1880s) assembled by architectural historian James Fergusson and "
+            "preserved at the Boston Public Library under No Known Copyright Restrictions / Public Domain."
+        ),
+        "center": [21.5, 78.5],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://iiif.digitalcommonwealth.org/iiif/2/commonwealth:{v}/full/400,/0/default.jpg",
+                "preview": "https://iiif.digitalcommonwealth.org/iiif/2/commonwealth:{v}/full/800,/0/default.jpg",
+                "full": "https://iiif.digitalcommonwealth.org/iiif/2/commonwealth:{v}/full/1400,/0/default.jpg",
+                "page": "https://www.digitalcommonwealth.org/search/commonwealth:{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -11365,6 +12304,12 @@ BUILDERS = {
     "basqueaerials": build_basqueaerials,
     "brucksohn": build_brucksohn,
     "tekniskamuseet": build_tekniskamuseet,
+    "ndaerials": build_ndaerials,
+    "delawareaerials": build_delawareaerials,
+    "canterburyflood": build_canterburyflood,
+    "fairfaxaerials": build_fairfaxaerials,
+    "wishoreline": build_wishoreline,
+    "fergussonindia": build_fergussonindia,
 }
 
 

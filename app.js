@@ -86,6 +86,12 @@
     basqueaerials: { label: "Basque Country (geoEuskadi) — Fototeca Digital Aerials (1942–2004)", center: { lat: 43.05, lng: -2.62 }, zoom: 9 },
     brucksohn: { label: "Brück & Sohn Kunstverlag — Central Europe Postcards (1897–1989)", center: { lat: 51.1, lng: 13.45 }, zoom: 7 },
     tekniskamuseet: { label: "Tekniska museet — Swedish Science & Industry Archive (1870s–2004)", center: { lat: 59.33, lng: 16.5 }, zoom: 5 },
+    ndaerials: { label: "North Dakota GIS Hub — USDA Historic Aerials (1957–1962)", center: { lat: 47.55, lng: -100.45 }, zoom: 7 },
+    delawareaerials: { label: "Delaware FirstMap — USDA Historic Aerials (1937–1968)", center: { lat: 39.15, lng: -75.48 }, zoom: 9 },
+    canterburyflood: { label: "Environment Canterbury — Historic Flood & River Aerials (1940s–2004)", center: { lat: -43.65, lng: 171.9 }, zoom: 8 },
+    fairfaxaerials: { label: "Fairfax County GIS — Historic Aerial Photography (1937–2004)", center: { lat: 38.84, lng: -77.27 }, zoom: 10 },
+    wishoreline: { label: "Wisconsin Great Lakes Oblique Shoreline Photos (1976 & 1978)", center: { lat: 44.95, lng: -89.2 }, zoom: 7 },
+    fergussonindia: { label: "Boston Public Library — Fergusson Indian Architecture (1850s–1880s)", center: { lat: 21.5, lng: 78.5 }, zoom: 5 },
   };
 
   const PIN_COLORS = {
@@ -157,6 +163,12 @@
     basqueaerials: { background: "#a61d24", borderColor: "#78141a", glyphColor: "#fff" },
     brucksohn: { background: "#183b94", borderColor: "#102866", glyphColor: "#fff" },
     tekniskamuseet: { background: "#a36014", borderColor: "#73420c", glyphColor: "#fff" },
+    ndaerials: { background: "#8f6713", borderColor: "#63460b", glyphColor: "#fff" },
+    delawareaerials: { background: "#176897", borderColor: "#0f496b", glyphColor: "#fff" },
+    canterburyflood: { background: "#127687", borderColor: "#0c525e", glyphColor: "#fff" },
+    fairfaxaerials: { background: "#217739", borderColor: "#165227", glyphColor: "#fff" },
+    wishoreline: { background: "#1258a6", borderColor: "#0c3d75", glyphColor: "#fff" },
+    fergussonindia: { background: "#ad3815", borderColor: "#7a260d", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -259,7 +271,13 @@
           this._col === "tichnorpostcards" ||
           this._col === "basqueaerials" ||
           this._col === "brucksohn" ||
-          this._col === "tekniskamuseet") &&
+          this._col === "tekniskamuseet" ||
+          this._col === "ndaerials" ||
+          this._col === "delawareaerials" ||
+          this._col === "canterburyflood" ||
+          this._col === "fairfaxaerials" ||
+          this._col === "wishoreline" ||
+          this._col === "fergussonindia") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -371,6 +389,12 @@
       case "basqueaerials": return "geoEuskadi Fototeca";
       case "brucksohn": return "Brück & Sohn / Commons";
       case "tekniskamuseet": return "Tekniska museet / Commons";
+      case "ndaerials": return "North Dakota GIS Hub";
+      case "delawareaerials": return "Delaware FirstMap";
+      case "canterburyflood": return "Canterbury Maps (ECan)";
+      case "fairfaxaerials": return "Fairfax County Historic Imagery";
+      case "wishoreline": return "Wisconsin Shoreline Viewer";
+      case "fergussonindia": return "Boston Public Library / DC";
       default: return "Library Record";
     }
   }
@@ -1295,7 +1319,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201k");
+      const resp = await fetch("data/archives/manifest.json?v=20261201l");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1314,7 +1338,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201k`);
+            const r = await fetch(`${entry.file}?v=20261201l`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
