@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T16:46:11Z",
-  "totalGeolocated": 1952417,
-  "totalLocations": 1181702,
+  "generatedAt": "2026-12-02T18:49:54Z",
+  "totalGeolocated": 1981717,
+  "totalLocations": 1204995,
   "archives": [
     {
       "slug": "oldsf",
@@ -2054,6 +2054,294 @@
       "geolocatedCount": 3196,
       "uniqueLocationCount": 1753,
       "sizeBytes": 1028888
+    },
+    {
+      "slug": "lavalquebec",
+      "file": "data/archives/lavalquebec.json",
+      "title": "Universit\u00e9 Laval Library \u2014 Historic Qu\u00e9bec Architecture & Heritage (1880s\u20132004)",
+      "shortTitle": "Universit\u00e9 Laval Qu\u00e9bec Heritage",
+      "badge": "LAV",
+      "city": "Qu\u00e9bec City, Montr\u00e9al, Charlevoix, Rimouski, Trois-Rivi\u00e8res, Caniapiscau & Qu\u00e9bec, Canada",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_en_art_et_architecture_du_Qu%C3%A9bec_collection",
+      "center": [
+        46.81,
+        -71.22
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 4989,
+      "geolocatedCount": 4392,
+      "uniqueLocationCount": 1741,
+      "sizeBytes": 1677766
+    },
+    {
+      "slug": "trondheimarchives",
+      "file": "data/archives/trondheimarchives.json",
+      "title": "Trondheim Municipal Archives \u2014 Historic Trondheim Streetscapes (1870s\u20132004)",
+      "shortTitle": "Trondheim Municipal Archives",
+      "badge": "TRD",
+      "city": "Trondheim, Bakklandet, Midtbyen, Nidaros, Lade & Tr\u00f8ndelag, Norway",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_The_Municipal_Archives_of_Trondheim",
+      "center": [
+        63.4305,
+        10.3951
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 2192,
+      "geolocatedCount": 1552,
+      "uniqueLocationCount": 1113,
+      "sizeBytes": 361676
+    },
+    {
+      "slug": "catalunyadigital",
+      "file": "data/archives/catalunyadigital.json",
+      "title": "Mem\u00f2ria Digital de Catalunya \u2014 Historic Catalonia Photography (1870s\u20132004)",
+      "shortTitle": "Mem\u00f2ria Digital de Catalunya",
+      "badge": "CAT",
+      "city": "Barcelona, Girona, Tarragona, Montserrat, Pyrenees & Historic Catalonia, Spain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Mem%C3%B2ria_Digital_de_Catalunya",
+      "center": [
+        41.65,
+        1.85
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 1660,
+      "geolocatedCount": 1649,
+      "uniqueLocationCount": 1166,
+      "sizeBytes": 478086
+    },
+    {
+      "slug": "uknationalarchives",
+      "file": "data/archives/uknationalarchives.json",
+      "title": "The National Archives (UK) \u2014 Africa, Caribbean & Commonwealth Archive (1860s\u20131960s)",
+      "shortTitle": "UK National Archives (CO 1069)",
+      "badge": "TNA",
+      "city": "Kenya, Nigeria, Ghana, Tanzania, Malawi, South Africa, Jamaica, Hong Kong & Commonwealth",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_in_the_National_Archives_(United_Kingdom)",
+      "center": [
+        4.0,
+        20.0
+      ],
+      "zoom": 3,
+      "totalCatalogPhotos": 1408,
+      "geolocatedCount": 1393,
+      "uniqueLocationCount": 335,
+      "sizeBytes": 300098
+    },
+    {
+      "slug": "hastingsontario",
+      "file": "data/archives/hastingsontario.json",
+      "title": "Community Archives of Belleville & Hastings County \u2014 Historic Ontario (1870s\u20132004)",
+      "shortTitle": "Belleville & Hastings County Archives",
+      "badge": "BEL",
+      "city": "Belleville, Trenton, Tweed, Madoc, Bancroft, Peterborough & Eastern Ontario, Canada",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Media_from_Community_Archives_of_Belleville_and_Hastings_County",
+      "center": [
+        44.22,
+        -77.4
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 1266,
+      "geolocatedCount": 929,
+      "uniqueLocationCount": 661,
+      "sizeBytes": 280595
+    },
+    {
+      "slug": "nasjonalbibno",
+      "file": "data/archives/nasjonalbibno.json",
+      "title": "National Library of Norway (Nasjonalbiblioteket) \u2014 Historic Norway (1870s\u20131990s)",
+      "shortTitle": "National Library of Norway",
+      "badge": "NBNO",
+      "city": "Oslo, Bergen, Lillehammer, Lofoten, Troms\u00f8, Fjords & Nationwide Norway",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Nasjonalbiblioteket",
+      "center": [
+        61.5,
+        9.5
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 885,
+      "geolocatedCount": 694,
+      "uniqueLocationCount": 594,
+      "sizeBytes": 179899
+    },
+    {
+      "slug": "linzamrhein",
+      "file": "data/archives/linzamrhein.json",
+      "title": "Stadtarchiv Linz am Rhein \u2014 Historic Middle Rhine Photography (1880s\u20132004)",
+      "shortTitle": "Stadtarchiv Linz am Rhein",
+      "badge": "LINZ",
+      "city": "Linz am Rhein, Remagen, Bonn, Koblenz & Middle Rhine Valley, Germany",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Stadtarchiv_Linz_am_Rhein",
+      "center": [
+        50.566,
+        7.281
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 872,
+      "geolocatedCount": 455,
+      "uniqueLocationCount": 95,
+      "sizeBytes": 104747
+    },
+    {
+      "slug": "banqquebec",
+      "file": "data/archives/banqquebec.json",
+      "title": "Biblioth\u00e8que et Archives nationales du Qu\u00e9bec (BAnQ) \u2014 Historic Qu\u00e9bec (1860s\u20132004)",
+      "shortTitle": "BAnQ Qu\u00e9bec Archives",
+      "badge": "BANQ",
+      "city": "Montr\u00e9al, Qu\u00e9bec City, Laurentians, Eastern Townships & Qu\u00e9bec, Canada",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_et_Archives_nationales_du_Qu%C3%A9bec",
+      "center": [
+        45.51,
+        -73.56
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 519,
+      "geolocatedCount": 413,
+      "uniqueLocationCount": 330,
+      "sizeBytes": 100319
+    },
+    {
+      "slug": "alkmaararchief",
+      "file": "data/archives/alkmaararchief.json",
+      "title": "Regionaal Archief Alkmaar \u2014 Historic North Holland Photography (1870s\u20132004)",
+      "shortTitle": "Regionaal Archief Alkmaar",
+      "badge": "ALK",
+      "city": "Alkmaar, Bergen aan Zee, Heerhugowaard, Schagen, Den Helder & North Holland, Netherlands",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Media_from_Regionaal_Archief_Alkmaar",
+      "center": [
+        52.632,
+        4.748
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 604,
+      "geolocatedCount": 423,
+      "uniqueLocationCount": 230,
+      "sizeBytes": 89343
+    },
+    {
+      "slug": "uwlibraries",
+      "file": "data/archives/uwlibraries.json",
+      "title": "University of Washington Libraries \u2014 Historic Pacific Northwest (1870s\u20132004)",
+      "shortTitle": "UW Libraries Pacific Northwest",
+      "badge": "UW",
+      "city": "Seattle, Mount Rainier, Olympic Peninsula, Puget Sound, Washington & Alaska",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_by_University_of_Washington_Libraries_Digital_Collections",
+      "center": [
+        47.61,
+        -122.33
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 365,
+      "geolocatedCount": 283,
+      "uniqueLocationCount": 211,
+      "sizeBytes": 86240
+    },
+    {
+      "slug": "maineolibrary",
+      "file": "data/archives/maineolibrary.json",
+      "title": "Maine GeoLibrary \u2014 Coastal & Regional Historic Orthophotos (1982\u20132004)",
+      "shortTitle": "Maine GeoLibrary Orthophotos (1982\u20132004)",
+      "badge": "ME82",
+      "city": "Portland, Casco Bay, Bar Harbor/Acadia, Baxter State Park, Bangor, Lewiston/Auburn & Maine Coast",
+      "sourceUrl": "https://www.maine.gov/geolib/",
+      "center": [
+        44.25,
+        -69.65
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 7242,
+      "geolocatedCount": 7182,
+      "uniqueLocationCount": 7182,
+      "sizeBytes": 2174846
+    },
+    {
+      "slug": "baltimoreaerials",
+      "file": "data/archives/baltimoreaerials.json",
+      "title": "Baltimore County GIS \u2014 Historic Aerial Photography (1938\u20132001)",
+      "shortTitle": "Baltimore County MD Aerials (1938\u20132001)",
+      "badge": "BALT",
+      "city": "Towson, Dundalk, Catonsville, Owings Mills, Hunt Valley & Baltimore County, Maryland",
+      "sourceUrl": "https://bcgisimagery.baltimorecountymd.gov/arcgis/rest/services",
+      "center": [
+        39.42,
+        -76.62
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 4100,
+      "geolocatedCount": 4100,
+      "uniqueLocationCount": 4062,
+      "sizeBytes": 1342510
+    },
+    {
+      "slug": "austinaerials",
+      "file": "data/archives/austinaerials.json",
+      "title": "City of Austin GIS \u2014 Historic Aerial Photography (1940\u20132003)",
+      "shortTitle": "Austin TX Historic Aerials (1940\u20132003)",
+      "badge": "ATX",
+      "city": "Downtown Austin, UT Austin, Lady Bird Lake, Zilker, Lake Austin & Travis County, Texas",
+      "sourceUrl": "https://maps.austintexas.gov/image/rest/services/AerialMosaics",
+      "center": [
+        30.28,
+        -97.74
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 3766,
+      "geolocatedCount": 3629,
+      "uniqueLocationCount": 3428,
+      "sizeBytes": 1078828
+    },
+    {
+      "slug": "buncombeaerials",
+      "file": "data/archives/buncombeaerials.json",
+      "title": "Buncombe County GIS \u2014 Asheville & Blue Ridge Historic Aerials (1982\u20131998)",
+      "shortTitle": "Asheville & Buncombe Co. Aerials (1982\u20131998)",
+      "badge": "AVL",
+      "city": "Asheville, Biltmore Estate, Black Mountain, Weaverville & Blue Ridge Mountains, NC",
+      "sourceUrl": "https://gis.buncombecounty.org/arcgis/rest/services",
+      "center": [
+        35.6,
+        -82.55
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1537,
+      "geolocatedCount": 1532,
+      "uniqueLocationCount": 1472,
+      "sizeBytes": 476839
+    },
+    {
+      "slug": "yukonaerials",
+      "file": "data/archives/yukonaerials.json",
+      "title": "Government of Yukon Geomatics \u2014 Historic Sub-Arctic Aerials (1987\u20132004)",
+      "shortTitle": "Yukon Historic Aerials (1987\u20132004)",
+      "badge": "YK",
+      "city": "Whitehorse, Dawson City, Klondike, Kluane, Watson Lake & Yukon Territory, Canada",
+      "sourceUrl": "https://geomaticsyukon.ca/",
+      "center": [
+        61.5,
+        -135.5
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 380,
+      "geolocatedCount": 365,
+      "uniqueLocationCount": 364,
+      "sizeBytes": 117497
+    },
+    {
+      "slug": "sonomaaerials",
+      "file": "data/archives/sonomaaerials.json",
+      "title": "Sonoma County GIS \u2014 Wine Country & Coast Historic Aerials (1993 & 2004)",
+      "shortTitle": "Sonoma County CA Aerials (1993\u20132004)",
+      "badge": "SON",
+      "city": "Santa Rosa, Sonoma Valley, Petaluma, Healdsburg, Russian River & Bodega Bay, California",
+      "sourceUrl": "https://socogis.sonomacounty.ca.gov/image/rest/services/Rasters",
+      "center": [
+        38.48,
+        -122.82
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 322,
+      "geolocatedCount": 309,
+      "uniqueLocationCount": 309,
+      "sizeBytes": 99971
     }
   ]
 }

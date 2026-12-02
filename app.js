@@ -133,6 +133,22 @@
     willcountyil: { label: "Will County GIS — South Chicagoland Historic Aerials (1975–1995)", center: { lat: 41.45, lng: -87.98 }, zoom: 10 },
     slnsw: { label: "State Library of New South Wales — Historic Sydney & NSW Photography (1845–2004)", center: { lat: -33.86, lng: 151.20 }, zoom: 9 },
     orleansarchives: { label: "Orléans Métropole Archives — WWII Orléans Photography (1940–1944)", center: { lat: 47.902, lng: 1.906 }, zoom: 13 },
+    lavalquebec: { label: "Université Laval Library — Historic Québec Architecture & Heritage (1880s–2004)", center: { lat: 46.81, lng: -71.22 }, zoom: 7 },
+    trondheimarchives: { label: "Trondheim Municipal Archives — Historic Trondheim Streetscapes (1870s–2004)", center: { lat: 63.4305, lng: 10.3951 }, zoom: 12 },
+    catalunyadigital: { label: "Memòria Digital de Catalunya — Historic Catalonia Photography (1870s–2004)", center: { lat: 41.65, lng: 1.85 }, zoom: 8 },
+    uknationalarchives: { label: "The National Archives (UK) — Africa, Caribbean & Commonwealth (CO 1069)", center: { lat: 4.0, lng: 20.0 }, zoom: 3 },
+    hastingsontario: { label: "Community Archives of Belleville & Hastings County — Historic Ontario (1870s–2004)", center: { lat: 44.22, lng: -77.40 }, zoom: 9 },
+    nasjonalbibno: { label: "National Library of Norway (Nasjonalbiblioteket) — Historic Norway (1870s–1990s)", center: { lat: 61.5, lng: 9.5 }, zoom: 6 },
+    linzamrhein: { label: "Stadtarchiv Linz am Rhein — Historic Middle Rhine Photography (1880s–2004)", center: { lat: 50.566, lng: 7.281 }, zoom: 12 },
+    banqquebec: { label: "Bibliothèque et Archives nationales du Québec (BAnQ) — Historic Québec (1860s–2004)", center: { lat: 45.51, lng: -73.56 }, zoom: 8 },
+    alkmaararchief: { label: "Regionaal Archief Alkmaar — Historic North Holland Photography (1870s–2004)", center: { lat: 52.632, lng: 4.748 }, zoom: 11 },
+    uwlibraries: { label: "University of Washington Libraries — Historic Pacific Northwest (1870s–2004)", center: { lat: 47.61, lng: -122.33 }, zoom: 8 },
+    maineolibrary: { label: "Maine GeoLibrary — Coastal & Regional Historic Orthophotos (1982–2004)", center: { lat: 44.25, lng: -69.65 }, zoom: 7 },
+    baltimoreaerials: { label: "Baltimore County GIS — Historic Aerial Photography (1938–2001)", center: { lat: 39.42, lng: -76.62 }, zoom: 10 },
+    austinaerials: { label: "City of Austin GIS — Historic Aerial Photography (1940–2003)", center: { lat: 30.28, lng: -97.74 }, zoom: 10 },
+    buncombeaerials: { label: "Buncombe County GIS — Asheville & Blue Ridge Historic Aerials (1982–1998)", center: { lat: 35.60, lng: -82.55 }, zoom: 10 },
+    yukonaerials: { label: "Government of Yukon Geomatics — Historic Sub-Arctic Aerials (1987–2004)", center: { lat: 61.5, lng: -135.5 }, zoom: 6 },
+    sonomaaerials: { label: "Sonoma County GIS — Wine Country & Coast Historic Aerials (1993 & 2004)", center: { lat: 38.48, lng: -122.82 }, zoom: 10 },
   };
 
   const PIN_COLORS = {
@@ -251,6 +267,22 @@
     willcountyil: { background: "#3c7a1f", borderColor: "#285414", glyphColor: "#fff" },
     slnsw: { background: "#126d99", borderColor: "#0b4a69", glyphColor: "#fff" },
     orleansarchives: { background: "#1f3fa3", borderColor: "#142a70", glyphColor: "#fff" },
+    lavalquebec: { background: "#164da3", borderColor: "#0e3470", glyphColor: "#fff" },
+    trondheimarchives: { background: "#a61b2d", borderColor: "#73121e", glyphColor: "#fff" },
+    catalunyadigital: { background: "#a66312", borderColor: "#73440c", glyphColor: "#fff" },
+    uknationalarchives: { background: "#3827a6", borderColor: "#251a70", glyphColor: "#fff" },
+    hastingsontario: { background: "#147a66", borderColor: "#0c5244", glyphColor: "#fff" },
+    nasjonalbibno: { background: "#166497", borderColor: "#0e4366", glyphColor: "#fff" },
+    linzamrhein: { background: "#9c1d4b", borderColor: "#6b1333", glyphColor: "#fff" },
+    banqquebec: { background: "#1f3fa8", borderColor: "#142a73", glyphColor: "#fff" },
+    alkmaararchief: { background: "#b04b12", borderColor: "#7a330c", glyphColor: "#fff" },
+    uwlibraries: { background: "#622ba3", borderColor: "#421d70", glyphColor: "#fff" },
+    maineolibrary: { background: "#167848", borderColor: "#0e5231", glyphColor: "#fff" },
+    baltimoreaerials: { background: "#a35516", borderColor: "#703a0e", glyphColor: "#fff" },
+    austinaerials: { background: "#a34014", borderColor: "#702b0d", glyphColor: "#fff" },
+    buncombeaerials: { background: "#235e94", borderColor: "#173f66", glyphColor: "#fff" },
+    yukonaerials: { background: "#13758f", borderColor: "#0c4f61", glyphColor: "#fff" },
+    sonomaaerials: { background: "#942366", borderColor: "#661746", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -400,7 +432,23 @@
           this._col === "uvaalbemarle" ||
           this._col === "willcountyil" ||
           this._col === "slnsw" ||
-          this._col === "orleansarchives") &&
+          this._col === "orleansarchives" ||
+          this._col === "lavalquebec" ||
+          this._col === "trondheimarchives" ||
+          this._col === "catalunyadigital" ||
+          this._col === "uknationalarchives" ||
+          this._col === "hastingsontario" ||
+          this._col === "nasjonalbibno" ||
+          this._col === "linzamrhein" ||
+          this._col === "banqquebec" ||
+          this._col === "alkmaararchief" ||
+          this._col === "uwlibraries" ||
+          this._col === "maineolibrary" ||
+          this._col === "baltimoreaerials" ||
+          this._col === "austinaerials" ||
+          this._col === "buncombeaerials" ||
+          this._col === "yukonaerials" ||
+          this._col === "sonomaaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -559,6 +607,22 @@
       case "willcountyil": return "Will County IL GIS";
       case "slnsw": return "State Library of NSW / Commons";
       case "orleansarchives": return "Archives d’Orléans Métropole";
+      case "lavalquebec": return "Université Laval Library / Commons";
+      case "trondheimarchives": return "Trondheim byarkiv / Commons";
+      case "catalunyadigital": return "Memòria Digital de Catalunya";
+      case "uknationalarchives": return "The National Archives (UK)";
+      case "hastingsontario": return "Belleville & Hastings Archives";
+      case "nasjonalbibno": return "Nasjonalbiblioteket (Norway)";
+      case "linzamrhein": return "Stadtarchiv Linz am Rhein";
+      case "banqquebec": return "BAnQ Québec / Commons";
+      case "alkmaararchief": return "Regionaal Archief Alkmaar";
+      case "uwlibraries": return "UW Libraries / Commons";
+      case "maineolibrary": return "Maine GeoLibrary GIS";
+      case "baltimoreaerials": return "Baltimore County MD GIS";
+      case "austinaerials": return "City of Austin Open GIS";
+      case "buncombeaerials": return "Buncombe County NC GIS";
+      case "yukonaerials": return "Government of Yukon Geomatics";
+      case "sonomaaerials": return "Sonoma County CA GIS";
       default: return "Library Record";
     }
   }
@@ -1483,7 +1547,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261201p");
+      const resp = await fetch("data/archives/manifest.json?v=20261202a");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1502,7 +1566,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261201p`);
+            const r = await fetch(`${entry.file}?v=20261202a`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

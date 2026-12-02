@@ -16340,6 +16340,1225 @@ def build_stlouismn1939(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# Reusable Wikimedia Commons GLAM street-level historical archive builder
+# ---------------------------------------------------------------------------
+_GLAM_NONPHOTO_RE = re.compile(
+    r"\b(?:painting|watercolour|watercolor|engraving|lithograph|etching|woodcut|"
+    r"sketch|drawing|blueprint|floor\s*plan|site\s*plan|survey\s*plan|map\s+of|cadastral|"
+    r"coat\s+of\s+arms|crest|logo|herbarium|specimen|microscope|scan-a-thon|"
+    r"edit-a-thon|wikiproject|wikimeetup|manuscript|charter|title\s+page|"
+    r"book\s+cover|poster|advertisement|diagram|chart|medal|coin\s+obverse|"
+    r"stained\s+glass\s+detail|anatomical\s+pathology|botanical\s+collection|"
+    r"portrait\s+of\s+a\s+painting|grafik|zeichnung|kupferstich|holzschnitt|gem[aä]lde|"
+    r"tekening|prent|gravure|aquarel(?:le)?|schilderij|dessin|estampe|peinture|croquis)\b",
+    re.I,
+)
+_GLAM_FLICKR_ID_RE = re.compile(r"\s*\(\d{6,13}\)\s*$")
+_GLAM_DESC_DATE_RE = re.compile(
+    r"(?:Dato\s*/\s*Date|Datering|Date\s+d['’]origine|Date\s+de\s+cr[eé]ation|Date|Dato|Fecha|Data)\s*[:=]\s*([^\n|<]{2,48})",
+    re.I,
+)
+
+
+def _existing_commons_keys(out_dir: Path, exclude_slug: str) -> tuple[set[str], set[str]]:
+    """Collect existing Wikimedia Commons pageids and image keys from prior archives for 0% overlap."""
+    pids: set[str] = set()
+    imgs: set[str] = set()
+    if not out_dir.exists():
+        return pids, imgs
+    for fp in sorted(out_dir.glob("*.json")):
+        if fp.stem in (exclude_slug, "manifest", "discovery_log"):
+            continue
+        try:
+            head = fp.read_text(encoding="utf-8", errors="ignore")[:2500]
+            if "commons.wikimedia.org" not in head and "upload.wikimedia.org" not in head and "thumb.wikimedia.org" not in head:
+                continue
+            d = json.loads(fp.read_text(encoding="utf-8"))
+            for _, _, items in d.get("locations", []):
+                for row in items:
+                    pids.add(str(row[0]))
+                    if len(row) > 7 and row[7]:
+                        imgs.add(str(row[7]))
+        except Exception:
+            continue
+    return pids, imgs
+
+
+def _build_commons_glam_archive(
+    *,
+    out_dir: Path,
+    raw_cache: Path | None,
+    idx_label: str,
+    slug: str,
+    title: str,
+    short_title: str,
+    badge: str,
+    city: str,
+    source_url: str,
+    publisher: str,
+    rights: str,
+    center: list[float],
+    zoom: int,
+    queries: list[tuple[str, int]],
+    place_fn,
+    institution_label: str,
+    title_clean_fn=None,
+    exclude_centroids: list[tuple[float, float, float]] | None = None,
+    prefer_desc_date: bool = False,
+    allow_undated_match_re: re.Pattern | None = None,
+    undated_label: str = "Historical",
+    extra_nonphoto_re: re.Pattern | None = None,
+    suppress_credit_re: re.Pattern | None = None,
+    max_per_folder_at_coord: int | None = None,
+    min_year: int = 1840,
+    max_year: int = 2004,
+) -> dict:
+    print(f"\n[{idx_label}] Building {title}...", flush=True)
+    cache_file = (raw_cache / f"{slug}_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = []
+        seen_raw = set()
+        for qstr, qmax in queries:
+            sub = _fetch_commons_search(
+                qstr,
+                short_title,
+                max_results=qmax,
+                use_thumb=False,
+                desc_max_len=520,
+            )
+            for rec in sub:
+                pid = str(rec.get("pid") or "").strip()
+                if pid and pid not in seen_raw:
+                    seen_raw.add(pid)
+                    records.append(rec)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    exist_pids, exist_imgs = _existing_commons_keys(out_dir, slug)
+    buckets = defaultdict(list)
+    folder_coord_counts: dict[tuple[float, float, str], int] = defaultdict(int)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen or pid in exist_pids:
+            continue
+        lat, lng = r.get("lat"), r.get("lng")
+        if lat is None or lng is None or (abs(float(lat)) < 0.01 and abs(float(lng)) < 0.01):
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 200:
+            continue
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _GLAM_FLICKR_ID_RE.sub("", raw_t).strip(" -,;:")
+        desc = str(r.get("desc") or "").strip()
+        cats = str(r.get("cats") or "")
+        art = clean_str(r.get("art"), max_len=65)
+
+        if not raw_t:
+            continue
+        if _GLAM_NONPHOTO_RE.search(raw_t) or _GLAM_NONPHOTO_RE.search(cats) or _GLAM_NONPHOTO_RE.search(desc[:260]):
+            continue
+        if extra_nonphoto_re and (
+            extra_nonphoto_re.search(raw_t) or extra_nonphoto_re.search(cats) or extra_nonphoto_re.search(desc[:260])
+        ):
+            continue
+
+        # Parse historical date carefully (handling Flickr upload timestamps in DateTimeOriginal)
+        raw_dt = re.sub(r"\s*date\s+QS:.*$", "", (r.get("dt") or "").strip(), flags=re.I).strip()
+        raw_dt = re.sub(r"^(?:Taken\s+(?:on|in)\s+|Photographed\s+(?:in|on)\s+)", "", raw_dt, flags=re.I).strip()
+        is_modern_exif = bool(re.search(r"\b20\d\d[-/]\d\d[-/]\d\d(?:\s+\d\d:\d\d)?", raw_dt))
+        yr_dt = None if is_modern_exif else (extract_year(raw_dt) if raw_dt else None)
+
+        year = None
+        year_label = None
+
+        # Option 1: explicit Date/Dato/Datering field inside description (critical for Flickr Commons archives)
+        if prefer_desc_date or is_modern_exif or yr_dt is None:
+            m_dd = _GLAM_DESC_DATE_RE.search(desc)
+            if m_dd:
+                dd_str = m_dd.group(1).strip(" .,;:-")
+                dd_yr = extract_year(dd_str)
+                if dd_yr is not None:
+                    if min_year <= dd_yr <= max_year:
+                        year = dd_yr
+                        year_label = dd_str if len(dd_str) <= 22 else str(dd_yr)
+                    elif dd_yr > max_year:
+                        continue
+
+        # Option 2: clean DateTimeOriginal
+        if year is None and yr_dt is not None:
+            if min_year <= yr_dt <= max_year:
+                year = yr_dt
+                dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+                year_label = dt_clean if (dt_clean and len(dt_clean) <= 22) else str(year)
+            elif yr_dt > max_year:
+                continue
+
+        # Option 3: explicit historical year in title or categories (skip prose desc when prefer_desc_date=True to avoid historical/birth-year false dates)
+        if year is None:
+            search_haystack = (raw_t + " " + cats[:240]) if prefer_desc_date else (raw_t + " " + desc[:340] + " " + cats[:240])
+            m_hist = re.search(r"\b(18[4-9]\d|19\d\d|200[0-4])\b", search_haystack)
+            if m_hist:
+                year = int(m_hist.group(1))
+                year_label = str(year)
+            elif allow_undated_match_re and (
+                allow_undated_match_re.search(raw_t) or allow_undated_match_re.search(desc) or allow_undated_match_re.search(cats)
+            ):
+                if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t + " " + cats[:240]):
+                    continue
+                year = None
+                year_label = undated_label
+            else:
+                continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+        if img_key in exist_imgs:
+            continue
+
+        lat_f, lng_f = float(lat), float(lng)
+        lat_r, lng_r = round(lat_f, 5), round(lng_f, 5)
+        if exclude_centroids:
+            skip_c = False
+            for clat, clng, tol in exclude_centroids:
+                if abs(lat_r - clat) < tol and abs(lng_r - clng) < tol:
+                    skip_c = True
+                    break
+            if skip_c:
+                continue
+
+        if title_clean_fn:
+            clean_t, extra_place = title_clean_fn(raw_t, desc, cats)
+            if clean_t is None:
+                continue
+        else:
+            clean_t, extra_place = raw_t, ""
+
+        if max_per_folder_at_coord is not None:
+            fkey = (lat_r, lng_r, raw_t.lower())
+            if folder_coord_counts[fkey] >= max_per_folder_at_coord:
+                continue
+            folder_coord_counts[fkey] += 1
+
+        title_s = clean_str(clean_t, max_len=150) or f"{short_title} #{pid}"
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain"
+        show_art = bool(
+            art
+            and institution_label.split()[0].lower() not in art.lower()
+            and "unknown" not in art.lower()
+            and "ukjent" not in art.lower()
+            and "anonyme" not in art.lower()
+            and not (suppress_credit_re and suppress_credit_re.search(art))
+        )
+        credit = f"{art} · " if show_art else ""
+        place_lbl = extra_place or place_fn(lat_f, lng_f, desc)
+        notes = clean_str(f"{place_lbl} · {credit}{institution_label} · {lic}", max_len=180)
+        seen.add(pid)
+        exist_imgs.add(img_key)
+        buckets[(lat_r, lng_r)].append(
+            [pid, title_s, year_label, year, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": slug,
+        "title": title,
+        "shortTitle": short_title,
+        "badge": badge,
+        "city": city,
+        "sourceUrl": source_url,
+        "publisher": publisher,
+        "rights": rights,
+        "center": center,
+        "zoom": zoom,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 115. Université Laval Library — Historic Québec Architecture & Heritage
+# ---------------------------------------------------------------------------
+_LAVAL_CODE_RE = re.compile(r"\s+\d{1,2}-[a-z]\.[a-z0-9.\-]+\s*[\d\s\-]*$", re.I)
+
+
+def _laval_place(lat: float, lng: float, _desc: str) -> str:
+    if 46.72 <= lat <= 46.92 and -71.40 <= lng <= -71.08:
+        return "Québec City, Québec, Canada"
+    if 45.40 <= lat <= 45.70 and -73.98 <= lng <= -73.42:
+        return "Montréal, Québec, Canada"
+    if 47.20 <= lat <= 47.90 and -70.60 <= lng <= -69.60:
+        return "Charlevoix & Côte-de-Beaupré, Québec"
+    if 48.30 <= lat <= 48.65 and -68.85 <= lng <= -68.25:
+        return "Rimouski & Bas-Saint-Laurent, Québec"
+    if 45.25 <= lat <= 45.55 and -72.10 <= lng <= -71.65:
+        return "Sherbrooke & Estrie, Québec"
+    if 46.25 <= lat <= 46.45 and -72.70 <= lng <= -72.40:
+        return "Trois-Rivières & Mauricie, Québec"
+    if lat >= 53.0:
+        return "Caniapiscau & Northern Québec, Canada"
+    return "Québec, Canada"
+
+
+def _laval_title(raw_t: str, _desc: str, _cats: str) -> tuple[str, str]:
+    t = _LAVAL_CODE_RE.sub("", raw_t).strip(" -,;:")
+    return t or raw_t, ""
+
+
+def build_lavalquebec(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="115/130",
+        slug="lavalquebec",
+        title="Université Laval Library — Historic Québec Architecture & Heritage (1880s–2004)",
+        short_title="Université Laval Québec Heritage",
+        badge="LAV",
+        city="Québec City, Montréal, Charlevoix, Rimouski, Trois-Rivières, Caniapiscau & Québec, Canada",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_en_art_et_architecture_du_Qu%C3%A9bec_collection",
+        publisher="Bibliothèque de l’Université Laval (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical architectural, civic, and heritage photographs across Québec City, Montréal, "
+            "and regional Québec from Université Laval Library Digital Collections (CC BY / Public Domain via Wikimedia Commons)."
+        ),
+        center=[46.81, -71.22],
+        zoom=7,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images en art et architecture du Québec collection" nearcoord:20000km,0,0', 6000),
+            ('filetype:bitmap deepcategory:"Images de Caniapiscau : exploration et construction, 1975-1977" nearcoord:20000km,0,0', 300),
+            ('filetype:bitmap deepcategory:"Images of the North and the Arctic of Université Laval Library" nearcoord:20000km,0,0', 100),
+        ],
+        place_fn=_laval_place,
+        institution_label="Bibliothèque de l’Université Laval",
+        title_clean_fn=_laval_title,
+        extra_nonphoto_re=re.compile(r"\b(?:botan|flore|herbarium|vitrail|stained\s+glass|sculpture|autel|tableau)\b", re.I),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 116. Trondheim Municipal Archives — Historic Trondheim Streetscapes (Norway)
+# ---------------------------------------------------------------------------
+def _trondheim_place(lat: float, lng: float, desc: str) -> str:
+    m = re.search(r"Sted\s*/\s*Place\s*:\s*([^\n|<]{3,70})", desc, re.I)
+    if m:
+        p = clean_str(
+            re.sub(
+                r"\s*(?:Fotograf|Photographer|Eier|Owner|Dato|Date|Arkiv|Kilde|Source|Lisens|License|Ref\.?|ID|Oppbevaringssted|Beskrivelse|NRK)\b.*$",
+                "",
+                m.group(1),
+                flags=re.I,
+            ),
+            max_len=65,
+        ).strip(" ,;:-")
+        if p and len(p) >= 2 and "ukjent" not in p.lower() and "http" not in p.lower() and ":" not in p:
+            return f"{p}, Trondheim, Norway" if "trondheim" not in p.lower() else f"{p}, Norway"
+    if 63.35 <= lat <= 63.48 and 10.25 <= lng <= 10.55:
+        return "Trondheim, Trøndelag, Norway"
+    return "Trøndelag, Norway"
+
+
+def build_trondheimarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="116/130",
+        slug="trondheimarchives",
+        title="Trondheim Municipal Archives — Historic Trondheim Streetscapes (1870s–2004)",
+        short_title="Trondheim Municipal Archives",
+        badge="TRD",
+        city="Trondheim, Bakklandet, Midtbyen, Nidaros, Lade & Trøndelag, Norway",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_The_Municipal_Archives_of_Trondheim",
+        publisher="Trondheim byarkiv / Municipal Archives of Trondheim (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Trondheim streetscapes, wooden wharves, trams, and civic "
+            "architecture from Trondheim byarkiv (CC BY 2.0 / Public Domain via Wikimedia Commons)."
+        ),
+        center=[63.4305, 10.3951],
+        zoom=12,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from The Municipal Archives of Trondheim" nearcoord:20000km,0,0', 2500),
+        ],
+        place_fn=_trondheim_place,
+        institution_label="Trondheim byarkiv",
+        prefer_desc_date=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 117. Memòria Digital de Catalunya — Historic Catalonia Photography (Spain)
+# ---------------------------------------------------------------------------
+_CAT_CODE_RE = re.compile(r"\s*\((?:SaP|AFCEC|MDC|AF\w*)[\s\d\-]+\)\s*$", re.I)
+
+
+def _catalunya_place(lat: float, lng: float, _desc: str) -> str:
+    if 41.30 <= lat <= 41.52 and 2.00 <= lng <= 2.30:
+        return "Barcelona, Catalonia, Spain"
+    if 41.90 <= lat <= 42.45 and 2.40 <= lng <= 3.35:
+        return "Girona & Costa Brava, Catalonia, Spain"
+    if 41.05 <= lat <= 41.35 and 1.00 <= lng <= 1.50:
+        return "Tarragona, Catalonia, Spain"
+    if 41.50 <= lat <= 41.72 and 1.75 <= lng <= 2.00:
+        return "Montserrat & Bages, Catalonia, Spain"
+    if lat >= 42.15 and lng < 2.40:
+        return "Catalan Pyrenees, Spain"
+    if 40.50 <= lat <= 42.90 and 0.10 <= lng <= 3.40:
+        return "Catalonia, Spain"
+    return "Spain & Europe (MDC)"
+
+
+def _catalunya_title(raw_t: str, _desc: str, _cats: str) -> tuple[str, str]:
+    t = _CAT_CODE_RE.sub("", raw_t).strip(" -,;:")
+    return t or raw_t, ""
+
+
+def build_catalunyadigital(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="117/130",
+        slug="catalunyadigital",
+        title="Memòria Digital de Catalunya — Historic Catalonia Photography (1870s–2004)",
+        short_title="Memòria Digital de Catalunya",
+        badge="CAT",
+        city="Barcelona, Girona, Tarragona, Montserrat, Pyrenees & Historic Catalonia, Spain",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_Mem%C3%B2ria_Digital_de_Catalunya",
+        publisher="Memòria Digital de Catalunya (CSUC, via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Barcelona, Montserrat, Catalan Romanesque heritage, and the "
+            "Pyrenees from Memòria Digital de Catalunya (Public Domain / CC BY-SA via Wikimedia Commons)."
+        ),
+        center=[41.65, 1.85],
+        zoom=8,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from Memòria Digital de Catalunya" nearcoord:20000km,0,0', 2000),
+        ],
+        place_fn=_catalunya_place,
+        institution_label="Memòria Digital de Catalunya",
+        title_clean_fn=_catalunya_title,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 118. The National Archives (UK) — Colonial Office Africa & Commonwealth
+# ---------------------------------------------------------------------------
+_TNA_DESC_RE = re.compile(r"Description\s*:\s*(.+?)(?:\s+Location\s*:|\s+Date\s*:|\s+Our\s+Catalogue|\s+Caption\s*:|$)", re.I | re.S)
+_TNA_LOC_RE = re.compile(r"Location\s*:\s*(.+?)(?:\s+Date\s*:|\s+Our\s+Catalogue|\s+Description\s*:|$)", re.I | re.S)
+_TNA_CO1069_RE = re.compile(r"\bCO[\s_\-]?1069\b", re.I)
+
+
+def _tna_title(raw_t: str, desc: str, _cats: str) -> tuple[str, str]:
+    loc_m = _TNA_LOC_RE.search(desc)
+    loc_str = clean_str(loc_m.group(1), max_len=65) if loc_m else ""
+    desc_m = _TNA_DESC_RE.search(desc)
+    cap = clean_str(desc_m.group(1), max_len=145) if desc_m else ""
+    if cap and len(cap) >= 6:
+        return cap, loc_str
+    if loc_str:
+        return f"{loc_str} ({raw_t})", loc_str
+    return raw_t, loc_str
+
+
+def _tna_place(lat: float, lng: float, _desc: str) -> str:
+    if -35.0 <= lat <= 37.0 and -20.0 <= lng <= 52.0:
+        return "Africa (Colonial Office Archive)"
+    if 10.0 <= lat <= 28.0 and -90.0 <= lng <= -58.0:
+        return "Caribbean & West Indies (UK National Archives)"
+    if 49.5 <= lat <= 60.0 and -8.5 <= lng <= 2.0:
+        return "United Kingdom (The National Archives)"
+    if -10.0 <= lat <= 38.0 and 65.0 <= lng <= 130.0:
+        return "Asia & Commonwealth (UK National Archives)"
+    return "Global Commonwealth (UK National Archives)"
+
+
+def build_uknationalarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="118/130",
+        slug="uknationalarchives",
+        title="The National Archives (UK) — Africa, Caribbean & Commonwealth Archive (1860s–1960s)",
+        short_title="UK National Archives (CO 1069)",
+        badge="TNA",
+        city="Kenya, Nigeria, Ghana, Tanzania, Malawi, South Africa, Jamaica, Hong Kong & Commonwealth",
+        source_url="https://commons.wikimedia.org/wiki/Category:Photographs_in_the_National_Archives_(United_Kingdom)",
+        publisher="The National Archives (United Kingdom — Colonial Office CO 1069, via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs from the UK National Archives Colonial Office Photographic "
+            "Collection (CO 1069, 1860s–1960s), released under Open Government Licence / No Known Copyright Restrictions."
+        ),
+        center=[4.0, 20.0],
+        zoom=3,
+        queries=[
+            ('filetype:bitmap deepcategory:"Photographs in the National Archives (United Kingdom)" nearcoord:20000km,0,0', 2000),
+        ],
+        place_fn=_tna_place,
+        institution_label="The National Archives (UK)",
+        title_clean_fn=_tna_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=_TNA_CO1069_RE,
+        undated_label="1860s–1960s",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 119. Community Archives of Belleville & Hastings County — Historic Ontario
+# ---------------------------------------------------------------------------
+_HASTINGS_PREFIX_RE = re.compile(r"^\d{3,4}(?:-\d+)?\.?\s*(?:[A-Z]\.\s*)?")
+_HASTINGS_CODE_ONLY_RE = re.compile(r"^(?:Hastings\s+County\s+Archives\s+)?HC[\w\-]+$", re.I)
+
+
+def _hastings_place(lat: float, lng: float, _desc: str) -> str:
+    if 44.10 <= lat <= 44.23 and -77.46 <= lng <= -77.30:
+        return "Belleville, Ontario, Canada"
+    if 44.20 <= lat <= 45.35 and -78.10 <= lng <= -77.15:
+        return "Hastings County, Ontario, Canada"
+    if 45.35 <= lat <= 45.50 and -75.80 <= lng <= -75.60:
+        return "Ottawa, Ontario, Canada"
+    if 44.24 <= lat <= 44.36 and -78.40 <= lng <= -78.25:
+        return "Peterborough, Ontario, Canada"
+    return "Eastern Ontario, Canada"
+
+
+def _hastings_title(raw_t: str, desc: str, _cats: str) -> tuple[str | None, str]:
+    t = _HASTINGS_PREFIX_RE.sub("", raw_t).strip(" -,;:")
+    if _HASTINGS_CODE_ONLY_RE.match(t) and desc:
+        first_sent = re.split(r"(?<=[.!?])\s+", desc.strip(), maxsplit=1)[0].strip(" -,;:")
+        first_sent = re.sub(r"\s*Donated\s+by.*$", "", first_sent, flags=re.I).strip(" -,;:")
+        if len(first_sent) >= 10:
+            return clean_str(first_sent, max_len=145), ""
+    return (t if len(t) >= 4 else raw_t), ""
+
+
+def build_hastingsontario(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="119/130",
+        slug="hastingsontario",
+        title="Community Archives of Belleville & Hastings County — Historic Ontario (1870s–2004)",
+        short_title="Belleville & Hastings County Archives",
+        badge="BEL",
+        city="Belleville, Trenton, Tweed, Madoc, Bancroft, Peterborough & Eastern Ontario, Canada",
+        source_url="https://commons.wikimedia.org/wiki/Category:Media_from_Community_Archives_of_Belleville_and_Hastings_County",
+        publisher="Community Archives of Belleville and Hastings County (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Belleville, Hastings County, and Eastern Ontario "
+            "from the Community Archives of Belleville and Hastings County (Public Domain / CC0 via Wikimedia Commons)."
+        ),
+        center=[44.22, -77.40],
+        zoom=9,
+        queries=[
+            ('filetype:bitmap deepcategory:"Media from Community Archives of Belleville and Hastings County" nearcoord:20000km,0,0', 1600),
+        ],
+        place_fn=_hastings_place,
+        institution_label="Community Archives of Belleville & Hastings County",
+        title_clean_fn=_hastings_title,
+        suppress_credit_re=re.compile(r"community\s+archives|hastings\s+county|belleville", re.I),
+        # Exclude single generic Belleville archive centroid (44.1506, -77.4036)
+        exclude_centroids=[(44.1506, -77.4036, 0.0005)],
+    )
+
+
+# ---------------------------------------------------------------------------
+# 120. National Library of Norway (Nasjonalbiblioteket) — Historic Norway
+# ---------------------------------------------------------------------------
+_NBNO_CODE_RE = re.compile(r"^(?:\d{4,7}\.?|\d{2}-\d{3,4})\s+")
+_NBNO_TAIL_RE = re.compile(r"\s*-\s*no-nb\s+digifoto[\s\d_]+$", re.I)
+
+
+def _nbno_place(lat: float, lng: float, desc: str) -> str:
+    m = re.search(r"Sted\s*/\s*Place\s*:\s*([^\n|<]{3,70})", desc, re.I)
+    if m:
+        p = clean_str(
+            re.sub(
+                r"\s*(?:Fotograf|Photographer|Eier|Owner|Dato|Date|Arkiv|Kilde|Source|Lisens|License|Ref\.?|ID|Oppbevaringssted|Beskrivelse)\b.*$",
+                "",
+                m.group(1),
+                flags=re.I,
+            ),
+            max_len=65,
+        ).strip(" ,;:-")
+        if p and len(p) >= 2 and "ukjent" not in p.lower() and "http" not in p.lower() and ":" not in p:
+            pl = p.lower()
+            if (
+                57.5 <= lat <= 71.5
+                and 4.0 <= lng <= 32.0
+                and not re.search(r"\b(?:norway|norge|sverige|sweden|danmark|denmark|finland|suomi|russland|russia|svalbard|island|iceland|tyskland|germany|frankrike|france|england|scotland|skottland|italia|italy|spania|spain|sveits|switzerland|usa|canada|japan|china|kina)\b", pl)
+            ):
+                return f"{p}, Norway"
+            return p
+    if 59.80 <= lat <= 60.05 and 10.55 <= lng <= 10.95:
+        return "Oslo, Norway"
+    if 60.30 <= lat <= 60.48 and 5.20 <= lng <= 5.45:
+        return "Bergen, Norway"
+    if 67.5 <= lat <= 71.5 and 10.0 <= lng <= 32.0:
+        return "Lofoten & Northern Norway"
+    if 57.5 <= lat <= 71.5 and 4.0 <= lng <= 32.0:
+        return "Norway"
+    return "Expedition & World Archive (Nasjonalbiblioteket)"
+
+
+def _nbno_title(raw_t: str, _desc: str, _cats: str) -> tuple[str, str]:
+    t = _NBNO_CODE_RE.sub("", raw_t).strip(" -,;:")
+    t = _NBNO_TAIL_RE.sub("", t).strip(" -,;:")
+    return (t if len(t) >= 4 else raw_t), ""
+
+
+def build_nasjonalbibno(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="120/130",
+        slug="nasjonalbibno",
+        title="National Library of Norway (Nasjonalbiblioteket) — Historic Norway (1870s–1990s)",
+        short_title="National Library of Norway",
+        badge="NBNO",
+        city="Oslo, Bergen, Lillehammer, Lofoten, Tromsø, Fjords & Nationwide Norway",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_Nasjonalbiblioteket",
+        publisher="Nasjonalbiblioteket — National Library of Norway (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs, vintage postcards, and Widerøe aerials across Norway "
+            "from Nasjonalbiblioteket (Public Domain / CC BY 2.0 via Wikimedia Commons)."
+        ),
+        center=[61.5, 9.5],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from Nasjonalbiblioteket" nearcoord:20000km,0,0', 1200),
+        ],
+        place_fn=_nbno_place,
+        institution_label="Nasjonalbiblioteket (Norway)",
+        title_clean_fn=_nbno_title,
+        extra_nonphoto_re=re.compile(r"\b(?:tegning(?:er)?|digibok|litografi|taflor)\b", re.I),
+        suppress_credit_re=re.compile(r"national\s+library\s+of\s+norway|nasjonalbiblioteket", re.I),
+        prefer_desc_date=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 121. Stadtarchiv Linz am Rhein — Historic Middle Rhine Photography (Germany)
+# ---------------------------------------------------------------------------
+_LINZ_CODE_RE = re.compile(r"^StAL(?:\s+BA)?\s+[\d\-]+$", re.I)
+
+
+def _linz_place(lat: float, lng: float, _desc: str) -> str:
+    if 50.54 <= lat <= 50.60 and 7.25 <= lng <= 7.32:
+        return "Linz am Rhein, Rhineland-Palatinate, Germany"
+    if 50.30 <= lat <= 50.80 and 7.00 <= lng <= 7.75:
+        return "Middle Rhine Valley, Germany"
+    return "Germany & Europe (Stadtarchiv Linz am Rhein)"
+
+
+def _linz_title(raw_t: str, desc: str, _cats: str) -> tuple[str | None, str]:
+    d = clean_str(desc, max_len=145)
+    if _LINZ_CODE_RE.match(raw_t.strip()):
+        if not d or _LINZ_CODE_RE.match(d) or len(d) < 4:
+            return None, ""
+        return d, ""
+    return raw_t, ""
+
+
+def build_linzamrhein(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="121/130",
+        slug="linzamrhein",
+        title="Stadtarchiv Linz am Rhein — Historic Middle Rhine Photography (1880s–2004)",
+        short_title="Stadtarchiv Linz am Rhein",
+        badge="LINZ",
+        city="Linz am Rhein, Remagen, Bonn, Koblenz & Middle Rhine Valley, Germany",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_Stadtarchiv_Linz_am_Rhein",
+        publisher="Stadtarchiv Linz am Rhein (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Linz am Rhein and the Middle Rhine Valley (1880s–2004) "
+            "from Stadtarchiv Linz am Rhein (Public Domain / CC BY-SA via Wikimedia Commons)."
+        ),
+        center=[50.566, 7.281],
+        zoom=12,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from Stadtarchiv Linz am Rhein" nearcoord:20000km,0,0', 1200),
+        ],
+        place_fn=_linz_place,
+        institution_label="Stadtarchiv Linz am Rhein",
+        title_clean_fn=_linz_title,
+        suppress_credit_re=re.compile(r"stadtarchiv\s+linz", re.I),
+        max_per_folder_at_coord=3,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 122. Bibliothèque et Archives nationales du Québec (BAnQ) — Historic Québec
+# ---------------------------------------------------------------------------
+_BANQ_CODE_RE = re.compile(r"\s*,?\s*BAnQ[\s,]+(?:P|E|CP)[\w\.\-]+.*$", re.I)
+
+
+def _banq_place(lat: float, lng: float, _desc: str) -> str:
+    if 45.40 <= lat <= 45.70 and -73.98 <= lng <= -73.42:
+        return "Montréal, Québec, Canada"
+    if 46.72 <= lat <= 46.92 and -71.40 <= lng <= -71.08:
+        return "Québec City, Québec, Canada"
+    return "Québec, Canada"
+
+
+def _banq_title(raw_t: str, _desc: str, _cats: str) -> tuple[str, str]:
+    t = _BANQ_CODE_RE.sub("", raw_t).strip(" -,;:")
+    return (t if len(t) >= 4 else raw_t), ""
+
+
+def build_banqquebec(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="122/130",
+        slug="banqquebec",
+        title="Bibliothèque et Archives nationales du Québec (BAnQ) — Historic Québec (1860s–2004)",
+        short_title="BAnQ Québec Archives",
+        badge="BANQ",
+        city="Montréal, Québec City, Laurentians, Eastern Townships & Québec, Canada",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_et_Archives_nationales_du_Qu%C3%A9bec",
+        publisher="Bibliothèque et Archives nationales du Québec — BAnQ (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Montréal, Québec City, and Québec (1860s–2004) "
+            "from Bibliothèque et Archives nationales du Québec (Public Domain / CC BY via Wikimedia Commons)."
+        ),
+        center=[45.51, -73.56],
+        zoom=8,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from Bibliothèque et Archives nationales du Québec" nearcoord:20000km,0,0', 800),
+        ],
+        place_fn=_banq_place,
+        institution_label="BAnQ Québec",
+        title_clean_fn=_banq_title,
+        suppress_credit_re=re.compile(r"banq|biblioth[eè]que\s+et\s+archives\s+nationales", re.I),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 123. Regionaal Archief Alkmaar — Historic North Holland Photography
+# ---------------------------------------------------------------------------
+def _alkmaar_place(lat: float, lng: float, _desc: str) -> str:
+    if 52.60 <= lat <= 52.67 and 4.70 <= lng <= 4.80:
+        return "Alkmaar, North Holland, Netherlands"
+    if 52.64 <= lat <= 52.72 and 4.60 <= lng <= 4.72:
+        return "Bergen & Bergen aan Zee, North Holland"
+    if lat >= 52.85:
+        return "Den Helder & Texel, North Holland"
+    return "North Holland, Netherlands"
+
+
+def build_alkmaararchief(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="123/130",
+        slug="alkmaararchief",
+        title="Regionaal Archief Alkmaar — Historic North Holland Photography (1870s–2004)",
+        short_title="Regionaal Archief Alkmaar",
+        badge="ALK",
+        city="Alkmaar, Bergen aan Zee, Heerhugowaard, Schagen, Den Helder & North Holland, Netherlands",
+        source_url="https://commons.wikimedia.org/wiki/Category:Media_from_Regionaal_Archief_Alkmaar",
+        publisher="Regionaal Archief Alkmaar (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Alkmaar, Bergen aan Zee, and North Holland (1870s–2004) "
+            "from Regionaal Archief Alkmaar (Public Domain / CC0 via Wikimedia Commons)."
+        ),
+        center=[52.632, 4.748],
+        zoom=11,
+        queries=[
+            ('filetype:bitmap deepcategory:"Media from Regionaal Archief Alkmaar" nearcoord:20000km,0,0', 800),
+        ],
+        place_fn=_alkmaar_place,
+        institution_label="Regionaal Archief Alkmaar",
+        extra_nonphoto_re=re.compile(r"Catalogusnummer\s*:\s*PR\b", re.I),
+        suppress_credit_re=re.compile(r"archief\s+alkmaar", re.I),
+        prefer_desc_date=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 124. University of Washington Libraries — Historic Pacific Northwest
+# ---------------------------------------------------------------------------
+def _uwlib_place(lat: float, lng: float, _desc: str) -> str:
+    if 47.48 <= lat <= 47.74 and -122.44 <= lng <= -122.24:
+        return "Seattle, Washington, USA"
+    if 46.70 <= lat <= 47.00 and -121.95 <= lng <= -121.50:
+        return "Mount Rainier, Washington, USA"
+    if lat >= 54.0:
+        return "Alaska & Yukon (UW Libraries)"
+    if 45.50 <= lat <= 49.00 and -124.80 <= lng <= -116.90:
+        return "Washington State, USA"
+    return "Pacific Northwest (UW Libraries)"
+
+
+def build_uwlibraries(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="124/130",
+        slug="uwlibraries",
+        title="University of Washington Libraries — Historic Pacific Northwest (1870s–2004)",
+        short_title="UW Libraries Pacific Northwest",
+        badge="UW",
+        city="Seattle, Mount Rainier, Olympic Peninsula, Puget Sound, Washington & Alaska",
+        source_url="https://commons.wikimedia.org/wiki/Category:Photographs_by_University_of_Washington_Libraries_Digital_Collections",
+        publisher="University of Washington Libraries Special Collections (via Wikimedia Commons)",
+        rights=(
+            "Geolocated historical photographs of Seattle, the 1909 Alaska-Yukon-Pacific Exposition, Mount Rainier, "
+            "and Alaska by Asahel Curtis and peers from University of Washington Libraries (Public Domain via Wikimedia Commons)."
+        ),
+        center=[47.61, -122.33],
+        zoom=8,
+        queries=[
+            ('filetype:bitmap deepcategory:"Photographs by University of Washington Libraries Digital Collections" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_uwlib_place,
+        institution_label="University of Washington Libraries",
+        suppress_credit_re=re.compile(r"uw\s+digital|university\s+of\s+washington", re.I),
+        # Exclude single generic Seattle city-hall centroid (47.6036, -122.3294)
+        exclude_centroids=[(47.6036, -122.3294, 0.0005)],
+    )
+
+
+# ---------------------------------------------------------------------------
+# 125. Maine GeoLibrary — Coastal & Regional Historic Orthophotos (1982–2004)
+# ---------------------------------------------------------------------------
+MEGEO_BASE = "https://gis.maine.gov/image/rest/services"
+MEGEO_SERVICES = [
+    ("meg82", 1982, "1982–1983", "Coastal/orthoCoastalPenobscotBay1982And1983", "1982–1983 Penobscot Bay Coastal Survey"),
+    ("meg91", 1991, "1991", "Municipal/orthoMunicipalBangor1991", "1991 Bangor Municipal Aerial Survey"),
+    ("meg96", 1997, "1996–1998", "Regional/orthoRegionalDoq1996_1998", "1996–1998 Maine Regional DOQQ Survey"),
+    ("meg97", 1997, "1997", "Municipal/orthoMunicipalLewiston1997", "1997 Lewiston Municipal Aerial Survey"),
+    ("meg98", 1998, "1998", "Municipal/orthoMunicipalAuburn1998", "1998 Auburn Municipal Aerial Survey"),
+    ("meg01c", 2001, "2001", "Coastal/orthoCoastalCentralCoast2001", "2001 Maine Central Coast Aerial Survey"),
+    ("meg01cu", 2001, "2001", "Regional/orthoRegionalCumberlandCounty2001", "2001 Cumberland County High-Res Orthos"),
+    ("meg03c", 2003, "2003", "Coastal/orthoCoastalMaineCoastalProgram2003", "2003 Maine Coastal Program Aerial Survey"),
+    ("meg03f", 2003, "2003", "Municipal/orthoMunicipalFortFairfield2003", "2003 Fort Fairfield Aerial Survey"),
+    ("meg04b", 2004, "2004", "Conservation/orthoConservationBaxterStatePark2004", "2004 Baxter State Park & Katahdin Aerials"),
+    ("meg04bh", 2004, "2004", "Municipal/orthoMunicipalBarHarbor2004", "2004 Bar Harbor & Mount Desert Island Aerials"),
+    ("meg04h", 2004, "2004", "Municipal/orthoMunicipalHoulton2004", "2004 Houlton & Aroostook Aerial Survey"),
+]
+
+
+def _megeo_region(lat: float, lng: float, rk: str) -> str:
+    if rk == "meg04bh" or (44.20 <= lat <= 44.50 and -68.45 <= lng <= -68.10):
+        return "Bar Harbor & Acadia / Mount Desert Island"
+    if rk == "meg04b" or (45.75 <= lat <= 46.25 and -69.20 <= lng <= -68.70):
+        return "Baxter State Park & Mount Katahdin"
+    if rk in ("meg97", "meg98") or (43.95 <= lat <= 44.20 and -70.40 <= lng <= -70.05):
+        return "Lewiston & Auburn, Maine"
+    if rk == "meg91" or (44.70 <= lat <= 44.95 and -69.00 <= lng <= -68.60):
+        return "Bangor & Penobscot River"
+    if rk == "meg82":
+        return "Penobscot Bay & Midcoast Maine"
+    if rk in ("meg03f", "meg04h") or lat >= 46.0:
+        return "Aroostook County, Northern Maine"
+    if 43.55 <= lat <= 43.95 and -70.65 <= lng <= -69.90:
+        return "Portland & Casco Bay, Maine"
+    if lat < 43.55:
+        return "Southern Maine Coast & York County"
+    return "Coastal & Regional Maine"
+
+
+def build_maineolibrary(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="125/130",
+        slug="maineolibrary",
+        title="Maine GeoLibrary — Coastal & Regional Historic Orthophotos (1982–2004)",
+        short_title="Maine GeoLibrary Orthophotos (1982–2004)",
+        badge="ME82",
+        city="Portland, Casco Bay, Bar Harbor/Acadia, Baxter State Park, Bangor, Lewiston/Auburn & Maine Coast",
+        source_url="https://www.maine.gov/geolib/",
+        page_url="https://www.maine.gov/geolib/",
+        publisher="Maine Office of GIS & Maine GeoLibrary",
+        rights=(
+            "Open state GIS historical coastal, municipal, and regional orthophotos (1982–2004) "
+            "covering Portland, Acadia/Bar Harbor, Baxter State Park, Bangor, Lewiston/Auburn, and coastal Maine."
+        ),
+        center=[44.25, -69.65],
+        zoom=7,
+        base_url=MEGEO_BASE,
+        services=MEGEO_SERVICES,
+        lat_bounds=(42.95, 47.50),
+        lng_bounds=(-71.15, -66.90),
+        region_fn=_megeo_region,
+        notes_suffix="Maine, USA · Maine GeoLibrary / Maine Office of GIS",
+        page_size=400,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 126. Baltimore County GIS — Historic Aerial Photography (1938–2001)
+# ---------------------------------------------------------------------------
+BALT_BASE = "https://bcgisimagery.baltimorecountymd.gov/arcgis/rest/services"
+BALT_SERVICES = [
+    ("balt38", 1938, "1938", "Orthos1938", "1938 USDA Historic B&W Aerial Survey"),
+    ("balt96", 1996, "1996", "Orthos1996", "1996 Baltimore County Orthophoto Survey"),
+    ("balt97", 1997, "1997", "Orthos1997", "1997 Baltimore County Orthophoto Survey"),
+    ("balt00", 2000, "2000", "Orthos2000", "2000 Baltimore County High-Res Orthophotos"),
+    ("balt01", 2001, "2001", "Orthos2001", "2001 Baltimore County Orthophoto Survey"),
+]
+
+
+def _balt_region(lat: float, lng: float, _rk: str) -> str:
+    if 39.36 <= lat <= 39.46 and -76.68 <= lng <= -76.54:
+        return "Towson & Loch Raven, MD"
+    if lat >= 39.48:
+        return "Hunt Valley, Cockeysville & Northern Baltimore Co."
+    if lat < 39.34 and lng >= -76.52:
+        return "Dundalk, Essex & Chesapeake Bay Shore"
+    if lat < 39.35 and lng <= -76.70:
+        return "Catonsville, Woodlawn & Patapsco Valley"
+    if lng <= -76.72:
+        return "Owings Mills, Pikesville & Reisterstown"
+    return "Baltimore County, Maryland"
+
+
+def build_baltimoreaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="126/130",
+        slug="baltimoreaerials",
+        title="Baltimore County GIS — Historic Aerial Photography (1938–2001)",
+        short_title="Baltimore County MD Aerials (1938–2001)",
+        badge="BALT",
+        city="Towson, Dundalk, Catonsville, Owings Mills, Hunt Valley & Baltimore County, Maryland",
+        source_url="https://bcgisimagery.baltimorecountymd.gov/arcgis/rest/services",
+        page_url="https://www.baltimorecountymd.gov/departments/information-technology/gis",
+        publisher="Baltimore County Government — Office of Information Technology (GIS)",
+        rights=(
+            "Open county GIS historical aerial surveys (1938, 1996, 1997, 2000 & 2001) covering Towson, "
+            "Dundalk, Catonsville, Hunt Valley, and Chesapeake Bay shorelines in Baltimore County, Maryland."
+        ),
+        center=[39.42, -76.62],
+        zoom=10,
+        base_url=BALT_BASE,
+        services=BALT_SERVICES,
+        lat_bounds=(39.18, 39.74),
+        lng_bounds=(-76.92, -76.30),
+        region_fn=_balt_region,
+        notes_suffix="Baltimore County, Maryland, USA · Baltimore County GIS",
+        page_size=400,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 127. City of Austin GIS — Historic Aerial Photography (1940–2003)
+# ---------------------------------------------------------------------------
+AUSTIN_BASE = "https://maps.austintexas.gov/image/rest/services/AerialMosaics"
+AUSTIN_SERVICES = [
+    ("atx40", 1940, "1940", "Aerials1940", "1940 Historic B&W Aerial Survey"),
+    ("atx58", 1958, "1958", "Aerials1958", "1958 Historic B&W Aerial Survey"),
+    ("atx65", 1965, "1965", "Aerials1965", "1965 Historic B&W Aerial Survey"),
+    ("atx77", 1977, "1977", "Aerials1977", "1977 Historic Aerial Survey"),
+    ("atx83", 1983, "1983", "Aerials1983", "1983 Historic Aerial Survey"),
+    ("atx84", 1984, "1984", "Aerials1984", "1984 Historic Aerial Survey"),
+    ("atx87", 1987, "1987", "Aerials1987", "1987 Historic Aerial Survey"),
+    ("atx97", 1997, "1997", "Aerials1997", "1997 Historic Orthophoto Survey"),
+    ("atx03", 2003, "2003", "Aerials2003", "2003 High-Res Color Orthophotos"),
+]
+
+
+def _austin_region(lat: float, lng: float, _rk: str) -> str:
+    if 30.24 <= lat <= 30.31 and -97.78 <= lng <= -97.71:
+        return "Downtown Austin, UT & Lady Bird Lake"
+    if lat >= 30.36 and lng <= -97.75:
+        return "Northwest Austin & Lake Travis Corridor"
+    if lat >= 30.36:
+        return "North Austin, Round Rock & Pflugerville"
+    if lat <= 30.22 and lng <= -97.78:
+        return "South Austin, Oak Hill & Barton Creek"
+    if lng >= -97.68:
+        return "East Austin, Bergstrom & Colorado River"
+    if lng <= -97.80:
+        return "Westlake Hills & Lake Austin"
+    return "Austin & Travis County, Texas"
+
+
+def build_austinaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="127/130",
+        slug="austinaerials",
+        title="City of Austin GIS — Historic Aerial Photography (1940–2003)",
+        short_title="Austin TX Historic Aerials (1940–2003)",
+        badge="ATX",
+        city="Downtown Austin, UT Austin, Lady Bird Lake, Zilker, Lake Austin & Travis County, Texas",
+        source_url="https://maps.austintexas.gov/image/rest/services/AerialMosaics",
+        page_url="https://data.austintexas.gov/",
+        publisher="City of Austin — Communications & Technology Management (GIS)",
+        rights=(
+            "Open municipal GIS historical aerial photography spanning 9 surveys from 1940 to 2003 "
+            "across Austin and Travis County, Texas."
+        ),
+        center=[30.28, -97.74],
+        zoom=10,
+        base_url=AUSTIN_BASE,
+        services=AUSTIN_SERVICES,
+        lat_bounds=(30.00, 30.65),
+        lng_bounds=(-98.20, -97.35),
+        region_fn=_austin_region,
+        notes_suffix="Austin, Texas, USA · City of Austin Open GIS",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 128. Buncombe County GIS — Asheville & Blue Ridge Historic Aerials (1982–1998)
+# ---------------------------------------------------------------------------
+BUNCOMBE_BASE = "https://gis.buncombecounty.org/arcgis/rest/services"
+BUNCOMBE_SERVICES = [
+    ("avl82", 1982, "1982", "images_1982", "1982 Historic B&W Aerial Survey"),
+    ("avl85", 1985, "1985", "images_1985", "1985 Historic B&W Aerial Survey"),
+    ("avl98", 1998, "1998", "images_1998", "1998 High-Res Orthophoto Survey"),
+]
+
+
+def _buncombe_region(lat: float, lng: float, _rk: str) -> str:
+    if 35.53 <= lat <= 35.64 and -82.61 <= lng <= -82.50:
+        return "Asheville & Biltmore Estate, NC"
+    if lng >= -82.42:
+        return "Black Mountain, Swannanoa & Blue Ridge"
+    if lat >= 35.67:
+        return "Weaverville, Barnardsville & Craggy Mountains"
+    if lat <= 35.50:
+        return "Arden, Skyland & French Broad Valley"
+    if lng <= -82.66:
+        return "Candler, Leicester & Pisgah Ridge"
+    return "Buncombe County & Blue Ridge, NC"
+
+
+def build_buncombeaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="128/130",
+        slug="buncombeaerials",
+        title="Buncombe County GIS — Asheville & Blue Ridge Historic Aerials (1982–1998)",
+        short_title="Asheville & Buncombe Co. Aerials (1982–1998)",
+        badge="AVL",
+        city="Asheville, Biltmore Estate, Black Mountain, Weaverville & Blue Ridge Mountains, NC",
+        source_url="https://gis.buncombecounty.org/arcgis/rest/services",
+        page_url="https://www.buncombecounty.org/governing/depts/gis/",
+        publisher="Buncombe County GIS (North Carolina)",
+        rights=(
+            "Open county GIS historical aerial surveys (1982, 1985 & 1998) covering Asheville, Biltmore Estate, "
+            "Black Mountain, and the Blue Ridge Mountains in Buncombe County, North Carolina."
+        ),
+        center=[35.60, -82.55],
+        zoom=10,
+        base_url=BUNCOMBE_BASE,
+        services=BUNCOMBE_SERVICES,
+        lat_bounds=(35.40, 35.85),
+        lng_bounds=(-82.90, -82.20),
+        region_fn=_buncombe_region,
+        notes_suffix="Buncombe County, North Carolina, USA · Buncombe County GIS",
+        page_size=400,
+        min_fill_ratio=0.35,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 129. Government of Yukon Geomatics — Historic Sub-Arctic Aerials (1987–2004)
+# ---------------------------------------------------------------------------
+YUKON_SRV = "https://mapservices.gov.yk.ca/imagery/rest/services/Aerial/Aerial_Imagery/ImageServer"
+
+
+def _yukon_region(lat: float, lng: float) -> str:
+    if 60.55 <= lat <= 60.90 and -135.45 <= lng <= -134.80:
+        return "Whitehorse & Yukon River Valley"
+    if 63.80 <= lat <= 64.25 and -139.85 <= lng <= -138.80:
+        return "Dawson City & Klondike Goldfields"
+    if 60.00 <= lat <= 60.35 and -129.10 <= lng <= -128.40:
+        return "Watson Lake & Liard River"
+    if 60.60 <= lat <= 61.20 and -138.90 <= lng <= -137.00:
+        return "Haines Junction & Kluane Ranges"
+    if lat >= 65.5:
+        return "Old Crow & Arctic Yukon"
+    return "Yukon Territory, Canada"
+
+
+def build_yukonaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[129/130] Building Government of Yukon Geomatics — Historic Sub-Arctic Aerials (1987–2004)...", flush=True)
+    cache_file = (raw_cache / "yukonaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        feats = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        qurl = YUKON_SRV + "/query?" + urllib.parse.urlencode({
+            "where": "Category=1 AND AcquisitionDate < DATE '2005-01-01'",
+            "outFields": "OBJECTID,Name,AcquisitionDate",
+            "returnGeometry": "true",
+            "outSR": "4326",
+            "f": "json",
+        })
+        data = json.loads(fetch_bytes(qurl, timeout=45).decode("utf-8", errors="replace"))
+        feats = data.get("features") or []
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(feats, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for f in feats:
+        a = f.get("attributes") or {}
+        oid = a.get("OBJECTID")
+        ad = a.get("AcquisitionDate")
+        if oid is None or ad is None:
+            continue
+        yr = datetime.datetime.fromtimestamp(float(ad) / 1000.0, tz=datetime.timezone.utc).year
+        if yr < 1940 or yr > 2004:
+            continue
+        rings = (f.get("geometry") or {}).get("rings") or []
+        parsed = _ring_centroid_and_bbox(rings) if rings else None
+        if not parsed:
+            continue
+        lat, lng, bbox = parsed
+        if not (59.9 <= lat <= 69.8 and -141.1 <= lng <= -123.5):
+            continue
+        min_x, min_y, max_x, max_y = [float(v) for v in bbox.split(",")]
+        span_x, span_y = max_x - min_x, max_y - min_y
+        if span_x <= 0.0005 or span_y <= 0.0005 or span_x > 1.5 or span_y > 1.5:
+            continue
+        # Fill-ratio check
+        ring0 = rings[0]
+        if len(ring0) >= 3:
+            area2 = sum(
+                float(ring0[i][0]) * float(ring0[(i + 1) % len(ring0)][1])
+                - float(ring0[(i + 1) % len(ring0)][0]) * float(ring0[i][1])
+                for i in range(len(ring0))
+            )
+            fill = (abs(area2) * 0.5) / (span_x * span_y)
+            if fill < 0.35:
+                continue
+        pid = f"yk{yr}_{oid}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        raw_name = clean_str(a.get("Name") or f"Frame {oid}", max_len=70)
+        place = _yukon_region(lat, lng)
+        title = clean_str(f"{place} {yr} Aerial — {raw_name}", max_len=145)
+        notes = clean_str(
+            f"{place} · {yr} Historic Sub-Arctic Aerial Survey · Frame {raw_name} · Geomatics Yukon (Open Government Licence)",
+            max_len=185,
+        )
+        img_key = f"{bbox}|{oid}"
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title, str(yr), yr, notes, 1200, 1200, img_key, "yk", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "yukonaerials",
+        "title": "Government of Yukon Geomatics — Historic Sub-Arctic Aerials (1987–2004)",
+        "shortTitle": "Yukon Historic Aerials (1987–2004)",
+        "badge": "YK",
+        "city": "Whitehorse, Dawson City, Klondike, Kluane, Watson Lake & Yukon Territory, Canada",
+        "sourceUrl": "https://geomaticsyukon.ca/",
+        "publisher": "Government of Yukon — Geomatics Yukon",
+        "rights": (
+            "Open Government Licence — Yukon historical aerial photography frames (1987–2004) covering "
+            "Whitehorse, Dawson City, the Klondike, and Yukon river valleys via Geomatics Yukon."
+        ),
+        "center": [61.5, -135.5],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(feats), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "yk": {
+                "thumb": f"{YUKON_SRV}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=360,360&format=jpg&f=image&mosaicRule=%7B%22mosaicMethod%22%3A%22esriMosaicLockRaster%22%2C%22lockRasterIds%22%3A%5B{{v1}}%5D%7D",
+                "preview": f"{YUKON_SRV}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=800,800&format=jpg&f=image&mosaicRule=%7B%22mosaicMethod%22%3A%22esriMosaicLockRaster%22%2C%22lockRasterIds%22%3A%5B{{v1}}%5D%7D",
+                "full": f"{YUKON_SRV}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=1200,1200&format=jpg&f=image&mosaicRule=%7B%22mosaicMethod%22%3A%22esriMosaicLockRaster%22%2C%22lockRasterIds%22%3A%5B{{v1}}%5D%7D",
+                "page": "https://geomaticsyukon.ca/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 130. Sonoma County GIS — Wine Country & Coast Historic Aerials (1993 & 2004)
+# ---------------------------------------------------------------------------
+SONOMA_BASE = "https://socogis.sonomacounty.ca.gov/image/rest/services/Rasters"
+SONOMA_SERVICES = [
+    ("son93", 1993, "1993", "Ortho_SoCo_USGS_DOQ_1993_WM", "1993 USGS Digital Orthophoto Quadrangles"),
+    ("son04", 2004, "2004", "Ortho_SoCo_AirPhotoUSA_2004_WM", "2004 High-Res Color Aerial Survey"),
+]
+
+
+def _sonoma_region(lat: float, lng: float, _rk: str) -> str:
+    if 38.39 <= lat <= 38.50 and -122.78 <= lng <= -122.64:
+        return "Santa Rosa, Sonoma County, CA"
+    if 38.20 <= lat <= 38.36 and -122.70 <= lng <= -122.55:
+        return "Petaluma & Southern Sonoma Valley"
+    if 38.24 <= lat <= 38.42 and -122.55 <= lng <= -122.38:
+        return "Sonoma Valley & Glen Ellen"
+    if lat >= 38.56 and lng >= -122.98:
+        return "Healdsburg, Cloverdale & Dry Creek Valley"
+    if lng <= -122.98:
+        return "Bodega Bay, Sea Ranch & Sonoma Coast"
+    if 38.46 <= lat <= 38.56 and -123.02 <= lng <= -122.84:
+        return "Russian River & Guerneville"
+    return "Sonoma County, California"
+
+
+def build_sonomaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_arcgis_survey_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="130/130",
+        slug="sonomaaerials",
+        title="Sonoma County GIS — Wine Country & Coast Historic Aerials (1993 & 2004)",
+        short_title="Sonoma County CA Aerials (1993–2004)",
+        badge="SON",
+        city="Santa Rosa, Sonoma Valley, Petaluma, Healdsburg, Russian River & Bodega Bay, California",
+        source_url="https://socogis.sonomacounty.ca.gov/image/rest/services/Rasters",
+        page_url="https://gis-sonomacounty.hub.arcgis.com/",
+        publisher="County of Sonoma — Information Systems Department (GIS Central)",
+        rights=(
+            "Open county GIS 1993 USGS DOQQ and 2004 color historical orthophotos covering Santa Rosa, "
+            "Sonoma Valley, Petaluma, Russian River, and the Sonoma Coast in California."
+        ),
+        center=[38.48, -122.82],
+        zoom=10,
+        base_url=SONOMA_BASE,
+        services=SONOMA_SERVICES,
+        lat_bounds=(38.08, 38.90),
+        lng_bounds=(-123.60, -122.30),
+        region_fn=_sonoma_region,
+        notes_suffix="Sonoma County, California, USA · Sonoma County GIS Central",
+        page_size=250,
+        min_fill_ratio=0.35,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -16455,6 +17674,22 @@ BUILDERS = {
     "raleighnc": build_raleighnc,
     "orleansarchives": build_orleansarchives,
     "stlouismn1939": build_stlouismn1939,
+    "lavalquebec": build_lavalquebec,
+    "trondheimarchives": build_trondheimarchives,
+    "catalunyadigital": build_catalunyadigital,
+    "uknationalarchives": build_uknationalarchives,
+    "hastingsontario": build_hastingsontario,
+    "nasjonalbibno": build_nasjonalbibno,
+    "linzamrhein": build_linzamrhein,
+    "banqquebec": build_banqquebec,
+    "alkmaararchief": build_alkmaararchief,
+    "uwlibraries": build_uwlibraries,
+    "maineolibrary": build_maineolibrary,
+    "baltimoreaerials": build_baltimoreaerials,
+    "austinaerials": build_austinaerials,
+    "buncombeaerials": build_buncombeaerials,
+    "yukonaerials": build_yukonaerials,
+    "sonomaaerials": build_sonomaaerials,
 }
 
 

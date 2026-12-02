@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T14:52:00Z",
+  "updatedAt": "2026-12-02T18:27:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -1438,6 +1438,164 @@
       "url": "https://www.arcgis.com/",
       "status": "rejected",
       "reason": "ImageServer Catalog capability disabled, single-tile stitched mosaics (<60 primary frames), 5+ second latency/timeouts, 0 records returned, <200 items, or predominantly post-2005 modern museum uploads (fails Gates 1, 2 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Maine GeoLibrary — Coastal & Regional Historic Orthophotos (1982–2004)",
+      "slug": "maineolibrary",
+      "url": "https://www.maine.gov/geolib/",
+      "status": "added",
+      "count": 7182,
+      "reason": "Open state GIS historic orthophoto surveys across 7,182 locations in Maine spanning 12 fast ImageServer flights (1982–83 Penobscot Bay, 1991 Bangor, 1996–98 regional DOQQ, 1997 Lewiston, 1998 Auburn, 2001 Central Coast & Cumberland Co., 2003 Coastal & Fort Fairfield, 2004 Baxter State Park, Bar Harbor/Acadia & Houlton; 0% overlap with 1938–1979 maineaerials, top1=0.01%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Université Laval Library — Historic Québec Architecture & Heritage (1880s–2004)",
+      "slug": "lavalquebec",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_en_art_et_architecture_du_Qu%C3%A9bec_collection",
+      "status": "added",
+      "count": 4392,
+      "reason": "CC BY / Public Domain geolocated historical architectural, civic, and northern Québec (Caniapiscau & Arctic) photographs (1902–1991) across 1,741 locations in Québec City, Montréal, Charlevoix, Rimouski & regional Québec via Wikimedia Commons deepcategory search (0% overlap across all 30 other Commons archives, top1=1.07%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Baltimore County GIS — Historic Aerial Photography (1938–2001)",
+      "slug": "baltimoreaerials",
+      "url": "https://bcgisimagery.baltimorecountymd.gov/arcgis/rest/services",
+      "status": "added",
+      "count": 4100,
+      "reason": "Open county GIS historic aerial frames spanning 5 fast surveys (1938, 1996, 1997, 2000 & 2001) across 4,062 locations covering Towson, Dundalk, Catonsville, Owings Mills, Hunt Valley & Baltimore County, Maryland (0% overlap, top1=0.05%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "City of Austin GIS — Historic Aerial Photography (1940–2003)",
+      "slug": "austinaerials",
+      "url": "https://maps.austintexas.gov/image/rest/services/AerialMosaics",
+      "status": "added",
+      "count": 3629,
+      "reason": "Open municipal GIS historic aerial frames spanning 9 fast surveys (1940, 1958, 1965, 1977, 1983, 1984, 1987, 1997 & 2003; slow 1976 service excluded) across 3,428 locations covering Downtown Austin, UT Austin, Lady Bird Lake & Travis County, Texas (0% overlap, top1=0.06%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Trondheim Municipal Archives — Historic Trondheim Streetscapes (1870s–2004)",
+      "slug": "trondheimarchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_The_Municipal_Archives_of_Trondheim",
+      "status": "added",
+      "count": 1552,
+      "reason": "CC BY 2.0 / Public Domain street-level historical photographs (1846–2003) across 1,113 locations in Trondheim & Trøndelag, Norway from Trondheim byarkiv via Wikimedia Commons (strict Dato/Date parsing excluding undated/historical-note years, 0% overlap with DigitaltMuseum and all other Commons archives, top1=1.48%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Memòria Digital de Catalunya — Historic Catalonia Photography (1870s–2004)",
+      "slug": "catalunyadigital",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Mem%C3%B2ria_Digital_de_Catalunya",
+      "status": "added",
+      "count": 1649,
+      "reason": "Public Domain / CC BY-SA historical photographs (1858–1936) across 1,166 locations in Barcelona, Girona, Tarragona, Montserrat & the Catalan Pyrenees from CSUC Memòria Digital de Catalunya via Wikimedia Commons (0% overlap, top1=0.55%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Buncombe County GIS — Asheville & Blue Ridge Historic Aerials (1982–1998)",
+      "slug": "buncombeaerials",
+      "url": "https://gis.buncombecounty.org/arcgis/rest/services",
+      "status": "added",
+      "count": 1532,
+      "reason": "Open county GIS historic aerial frames spanning 3 fast surveys (1982, 1985 & 1998; slow 8–18s Images_2002 excluded) across 1,472 locations covering Asheville, Biltmore Estate, Black Mountain & Blue Ridge Mountains, NC (0% overlap, top1=0.20%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "The National Archives (UK) — Africa, Caribbean & Commonwealth Archive (1860s–1960s)",
+      "slug": "uknationalarchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_in_the_National_Archives_(United_Kingdom)",
+      "status": "added",
+      "count": 1393,
+      "reason": "Open Government Licence / No Known Copyright Restrictions Colonial Office (CO 1069) historical photographs (1841–1966) across 335 locations in Kenya, Nigeria, Ghana, Tanzania, Zanzibar, South Africa, Malawi, Jamaica, Hong Kong & the Commonwealth via Wikimedia Commons (0% overlap, top1=6.60%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Community Archives of Belleville & Hastings County — Historic Ontario (1870s–2004)",
+      "slug": "hastingsontario",
+      "url": "https://commons.wikimedia.org/wiki/Category:Media_from_Community_Archives_of_Belleville_and_Hastings_County",
+      "status": "added",
+      "count": 929,
+      "reason": "Public Domain / CC0 historical street & community photographs (1857–2004) across 661 locations in Belleville, Hastings County, Peterborough & Eastern Ontario via Wikimedia Commons (generic Belleville centroid and survey plans excluded, HC catalog codes promoted to full descriptive captions, 0% overlap, top1=2.15%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "National Library of Norway (Nasjonalbiblioteket) — Historic Norway (1870s–1990s)",
+      "slug": "nasjonalbibno",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Nasjonalbiblioteket",
+      "status": "added",
+      "count": 694,
+      "reason": "Public Domain / CC BY 2.0 historical photographs, vintage postcards & expedition photography (1851–1973, incl. Knud Knudsen & Fridtjof Nansen; 38 digitized book lithograph plates excluded) across 594 locations in Norway & abroad via Wikimedia Commons (strict Dato/Date parsing, 0% overlap with DigitaltMuseum and Trondheim, top1=1.44%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Regionaal Archief Alkmaar — Historic North Holland Photography (1870s–2004)",
+      "slug": "alkmaararchief",
+      "url": "https://commons.wikimedia.org/wiki/Category:Media_from_Regionaal_Archief_Alkmaar",
+      "status": "added",
+      "count": 423,
+      "reason": "Public Domain / CC0 historical street & townscape photographs (1860–1986) across 230 locations in Alkmaar, Bergen aan Zee, Den Helder & North Holland, Netherlands via Wikimedia Commons (92 Catalogusnummer PR drawings/prints excluded, 0% overlap with RCE & Nationaal Archief, top1=8.04%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Stadtarchiv Linz am Rhein — Historic Middle Rhine Photography (1880s–2004)",
+      "slug": "linzamrhein",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Stadtarchiv_Linz_am_Rhein",
+      "status": "added",
+      "count": 455,
+      "reason": "Public Domain / CC BY-SA historical street & civic photographs (1863–1995) across 95 locations in Linz am Rhein & the Middle Rhine Valley, Germany via Wikimedia Commons (Grafik/Zeichnung drawings excluded, StAL BA codes promoted to German captions, identical same-folder bursts capped at 3 per location, 0% overlap, top1=13.85%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Bibliothèque et Archives nationales du Québec (BAnQ) — Historic Québec (1860s–2004)",
+      "slug": "banqquebec",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_et_Archives_nationales_du_Qu%C3%A9bec",
+      "status": "added",
+      "count": 413,
+      "reason": "Public Domain / CC BY historical street, architectural & documentary photographs (1870–1996, incl. Conrad Poirier) across 330 locations in Montréal, Québec City & regional Québec via Wikimedia Commons (0% overlap with lavalquebec and laccanada, top1=9.44%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Government of Yukon Geomatics — Historic Sub-Arctic Aerials (1987–2004)",
+      "slug": "yukonaerials",
+      "url": "https://geomaticsyukon.ca/",
+      "status": "added",
+      "count": 365,
+      "reason": "Open Government Licence – Yukon sub-Arctic historical aerial orthophotos (1987–2004) across 364 locations spanning Whitehorse, Dawson City, Klondike, Kluane & Yukon Territory, Canada (0% overlap, top1=0.55%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Sonoma County GIS — Wine Country & Coast Historic Aerials (1993 & 2004)",
+      "slug": "sonomaaerials",
+      "url": "https://socogis.sonomacounty.ca.gov/image/rest/services/Rasters",
+      "status": "added",
+      "count": 309,
+      "reason": "Open county GIS historic aerial frames (1993 B&W DOQQs & 2004 color orthos) across 309 locations covering Santa Rosa, Sonoma Valley, Petaluma, Healdsburg, Russian River & Bodega Bay, California (0% overlap, top1=0.32%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "University of Washington Libraries — Historic Pacific Northwest (1870s–2004)",
+      "slug": "uwlibraries",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_by_University_of_Washington_Libraries_Digital_Collections",
+      "status": "added",
+      "count": 283,
+      "reason": "Public Domain / No Known Copyright Restrictions Pacific Northwest & Alaska historical photographs (1850–1970, incl. Asahel Curtis, Clark Kinsey & 1909 AYP Exposition) across 211 locations via Wikimedia Commons (generic Seattle City Hall centroid excluded, 0% overlap with seattlearchives, top1=4.59%, 12/12 thumb & 12/12 full Chromium PASS)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Austin TX 1976, Buncombe NC 2002, Florida DEP DOQQ/WMD, Martin FL, Ottawa MI, Grande Prairie AB, Washington DC 1927, CA Wildlife 1937, UNH GRANIT NH & Murray-Darling AU 1993",
+      "url": "https://ca.dep.state.fl.us/arcgis/rest/services",
+      "status": "rejected",
+      "reason": "Austin 1976 (2.9–3.4s), Buncombe 2002 (8–18s), Florida DEP (4.3–5.7s/timeouts), Martin FL & Murray-Darling AU timed out or exceeded latency budget; Ottawa MI, Grande Prairie AB (218 frames), DC 1927 (119 frames), and CA Wildlife 1937 (16 frames) collapsed to single stitched mosaics or fell below the 250-item Gate 2 minimum; UNH GRANIT lacked ImageServer Catalog capability."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Commons GLAM Rejects (Auckland War Memorial Museum, Carol M. Highsmith, Burgerbibliothek Bern, Koninklijke Bibliotheek, Carmichael Library AL, Santa Casa Bahia, National Library of Scotland) & Regional Portals (Versailles, Laval Images_Nord, Whidbey WA, Portal to Texas History)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_archives",
+      "status": "rejected",
+      "reason": "Auckland Museum, Highsmith, Burgerbibliothek Bern, KB Netherlands & Carmichael Library were 94–100% post-2005 modern uploads/edit-a-thons; Santa Casa Bahia was 96% undated 1764 ledger books with 20% centroid collapse; National Library of Scotland collapsed WWI records onto country centroids + manuscripts; Versailles (47) & Laval Images_Nord (189) fell below 250 items; Whidbey served self-signed HTTPS / 107 MB raw JPEGs; Portal to Texas History returned non-JSON (fails Gates 1, 2 & 4)."
     }
   ]
 }
