@@ -38,10 +38,13 @@ import json
 import math
 import re
 import sys
+import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -5019,7 +5022,7 @@ def _parse_wm_image(tu: str, ou: str, mime: str) -> tuple[str, str | None] | Non
     return None
 
 
-def _fetch_commons_search(query: str, label: str, max_results: int = 10000) -> list[dict]:
+def _fetch_commons_search(query: str, label: str, max_results: int = 10000, use_thumb: bool = True, pace_sec: float = 0.06) -> list[dict]:
     """Paginate Wikimedia Commons MediaWiki generator=search with full coordinates + imageinfo."""
     out = []
     offset = 0
@@ -5035,10 +5038,11 @@ def _fetch_commons_search(query: str, label: str, max_results: int = 10000) -> l
             "prop": "coordinates|imageinfo",
             "colimit": "max",
             "iiprop": "url|size|mime|extmetadata",
-            "iiurlwidth": "960",
             "iiextmetadatafilter": "DateTimeOriginal|Artist|ImageDescription|LicenseShortName|Categories",
             "format": "json",
         }
+        if use_thumb:
+            params["iiurlwidth"] = "960"
         url = f"{COMMONS_API_URL}?{urllib.parse.urlencode(params)}"
         data = None
         last_err = None
@@ -5086,8 +5090,8 @@ def _fetch_commons_search(query: str, label: str, max_results: int = 10000) -> l
             if not ii_list:
                 continue
             ii = ii_list[0]
-            tu = (ii.get("thumburl") or "").split("?", 1)[0]
             ou = (ii.get("url") or "").split("?", 1)[0]
+            tu = (ii.get("thumburl") or ou).split("?", 1)[0]
             if not tu:
                 continue
             em = ii.get("extmetadata") or {}
@@ -5118,7 +5122,7 @@ def _fetch_commons_search(query: str, label: str, max_results: int = 10000) -> l
         offset = int(next_off)
         if offset % 1500 == 0:
             print(f"    Commons [{label}]: offset {offset:,}, kept {len(out):,}", flush=True)
-        time.sleep(0.06)
+        time.sleep(pace_sec)
 
     print(f"  Commons [{label:24s}]: {len(out):6,} geolocated files", flush=True)
     return out
@@ -7919,6 +7923,761 @@ def build_nliireland(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 48. Royal Danish Library — Danmark set fra luften (1890–1945 Oblique Aerials)
+# ---------------------------------------------------------------------------
+KB_LUFTFOTO_RSS_URL = (
+    "https://www.kb.dk/cop/syndication/images/luftfo/2011/maj/luftfoto/subject203/"
+)
+_KB_IIIF_RE = re.compile(r"https?://kb-images\.kb\.dk/DAMJP2/([^\"'<\s]+)/info\.json")
+_KB_IMGSVC_RE = re.compile(r"https?://www\.kb\.dk/imageService/([^\"'<\s]+?)\.(?:jpg|jpeg|tif|tiff)", re.I)
+_KB_OBJID_RE = re.compile(r"/object(\d+)/")
+_KB_DATE_DASH_RE = re.compile(r"^(?:[\s\-–—]*)(?:\d{4}(?:\s*[-–]\s*\d{4})?)\s*[-–—]*\s*")
+_KB_TRAIL_DATE_RE = re.compile(r"\s*[-–—]+\s*\d{4}(?:\s*[-–]\s*\d{4})?\s*[-–—]*\s*$")
+
+
+def build_danmarkluftfoto(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[48/52] Building Royal Danish Library — Danmark set fra luften (1890–1945)...", flush=True)
+    cache_file = (raw_cache / "danmarkluftfoto_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        ns = {
+            "geo": "http://www.w3.org/2003/01/geo/wgs84_pos#",
+            "md": "http://www.loc.gov/mods/v3",
+            "os": "http://a9.com/-/spec/opensearch/1.1/",
+        }
+
+        def fetch_kb_page(page_num: int, per_page: int = 200) -> tuple[int, list[dict]]:
+            qs = urllib.parse.urlencode(
+                {
+                    "format": "rss",
+                    "type": "1",
+                    "notBefore": "1890-01-01",
+                    "notAfter": "1945-12-31",
+                    "itemsPerPage": str(per_page),
+                    "page": str(page_num),
+                }
+            )
+            url = f"{KB_LUFTFOTO_RSS_URL}?{qs}"
+            last_err = None
+            raw_xml = None
+            for attempt in range(5):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=35) as resp:
+                        raw_xml = resp.read()
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(1.0 * (2**attempt))
+            if raw_xml is None:
+                raise RuntimeError(f"KB Denmark RSS page {page_num} failed: {last_err}")
+
+            root = ET.fromstring(raw_xml)
+            tot_text = root.findtext(".//os:totalResults", namespaces=ns)
+            total_res = int(tot_text) if (tot_text and tot_text.isdigit()) else 0
+            out = []
+            for it in root.findall(".//item"):
+                lat_s = it.findtext("geo:lat", namespaces=ns)
+                lon_s = it.findtext("geo:long", namespaces=ns)
+                if not lat_s or not lon_s:
+                    continue
+                try:
+                    lat = round(float(lat_s), 6)
+                    lng = round(float(lon_s), 6)
+                except ValueError:
+                    continue
+                link = (it.findtext("link") or "").strip()
+                m_id = _KB_OBJID_RE.search(link)
+                if not m_id:
+                    continue
+                oid = m_id.group(1)
+
+                raw_it = ET.tostring(it, encoding="unicode")
+                m_img = _KB_IIIF_RE.search(raw_it)
+                if m_img:
+                    img_path = m_img.group(1).strip()
+                else:
+                    m_svc = _KB_IMGSVC_RE.search(raw_it)
+                    if not m_svc:
+                        continue
+                    img_path = m_svc.group(1).strip()
+                    # Strip leading w150/h150/ if thumbnail matched first
+                    img_path = re.sub(r"^w\d+/h\d+/", "", img_path)
+
+                title_raw = (it.findtext("title") or "").strip()
+                dc = (it.findtext(".//md:dateCreated", namespaces=ns) or "").strip()
+                geo_txt = (it.findtext(".//md:geographic", namespaces=ns) or "").strip(" ,;")
+                city = (it.findtext(".//md:hierarchicalGeographic/md:city", namespaces=ns) or "").strip()
+                bldg = ""
+                parish = ""
+                street = ""
+                for area in it.findall(".//md:hierarchicalGeographic/md:area", ns):
+                    at = area.attrib.get("areaType") or ""
+                    if at == "building" and area.text and not bldg:
+                        bldg = area.text.strip()
+                    elif at == "parish" and area.text and not parish:
+                        parish = area.text.strip()
+                for cs in it.findall(".//md:hierarchicalGeographic/md:citySection", ns):
+                    if cs.attrib.get("citySectionType") == "street" and cs.text and not street:
+                        street = cs.text.strip()
+
+                creator = ""
+                for nm in it.findall(".//md:name", ns):
+                    role = nm.findtext(".//md:roleTerm", namespaces=ns)
+                    if role == "creator":
+                        part = (nm.findtext("md:namePart", namespaces=ns) or "").strip()
+                        if part:
+                            creator = part
+                            break
+
+                out.append(
+                    {
+                        "id": oid,
+                        "lat": lat,
+                        "lng": lng,
+                        "img": img_path,
+                        "t": title_raw,
+                        "dc": dc,
+                        "geo": geo_txt,
+                        "city": city,
+                        "bldg": bldg,
+                        "parish": parish,
+                        "street": street,
+                        "cr": creator,
+                    }
+                )
+            return total_res, out
+
+        total_res, page1 = fetch_kb_page(1, 200)
+        total_pages = max(1, math.ceil(total_res / 200))
+        print(f"  KB Denmark totalResults={total_res:,} ({total_pages} RSS pages @ 200/page)...", flush=True)
+        records = list(page1)
+        done_pages = 1
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {pool.submit(fetch_kb_page, p, 200): p for p in range(2, total_pages + 1)}
+            for fut in as_completed(futs):
+                _, rows = fut.result()
+                records.extend(rows)
+                done_pages += 1
+                if done_pages % 40 == 0 or done_pages == total_pages:
+                    print(f"  KB Denmark RSS progress: {done_pages}/{total_pages} pages ({len(records):,} items)", flush=True)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("id") or "").strip()
+        img_path = str(r.get("img") or "").strip()
+        if not pid or not img_path or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (54.4 <= lat <= 58.0 and 7.8 <= lng <= 15.5):
+            continue
+
+        dc = clean_str(r.get("dc"), max_len=24)
+        year = extract_year(dc) or extract_year(r.get("t"))
+        if year is None or not (1890 <= year <= 1945):
+            continue
+        year_label = dc if dc else str(year)
+
+        # Clean geographic place parts (e.g. "Danmark, Sjælland, Hundested" -> "Hundested, Sjælland, Denmark")
+        geo_raw = clean_str(r.get("geo"), max_len=100)
+        geo_parts = [p.strip() for p in geo_raw.split(",") if p.strip() and p.strip().lower() != "danmark"]
+        city = clean_str(r.get("city"), max_len=55)
+        parish = clean_str(r.get("parish"), max_len=55)
+        bldg = clean_str(r.get("bldg"), max_len=65)
+        street = clean_str(r.get("street"), max_len=65)
+
+        place_parts = []
+        if city:
+            place_parts.append(city)
+        for gp in reversed(geo_parts):
+            if gp.lower() not in [x.lower() for x in place_parts]:
+                place_parts.append(gp)
+        if not place_parts and parish:
+            place_parts.append(parish)
+        place_str = ", ".join(place_parts[:2]) + (", Denmark" if place_parts else "Denmark")
+
+        # Clean KB title ("- 1939 - Bækholm, Tommerup Stby." -> "Bækholm, Tommerup Stby.")
+        t_clean = clean_str(r.get("t"), max_len=150)
+        t_clean = _KB_DATE_DASH_RE.sub("", t_clean).strip(" -–—,")
+        t_clean = _KB_TRAIL_DATE_RE.sub("", t_clean).strip(" -–—,")
+        if len(t_clean) < 2 or re.fullmatch(r"[\d\s\-–—.,/?]+", t_clean):
+            fallback = bldg or street or (", ".join(place_parts[:2]) if place_parts else parish)
+            t_clean = f"{fallback} (Oblique Aerial)" if fallback else f"Denmark Oblique Aerial #{pid}"
+        title = clean_str(t_clean, max_len=150)
+
+        notes_parts = [place_str]
+        cr = clean_str(r.get("cr"), max_len=55)
+        if cr:
+            notes_parts.append(cr)
+        notes_parts.append("Royal Danish Library · Danmark set fra luften")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 900, 620, img_path, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "danmarkluftfoto",
+        "title": "Royal Danish Library — Danmark set fra luften (1890–1945 Oblique Aerials)",
+        "shortTitle": "Denmark Historic Aerials (1890–1945)",
+        "badge": "DK",
+        "city": "Copenhagen, Funen, Jutland, Zealand & All Denmark",
+        "sourceUrl": "https://www.kb.dk/danmarksetfraluften/",
+        "publisher": "Det Kgl. Bibliotek (Royal Danish Library) — Sylvest Jensen & Historic Danish Aerial Surveys",
+        "rights": (
+            "Pre-1946 oblique historical aerial photographs of farms, villages, harbors, and towns across Denmark "
+            "(1890–1945, 80+ years old) from the Royal Danish Library (Det Kgl. Bibliotek — Danmark set fra luften) "
+            "with CC0 1.0 open metadata and IIIF imagery."
+        ),
+        "center": [56.15, 10.6],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://kb-images.kb.dk/DAMJP2/{v}/full/300,/0/native.jpg",
+                "preview": "https://kb-images.kb.dk/DAMJP2/{v}/full/900,/0/native.jpg",
+                "full": "https://kb-images.kb.dk/DAMJP2/{v}/full/1400,/0/native.jpg",
+                "page": "https://www.kb.dk/images/luftfo/2011/maj/luftfoto/object{id}/da/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 49. Austrian National Library (ÖNB) — AKON Historic Postcards (1827–1925, PDM 1.0)
+# ---------------------------------------------------------------------------
+AKON_DUMP_URL = "https://lod.onb.ac.at/downloads/metadata_akon.tar.bz2"
+GEONAMES_DUMP_BASE = "https://download.geonames.org/export/dump"
+AKON_GEONAMES_ZIPS = [
+    "cities500",
+    "AT", "CZ", "HU", "SI", "HR", "SK", "IT", "DE", "PL", "CH", "RO", "UA",
+    "FR", "BA", "NL", "GB", "ES", "DK", "NO", "SE", "GR", "TR", "EG", "TN",
+    "RS", "BG", "BE", "ME",
+]
+_AKON_ID_RE = re.compile(rb"<dc:identifier>([^<]+)</dc:identifier>")
+_AKON_GN_RE = re.compile(rb"sws\.geonames\.org/(\d+)")
+_AKON_IIIF_RE = re.compile(rb"iiif\.onb\.ac\.at/images/AKON/([^/\"'<]+/[^/\"'<]+)/full/")
+_AKON_DATE_RE = re.compile(rb"<dc:date>([^<]+)</dc:date>")
+_AKON_TITLE_RE = re.compile(rb"<dc:title>([^<]+)</dc:title>")
+_AKON_SPATIAL_RE = re.compile(rb"<dcterms:spatial>([^<]+)</dcterms:spatial>")
+_AKON_PUB_RE = re.compile(rb"<dc:publisher>([^<]+)</dc:publisher>")
+
+
+def build_akonpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[49/52] Building Austrian National Library (ÖNB) — AKON Historic Postcards (1827–1925)...", flush=True)
+    tmp_ctx = None
+    if raw_cache:
+        akon_tar = raw_cache / "metadata_akon.tar.bz2"
+        gn_dir = raw_cache / "geonames"
+    else:
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="akon_gn_")
+        akon_tar = Path(tmp_ctx.name) / "metadata_akon.tar.bz2"
+        gn_dir = Path(tmp_ctx.name) / "geonames"
+    gn_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        if not akon_tar.exists():
+            fetch_bytes(AKON_DUMP_URL, cache_file=akon_tar, timeout=120)
+        else:
+            print(f"  Using cached {akon_tar.name} ({akon_tar.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+
+        # Download & load GeoNames (CC BY 4.0) coordinates for accurate place lookup
+        def ensure_gn(code: str) -> Path:
+            zp = gn_dir / f"{code}.zip"
+            if not zp.exists():
+                fetch_bytes(f"{GEONAMES_DUMP_BASE}/{code}.zip", cache_file=zp, timeout=90)
+            return zp
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            zpaths = list(pool.map(ensure_gn, AKON_GEONAMES_ZIPS))
+
+        gn_coords: dict[str, tuple[float, float, str]] = {}
+        for zp in zpaths:
+            with zipfile.ZipFile(zp) as zf:
+                for nm in zf.namelist():
+                    if not nm.endswith(".txt") or "readme" in nm.lower():
+                        continue
+                    with zf.open(nm) as fh:
+                        for raw_line in fh:
+                            parts = raw_line.split(b"\t")
+                            if len(parts) < 9:
+                                continue
+                            gid = parts[0].decode("ascii", "ignore")
+                            if not gid or gid in gn_coords:
+                                continue
+                            try:
+                                lat = round(float(parts[4]), 6)
+                                lng = round(float(parts[5]), 6)
+                            except ValueError:
+                                continue
+                            cc = parts[8].decode("ascii", "ignore")
+                            gn_coords[gid] = (lat, lng, cc)
+        print(f"  Loaded {len(gn_coords):,} GeoNames coordinates across {len(zpaths)} tables", flush=True)
+
+        buckets = defaultdict(list)
+        seen = set()
+        total_pdm = 0
+        with tarfile.open(akon_tar, "r:bz2") as tf:
+            for member in tf:
+                if not member.isfile():
+                    continue
+                fh = tf.extractfile(member)
+                if fh is None:
+                    continue
+                raw = fh.read()
+                if b"creativecommons.org/publicdomain/mark/1.0" not in raw:
+                    continue
+                m_iiif = _AKON_IIIF_RE.search(raw)
+                m_gn = _AKON_GN_RE.search(raw)
+                m_id = _AKON_ID_RE.search(raw)
+                if not (m_iiif and m_gn and m_id):
+                    continue
+                total_pdm += 1
+
+                pid = m_id.group(1).decode("utf-8", "ignore").strip()
+                if not pid or pid in seen:
+                    continue
+                gid = m_gn.group(1).decode("ascii", "ignore")
+                coord = gn_coords.get(gid)
+                if not coord:
+                    continue
+                lat, lng, cc = coord
+                if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0) or (abs(lat) < 0.01 and abs(lng) < 0.01):
+                    continue
+
+                iiif_path = m_iiif.group(1).decode("utf-8", "ignore").strip()
+                m_dt = _AKON_DATE_RE.search(raw)
+                raw_dt = clean_str(m_dt.group(1).decode("utf-8", "replace"), max_len=24) if m_dt else ""
+                year = extract_year(raw_dt)
+                if year is not None and year > 2004:
+                    continue
+                year_label = raw_dt if raw_dt else (str(year) if year else "Historic")
+
+                m_ti = _AKON_TITLE_RE.search(raw)
+                m_sp = _AKON_SPATIAL_RE.search(raw)
+                m_pb = _AKON_PUB_RE.search(raw)
+                sp = clean_str(m_sp.group(1).decode("utf-8", "replace"), max_len=75) if m_sp else ""
+                ti = clean_str(m_ti.group(1).decode("utf-8", "replace"), max_len=150) if m_ti else ""
+                pub = clean_str(m_pb.group(1).decode("utf-8", "replace"), max_len=55) if m_pb else ""
+                title = ti or sp or f"ÖNB AKON Postcard {pid}"
+
+                place_label = f"{sp} ({cc})" if (sp and cc) else (sp or cc or "Austria & Central Europe")
+                notes_parts = [place_label]
+                if pub and pub.lower() not in ("unknown", "unbekannt", "o. a.", "o.a."):
+                    notes_parts.append(pub)
+                notes_parts.append("Austrian National Library (ÖNB) · Public Domain")
+                notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+                seen.add(pid)
+                buckets[(lat, lng)].append([pid, title, year_label, year, notes, 900, 580, iiif_path, None, None])
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "akonpostcards",
+        "title": "Austrian National Library (ÖNB) — AKON Historic Postcards (1827–1925)",
+        "shortTitle": "Austria & Central Europe Postcards (ÖNB AKON)",
+        "badge": "AT",
+        "city": "Vienna, Graz, Salzburg, Prague, Budapest, Alps & World",
+        "sourceUrl": "https://akon.onb.ac.at/",
+        "publisher": "Österreichische Nationalbibliothek (Austrian National Library — AKON Ansichtskarten Online)",
+        "rights": (
+            "Public Domain Mark 1.0 (PDM 1.0) historical picture postcards (1827–1925) from the Austrian National "
+            "Library (Österreichische Nationalbibliothek — AKON Linked Open Data & IIIF), geolocated via GeoNames (CC BY 4.0)."
+        ),
+        "center": [47.55, 14.5],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_pdm, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://iiif.onb.ac.at/images/AKON/{v}/full/300,/0/default.jpg",
+                "preview": "https://iiif.onb.ac.at/images/AKON/{v}/full/900,/0/default.jpg",
+                "full": "https://iiif.onb.ac.at/images/AKON/{v}/full/1400,/0/default.jpg",
+                "page": "https://akon.onb.ac.at/?id=AKON_{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 51. Helsinki City Museum — Historic Helsinki (1860s–2004, CC BY 4.0 via Commons)
+# ---------------------------------------------------------------------------
+_HKM_SUFFIX_RE = re.compile(
+    r"(?:\s*[-–]\s*[A-Za-z0-9_./]+)?\s*[-–]\s*hkm\.HKMS[A-Za-z0-9_-]+.*$",
+    re.I,
+)
+_HKM_NONPHOTO_RE = re.compile(
+    r"\b(?:kartta|asemakaava|pohjapiirros|piirustus|map|floor\s*plan|blueprint|diagram|logo)\b",
+    re.I,
+)
+
+
+def build_helsinkimuseum(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[50/52] Building Helsinki City Museum — Historic Helsinki (1860s–2004)...", flush=True)
+    cache_file = (raw_cache / "helsinkimuseum_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        shards = [
+            "188*", "189*", "190*", "191*", "192*", "193*", "194*",
+            "195*", "196*", "1970", "1971", "1972", "1973", "1974",
+            "1975", "1976", "1977", "1978", "1979", "198*", "199*",
+        ]
+        parts_dir = (raw_cache / "helsinkimuseum_parts") if raw_cache else None
+        if parts_dir:
+            parts_dir.mkdir(parents=True, exist_ok=True)
+        def fetch_shard(tok: str) -> list[dict]:
+            part_file = (parts_dir / f"{tok.replace('*', 'x')}.json") if parts_dir else None
+            if part_file and part_file.exists():
+                return json.loads(part_file.read_text(encoding="utf-8"))
+            rows = _fetch_commons_search(
+                f'filetype:bitmap nearcoord:300km,60.2,24.9 "Helsingin kaupunginmuseo" {tok}',
+                f"Helsinki {tok}",
+                max_results=1500,
+                use_thumb=False,
+                pace_sec=0.4,
+            )
+            if part_file:
+                part_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            return rows
+
+        by_pid = {}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for rows in pool.map(fetch_shard, shards):
+                for r in rows:
+                    pid = r.get("pid")
+                    if pid and pid not in by_pid:
+                        by_pid[pid] = r
+        records = list(by_pid.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (59.95 <= lat <= 60.50 and 24.40 <= lng <= 25.50):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        year = extract_year(raw_dt) if raw_dt else None
+        if year is None:
+            year = extract_year_from_title(str(r.get("t") or ""))
+        if year is None or not (1850 <= year <= 2004):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _HKM_SUFFIX_RE.sub("", raw_t).strip(" -,;:")
+        raw_t = re.sub(r"\s*[-–]\s*(?:N|G|ser|X|IV)\d{4,8}\s*$", "", raw_t).strip(" -,;:")
+        if _HKM_NONPHOTO_RE.search(raw_t):
+            continue
+        title = clean_str(raw_t, max_len=155) or f"Helsinki City Museum #{pid}"
+
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        raw_dt_clean = re.sub(r"\s*-luku$", "s", raw_dt_clean)
+        raw_dt_clean = re.sub(r"\s+n\.$", " (c.)", raw_dt_clean)
+        year_label = raw_dt_clean if (raw_dt_clean and len(raw_dt_clean) <= 22) else str(year)
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=30) or "CC BY 4.0"
+        notes_parts = ["Helsinki, Finland"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "tuntematon", "helsingin kaupunginmuseo"):
+            notes_parts.append(art)
+        notes_parts.append(f"Helsinki City Museum (HKM) · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "helsinkimuseum",
+        "title": "Helsinki City Museum — Historic Helsinki Streetscapes (1860s–2004)",
+        "shortTitle": "Helsinki City Museum (1860s–2004)",
+        "badge": "HEL",
+        "city": "Helsinki & Southern Finland",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Files_from_the_Helsinki_City_Museum",
+        "publisher": "Helsinki City Museum (Helsingin kaupunginmuseo via Finna & Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical streetscapes, architecture, harbors, and daily life photographs of Helsinki "
+            "(1860s–2004) from the Helsinki City Museum (Helsingin kaupunginmuseo), published under Creative Commons "
+            "Attribution 4.0 (CC BY 4.0) or Public Domain via Wikimedia Commons."
+        ),
+        "center": [60.1699, 24.9384],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 51. Athens City Museum — Historic Athens & Attica (1958–1970, CC0 1.0)
+# ---------------------------------------------------------------------------
+_ATHENS_65_70_RE = re.compile(r"'?65\s*[-–]\s*'?70")
+
+
+def build_athensmuseum(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[51/52] Building Athens City Museum — Historic Athens & Attica (1958–1970)...", flush=True)
+    cache_file = (raw_cache / "athensmuseum_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw_items = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_items = _fetch_europeana_cursor(
+            query="pl_wgs84_pos_lat:* AND pl_wgs84_pos_long:*",
+            qfs=[
+                'DATA_PROVIDER:"Athens City Museum – Vouros-Eutaxias Foundation"',
+                "TYPE:IMAGE",
+                'what:("Φωτογραφία" OR photograph)',
+            ],
+            max_items=3000,
+            label="Athens City Museum",
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_items, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    uri_param_re = re.compile(r"[?&]uri=([^&]+)")
+
+    for it in raw_items:
+        rec_id = str(it.get("id") or "").strip()
+        pid = rec_id.lstrip("/")
+        if not pid or pid in seen:
+            continue
+
+        coord = _pick_europeana_coord(it)
+        if not coord:
+            continue
+        lat, lng = coord
+        if not (37.4 <= lat <= 38.5 and 23.1 <= lng <= 24.3):
+            continue
+
+        prev_list = it.get("edmPreview") or []
+        prev_url = str(prev_list[0]) if prev_list else ""
+        m_uri = uri_param_re.search(prev_url)
+        if not m_uri:
+            continue
+        enc_uri = m_uri.group(1)
+
+        title_raw = (it.get("title") or [""])[0]
+        title = clean_str(title_raw, max_len=150).rstrip(" ;,:")
+        if "panoramablatt" in title.lower():
+            continue
+        place = _pick_europeana_place(it, "")
+        if not title:
+            title = f"{place} Historical Photograph" if place else f"Athens City Museum #{pid}"
+
+        year = None
+        year_label = "1965–1970"
+        for yv in it.get("year") or []:
+            y = extract_year(yv)
+            if y:
+                year = y
+                year_label = str(y)
+                break
+        if year is None:
+            y2 = extract_year_from_title(title)
+            if y2:
+                year = y2
+                year_label = str(y2)
+        if year is None and _ATHENS_65_70_RE.search(title):
+            year = 1965
+            year_label = "1965–1970"
+        if year is not None and (year < 1900 or year > 2004):
+            continue
+
+        pl_low = (place or "").lower()
+        if not place or pl_low in ("greece", "ελλάδα", "athens", "αθήνα"):
+            loc_str = "Athens, Greece"
+        elif "greece" not in pl_low and "athens" not in pl_low:
+            loc_str = f"{place}, Athens, Greece"
+        else:
+            loc_str = place
+        notes = clean_str(f"{loc_str} · Athens City Museum (Vouros-Eutaxias Foundation) · CC0 1.0", max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 450, 340, enc_uri, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "athensmuseum",
+        "title": "Athens City Museum — Historic Athens & Attica Streetscapes (1958–1970)",
+        "shortTitle": "Historic Athens (Athens City Museum)",
+        "badge": "ATH",
+        "city": "Athens, Piraeus, Kolonaki, Neo Faliro & Attica, Greece",
+        "sourceUrl": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Athens%20City%20Museum%20%E2%80%93%20Vouros-Eutaxias%20Foundation%22",
+        "publisher": "Athens City Museum – Vouros-Eutaxias Foundation (via SearchCulture.gr & Europeana)",
+        "rights": (
+            "Geolocated historical photographs of Athens, Piraeus, Kolonaki, and Attica neighborhoods (1958–1970) "
+            "from the Athens City Museum – Vouros-Eutaxias Foundation, dedicated to the Public Domain (CC0 1.0) via Europeana."
+        ),
+        "center": [37.9838, 23.7275],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_items), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "preview": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "full": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "page": "https://www.europeana.eu/item/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 52. Swedish National Heritage Board — Riksantikvarieämbetet (1860–2004, Commons)
+# ---------------------------------------------------------------------------
+_RAA_SUFFIX_RE = re.compile(r"\s*(?:\(\d{7,12}\)|-\s*KMB\s*-\s*[A-Za-z0-9_-]+)\s*$", re.I)
+_RAA_NONPHOTO_RE = re.compile(
+    r"\b(?:map|plan|drawing|blueprint|sketch|painting|engraving|karta|ritning|teckning|målning|gravyr)\b",
+    re.I,
+)
+
+
+def build_swedenheritage(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[52/52] Building Swedish National Heritage Board — Riksantikvarieämbetet (1860–2004)...", flush=True)
+    cache_file = (raw_cache / "swedenheritage_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        records = _fetch_commons_search(
+            'filetype:bitmap nearcoord:1200km,60,15 "Riksantikvarieämbetet"',
+            "Swedish National Heritage Board",
+            max_results=5000,
+            use_thumb=False,
+        )
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (55.2 <= lat <= 69.2 and 10.8 <= lng <= 24.3):
+            continue
+
+        raw_dt = (r.get("dt") or "").strip()
+        year = extract_year(raw_dt) if raw_dt else None
+        if year is None:
+            year = extract_year_from_title(str(r.get("t") or ""))
+        if year is None or not (1850 <= year <= 2004):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        raw_t = _RAA_SUFFIX_RE.sub("", raw_t).strip(" -,;:")
+        if _RAA_NONPHOTO_RE.search(raw_t):
+            continue
+        title = clean_str(raw_t, max_len=155) or f"Swedish National Heritage #{pid}"
+
+        raw_dt_clean = re.sub(r"\s+\d{2}:\d{2}(?::\d{2})?$", "", raw_dt).strip()
+        year_label = raw_dt_clean if (raw_dt_clean and len(raw_dt_clean) <= 22) else str(year)
+        art = clean_str(r.get("art"), max_len=55)
+        lic = clean_str(r.get("lic"), max_len=35) or "Public Domain / CC BY"
+        notes_parts = ["Sweden"]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "okänd", "riksantikvarieämbetet"):
+            notes_parts.append(art)
+        notes_parts.append(f"Swedish National Heritage Board (RAÄ) · {lic}")
+        notes = clean_str(" · ".join(notes_parts), max_len=175)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "swedenheritage",
+        "title": "Swedish National Heritage Board — Riksantikvarieämbetet (1860–2004)",
+        "shortTitle": "Sweden Heritage Archive (RAÄ)",
+        "badge": "RAA",
+        "city": "Gotland, Skåne, Uppland, Västergötland, Dalarna & All Sweden",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Riksantikvarie%C3%A4mbetet",
+        "publisher": "Riksantikvarieämbetet — Swedish National Heritage Board (KMB via Wikimedia Commons)",
+        "rights": (
+            "Geolocated historical architectural, village, church, and archaeological heritage photographs across "
+            "Sweden (1860–2004) from the Swedish National Heritage Board (Riksantikvarieämbetet / KMB), published "
+            "under Creative Commons Attribution (CC BY) or Public Domain via Wikimedia Commons."
+        ),
+        "center": [59.8, 15.6],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -7967,6 +8726,11 @@ BUILDERS = {
     "naraarchives": build_naraarchives,
     "seattlearchives": build_seattlearchives,
     "nliireland": build_nliireland,
+    "danmarkluftfoto": build_danmarkluftfoto,
+    "akonpostcards": build_akonpostcards,
+    "helsinkimuseum": build_helsinkimuseum,
+    "athensmuseum": build_athensmuseum,
+    "swedenheritage": build_swedenheritage,
 }
 
 

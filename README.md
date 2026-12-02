@@ -1,6 +1,6 @@
 # 88mphtardis – Historical Photo Map
 
-A static Google Maps explorer uniting **1,362,651 geolocated historical photographs across 691,076 locations in 52 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
+A static Google Maps explorer uniting **1,443,472 geolocated historical photographs across 736,378 locations in 57 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
 
 - **OldPhilly (Philadelphia City Archives / PhillyHistory.org)** ([oldphilly.org](https://oldphilly.org/)) — 128,812 Philadelphia photos
 - **PastVu (World Historical Cities)** ([pastvu.com](https://pastvu.com/)) — 125,029 photos across 27 iconic world cities (London, Paris, Berlin, Prague, Rome, Vienna, Venice, Madrid, Barcelona, Dublin, Edinburgh, Athens, Istanbul, Jerusalem, Cairo, Chicago, Los Angeles, Boston, Seattle, Montreal, Mexico City, Buenos Aires, Tokyo, Kyoto, Hong Kong, Sydney & Melbourne)
@@ -15,6 +15,8 @@ A static Google Maps explorer uniting **1,362,651 geolocated historical photogra
 - **Fortepan (Budapest & Hungary CC-BY-SA Photo Map)** ([fortepan.hu/en/map](https://fortepan.hu/en/map/)) — 45,748 Budapest & Hungary photographs (1900–1990)
 - **DigitaltMuseum (Norway Historical Photos)** ([digitaltmuseum.no](https://digitaltmuseum.no/)) — 39,764 open-access Norwegian historical photographs (Oslo, Bergen, Trondheim & across Norway)
 - **OldAMS (Stadsarchief Amsterdam)** ([archief.amsterdam/beeldbank](https://archief.amsterdam/beeldbank/)) — 38,568 Amsterdam photos
+- **Royal Danish Library (Danmark set fra luften, 1890–1945 Oblique Aerials)** ([kb.dk/danmarksetfraluften](https://www.kb.dk/danmarksetfraluften/)) — 37,796 pre-1946 oblique historical aerial photographs across Copenhagen, Zealand, Funen, Jutland & Bornholm
+- **Austrian National Library (ÖNB — AKON Historic Postcards, 1827–1925)** ([akon.onb.ac.at](https://akon.onb.ac.at/)) — 34,457 Public Domain Mark 1.0 historical postcards across Vienna, Graz, Salzburg, Prague, Budapest, the Alps & worldwide
 - **OldTO (City of Toronto Archives)** ([oldto.org](https://www.oldto.org/)) — 33,212 Toronto photos
 - **Digital Commonwealth (Boston Public Library & Massachusetts Archives)** ([digitalcommonwealth.org](https://www.digitalcommonwealth.org/)) — 30,734 Public Domain / no-restrictions historical photographs across Boston, Needham, Salem, Marblehead & Massachusetts (via BPL IIIF)
 - **Ajapaik (Estonia, Finland & Baltics Historical Rephotography)** ([ajapaik.ee](https://ajapaik.ee/)) — 29,742 volunteer-geolocated museum photographs across Tallinn, Tartu, Pärnu, Narva, Helsinki (Helsinki City Museum), Turku, Riga & Vilnius
@@ -34,6 +36,7 @@ A static Google Maps explorer uniting **1,362,651 geolocated historical photogra
 - **Archives des Hauts-de-Seine (Greater Paris Vintage Postcards, 1900–1960)** ([Hauts-de-Seine Open Data](https://opendata.hauts-de-seine.fr/explore/dataset/fr-229200506-cartes-postales/information/)) — 8,084 Licence Ouverte vintage postcards across 36 Greater Paris communes
 - **Layers of London (University of London IHR)** ([layersoflondon.org](https://www.layersoflondon.org/)) — 7,315 Greater London historical photographs & heritage records
 - **Stockholmskällan (Stockholm City Museum & Archives)** ([stockholmskallan.stockholm.se](https://stockholmskallan.stockholm.se/)) — 7,272 historical photographs of Stockholm, Sweden
+- **Helsinki City Museum (Historic Helsinki Streetscapes, 1860s–2004)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Files_from_the_Helsinki_City_Museum)) — 6,338 CC BY 4.0 / Public Domain street-level historical photographs of Helsinki & Southern Finland
 - **imagineRio (Rice University & Instituto Moreira Salles)** ([imaginerio.org](https://www.imaginerio.org/)) — 4,549 Rio de Janeiro historical views
 - **University of Colorado Boulder (Colorado Historic Air Photos, 1936–1950s)** ([CU Boulder LUNA](https://cudl.colorado.edu/luna/servlet/UCBOULDERCB1~17~17)) — 4,520 Public Domain USDA Soil Conservation Service aerial photographs spanning 10 Colorado counties
 - **National Heritage Institute of Romania (Vintage Postcards, 1895–1965)** ([Europeana / INP](https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22National%20Heritage%20Institute%2C%20Bucharest%22)) — 4,235 open-access vintage postcards across Bucharest, Timișoara, Arad, Cluj, Brașov, Constanța & Romania
@@ -45,11 +48,13 @@ A static Google Maps explorer uniting **1,362,651 geolocated historical photogra
 - **Canterbury Maps — New Zealand Historic Oblique Archive (1926–2004)** ([canterburymaps.govt.nz](https://canterburymaps.govt.nz/)) — 2,245 CC-BY 3.0 NZ oblique aerial photographs of Christchurch, Banks Peninsula, Canterbury Plains & Southern Alps
 - **Seattle Municipal Archives (Historic Seattle, 1900–2004)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Photographs_from_the_Seattle_Municipal_Archives)) — 1,915 CC BY 2.0 / Public Domain street, waterfront, transit, and civic photographs across Seattle & Puget Sound, WA
 - **K-samsök / Swedish National Museums of World Culture** ([kringla.nu](https://www.kringla.nu/)) — 1,788 Sweden, China/Asia & worldwide expedition photos
+- **Athens City Museum (Historic Athens & Attica Streetscapes, 1958–1970)** ([Europeana / Athens Museum](https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Athens%20City%20Museum%20%E2%80%93%20Vouros-Eutaxias%20Foundation%22)) — 1,606 CC0 1.0 historical photographs of Athens, Piraeus, Kolonaki, Plaka & Attica
 - **Our Town Stories (Edinburgh City Libraries)** ([ourtownstories.co.uk](https://www.ourtownstories.co.uk/)) — 1,367 historical photographs & Then & Now views of Edinburgh, Scotland
 - **National Library of Ireland (Historic Ireland Archive, 1860–1985)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Photographs_from_the_National_Library_of_Ireland)) — 1,330 No Known Copyright Restrictions / Public Domain photographs across Dublin, Cork, Galway, Limerick, Belfast & Ireland
 - **Archival Idaho (University of Idaho Library)** ([lib.uidaho.edu](https://www.lib.uidaho.edu/digital/archivalidaho/)) — 1,166 Public Domain Mark 1.0 historical photographs of Idaho & Pacific Northwest
 - **Archives Municipales de Saint-Maur-des-Fossés** ([Opendatasoft](https://data.opendatasoft.com/explore/dataset/photos-archives-municipales-regule@saint-maur/information/)) — 1,070 Greater Paris vintage postcards
 - **Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943)** ([Opendatasoft](https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/information/)) — 1,068 CC BY-NC-SA 4.0 stereoscopic glass-plate photographs across France
+- **Swedish National Heritage Board (Riksantikvarieämbetet, 1860–2004)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Images_from_Riksantikvarie%C3%A4mbetet)) — 624 CC BY / Public Domain historical architectural & archaeological heritage photographs across Sweden
 - **Menlo Park & Santa Cruz Public Libraries** — 4,128 geolocated photos, postcards & snapshots
 
 Use the archive dropdown in the header to filter and fly to any city, click any cluster to zoom in, or click any pin to view archival metadata, attribution, Prev/Next navigation, and full-size scans.
@@ -77,7 +82,7 @@ Use the archive dropdown in the header to filter and fly to any city, click any 
   ```sh
   python3 scripts/fetch_opensfhistory.py --format json
   ```
-- **External open-data archives** (`data/archives/*.json` — 47 global open-data archives):
+- **External open-data archives** (`data/archives/*.json` — 52 global open-data archives):
   ```sh
   python3 scripts/fetch_archives.py
   ```

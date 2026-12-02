@@ -499,6 +499,128 @@
       "url": "https://eodms-sgdot.nrcan-rncan.gc.ca/stac",
       "status": "rejected",
       "reason": "NAPL STAC returns HTTP 503 Service Unavailable, Connecticut GIS host fails DNS resolution, and re.photos has no public REST API (HTTP 404)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Junta de Andalucía (IECA) — Fototeca Histórica de Andalucía (1929–1986)",
+      "url": "https://ws089.juntadeandalucia.es/fototeca/catalogo/",
+      "status": "deferred",
+      "reason": "42,583 analog aerial frames are geolocated, but ws089.juntadeandalucia.es (217.12.19.133:443) TCP-tarpits/drops client connections for minutes after a single parallel browser batch of 12–24 WMS thumbnail fetches (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Royal Danish Library — Danmark set fra luften (1890–1945 Oblique Aerials)",
+      "slug": "danmarkluftfoto",
+      "url": "https://www.kb.dk/danmarksetfraluften/",
+      "status": "added",
+      "count": 37796,
+      "reason": "Pre-1946 (80+ years old) oblique historical aerial photographs across all of Denmark from Det Kgl. Bibliotek (Sylvest Jensen, Aero Ekspress & historic Danish surveys) via official COP RSS API (CC0 metadata) and IIIF (kb-images.kb.dk)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Austrian National Library (ÖNB) — AKON Historic Postcards (1827–1925)",
+      "slug": "akonpostcards",
+      "url": "https://akon.onb.ac.at/",
+      "status": "added",
+      "count": 34457,
+      "reason": "100% Public Domain Mark 1.0 historical picture postcards (1827–1925) across 5,647 GeoNames places in Austria, Central Europe & worldwide from ÖNB AKON Linked Open Data dump + ÖNB IIIF."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Helsinki City Museum — Historic Helsinki Streetscapes (1860s–2004)",
+      "slug": "helsinkimuseum",
+      "url": "https://commons.wikimedia.org/wiki/Category:Files_from_the_Helsinki_City_Museum",
+      "status": "added",
+      "count": 6338,
+      "reason": "CC BY 4.0 / Public Domain street-level historical photographs of Helsinki (1860s–2004) from Helsingin kaupunginmuseo via Wikimedia Commons MediaWiki API with strict pre-2005 date verification."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "University of Graz — Historic Postcards & Views (Europeana)",
+      "url": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22University%20of%20Graz%22",
+      "status": "rejected",
+      "reason": "92.3% (2,424/2,625) of records collapse onto a single Graz city centroid, non-Graz coordinates reflect postcard mailing recipient addresses (e.g., Budapest/Linz) rather than depicted sites, and scans include handwritten postcard backs (fails Gates 1 & 2; Graz is instead covered accurately via ÖNB AKON)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Athens City Museum — Historic Athens & Attica Streetscapes (1958–1970)",
+      "slug": "athensmuseum",
+      "url": "https://www.europeana.eu/en/search?query=DATA_PROVIDER%3A%22Athens%20City%20Museum%20%E2%80%93%20Vouros-Eutaxias%20Foundation%22",
+      "status": "added",
+      "count": 1606,
+      "reason": "CC0 1.0 historical photographs of Athens, Piraeus, Kolonaki, Plaka & Attica (1958–1970) from Athens City Museum – Vouros-Eutaxias Foundation via Europeana Open Access filtered strictly to Φωτογραφία (excluding 10 pre-1900 Panoramablatt lithographs)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Swedish National Heritage Board — Riksantikvarieämbetet (1860–2004)",
+      "slug": "swedenheritage",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Riksantikvarie%C3%A4mbetet",
+      "status": "added",
+      "count": 624,
+      "reason": "CC BY / Public Domain historical architectural, village, and archaeological heritage photographs across 570 locations throughout Sweden (1860–2004) from Riksantikvarieämbetet (KMB) via Wikimedia Commons."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Illinois Historical Aerial Photography (ILHAP — ISGS)",
+      "url": "https://maps.isgs.illinois.edu/",
+      "status": "deferred",
+      "reason": "121,125 scanned frames (1927–1980) link to 4.5–7.5 MB unthumbnailed JPEGs on chf.isgs.illinois.edu without a fast thumbnail tier (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Minnesota Historical Aerial Photographs Online (UMN MHAPO)",
+      "url": "https://gis5.uspatial.umn.edu/",
+      "status": "deferred",
+      "reason": "115,749 USDA + 4,760 Minneapolis frames serve 5.2–32.7 MB full-size JPEGs on geo.lib.umn.edu without a thumbnail tier (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Indiana Historical Aerial Photo Index (IHAPI)",
+      "url": "https://portal.igs.indiana.edu/",
+      "status": "deferred",
+      "reason": "38,660 scanned frames serve 1.8–9.1 MB unthumbnailed JPEGs from S3 without a thumbnail tier (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "UCSB Library FrameFinder & IGN France Remonter le temps (pva:image)",
+      "url": "https://mil.library.ucsb.edu/ap_indexes/FrameFinder/",
+      "status": "deferred",
+      "reason": "UCSB (215,969 frames) and IGN France WFS (281,857 pre-1950 frames) expose .tif archive downloads without a public browser-renderable JPEG thumbnail tier (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "kbhbilleder.dk (Copenhagen Pictures) & Finna.fi Direct API",
+      "url": "https://kbhbilleder.dk/",
+      "status": "rejected",
+      "reason": "kbhbilleder.dk returns an HTTP 202 anti-bot shell and terms restrict third-party API reuse; api.finna.fi returns HTTP 403 Forbidden (fails Gates 3 & 4; Helsinki City Museum was instead ingested via open CC BY 4.0 Wikimedia Commons)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "PennPilot (PASDA), ICGC Catalonia Cartoteca, People's Collection Wales, HistoryPin, Calisphere Solr & Saint-Quentin-en-Yvelines",
+      "url": "https://www.pennpilot.psu.edu/",
+      "status": "rejected",
+      "reason": "Endpoints time out, return HTTP 504/404, fail DNS/SSL verification, or require anti-bot clearance (fails Gates 3 & 4)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Europeana Swedish Regional Museums, Digital Library Trentino, Varna, National Library of Poland, National Archives of Romania, Nijmegen, SLS Finland, Lusto & Glomdal Museum",
+      "url": "https://api.europeana.eu/",
+      "status": "rejected",
+      "reason": "Coordinates collapse onto 1–10 regional centroids per 100 items and/or collections mix non-photograph museum artifacts (fails Gates 1 & 2)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Wikimedia Commons IWM, LOC Carol M. Highsmith, State Library NSW, State Library of Queensland & National Library of Wales",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "0–5 of 30 sampled uploads carry pre-2005 dates; overwhelmingly modern 2006–2026 capture or upload timestamps (fails Gate 1)."
+    },
+    {
+      "date": "2026-12-02",
+      "name": "Ontario County NY (OnCOR), NCDOT DIL_1960, ACTGOV Aerials, Hong Kong Old_Photos_HK, Auburn Aerials, Scarborough Atlas & Ethiopia 1935 PANGAEA",
+      "url": "https://doi.pangaea.de/",
+      "status": "rejected",
+      "reason": "Missing public image URLs, <200 items, GraphQL 404, or single table centroid paired with 1.8–10 MB unthumbnailed scans (fails Gates 2, 3 & 4)."
     }
   ]
 }

@@ -37,9 +37,11 @@
     germanarchives: { label: "Bundesarchiv & Deutsche Fotothek — Germany", center: { lat: 51.5, lng: 11.8 }, zoom: 6 },
     curatescape: { label: "Curatescape — 15 Historic Cities", center: { lat: 38.9072, lng: -77.0369 }, zoom: 5 },
     smapshot: { label: "sMapshot — Switzerland & Central Europe", center: { lat: 46.8182, lng: 8.2275 }, zoom: 8 },
+    danmarkluftfoto: { label: "Royal Danish Library — Danmark set fra luften (1890–1945)", center: { lat: 56.15, lng: 10.6 }, zoom: 7 },
     fortepan: { label: "Fortepan — Budapest & Hungary", center: { lat: 47.4979, lng: 19.0402 }, zoom: 12 },
     oldams: { label: "OldAMS — Stadsarchief Amsterdam", center: { lat: 52.3676, lng: 4.9041 }, zoom: 13 },
     dimu: { label: "DigitaltMuseum — Norway Historical Photos", center: { lat: 60.8, lng: 9.8 }, zoom: 6 },
+    akonpostcards: { label: "Austrian National Library — AKON Historic Postcards (1827–1925)", center: { lat: 47.55, lng: 14.5 }, zoom: 6 },
     ajapaik: { label: "Ajapaik — Estonia, Finland & Baltics", center: { lat: 59.437, lng: 24.7536 }, zoom: 6 },
     europeana: { label: "Europeana — Open European Heritage", center: { lat: 47.2, lng: 14.5 }, zoom: 5 },
     rcenetherlands: { label: "Netherlands Heritage — RCE Monuments Archive (1860–2004)", center: { lat: 52.15, lng: 5.29 }, zoom: 8 },
@@ -49,8 +51,11 @@
     hautsdeseine: { label: "Hauts-de-Seine — Greater Paris Vintage Postcards", center: { lat: 48.842, lng: 2.248 }, zoom: 12 },
     layersoflondon: { label: "Layers of London — Greater London Archive", center: { lat: 51.5099, lng: -0.1181 }, zoom: 12 },
     stockholmskallan: { label: "Stockholmskällan — Stockholm City Museum", center: { lat: 59.3293, lng: 18.0686 }, zoom: 12 },
+    helsinkimuseum: { label: "Helsinki City Museum — Historic Helsinki (1860s–2004)", center: { lat: 60.1699, lng: 24.9384 }, zoom: 12 },
     romaniapostcards: { label: "Romania National Heritage — Vintage Postcards (INP)", center: { lat: 45.94, lng: 24.97 }, zoom: 7 },
     veriamacedonia: { label: "Veria Public Library — Northern Greece & Macedonia", center: { lat: 40.45, lng: 21.85 }, zoom: 8 },
+    athensmuseum: { label: "Athens City Museum — Historic Athens & Attica (1958–1970)", center: { lat: 37.9838, lng: 23.7275 }, zoom: 12 },
+    swedenheritage: { label: "Swedish National Heritage Board — Riksantikvarieämbetet (1860–2004)", center: { lat: 59.8, lng: 15.6 }, zoom: 5 },
     ourtownstories: { label: "Our Town Stories — Edinburgh City Libraries", center: { lat: 55.9533, lng: -3.1883 }, zoom: 13 },
     nliireland: { label: "National Library of Ireland — Historic Ireland (1860–1985)", center: { lat: 53.35, lng: -7.8 }, zoom: 7 },
     saintmaur: { label: "Saint-Maur-des-Fossés — Greater Paris Postcards", center: { lat: 48.7995, lng: 2.4935 }, zoom: 13 },
@@ -89,8 +94,10 @@
     germanarchives: { background: "#b91c1c", borderColor: "#7f1d1d", glyphColor: "#fff" },
     curatescape: { background: "#1e40af", borderColor: "#1e3a8a", glyphColor: "#fff" },
     smapshot: { background: "#0d9488", borderColor: "#115e59", glyphColor: "#fff" },
+    danmarkluftfoto: { background: "#b91c1c", borderColor: "#7f1d1d", glyphColor: "#fff" },
     fortepan: { background: "#9f1239", borderColor: "#881337", glyphColor: "#fff" },
     dimu: { background: "#1d4f91", borderColor: "#133663", glyphColor: "#fff" },
+    akonpostcards: { background: "#be123c", borderColor: "#881337", glyphColor: "#fff" },
     ajapaik: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
     europeana: { background: "#3730a3", borderColor: "#262075", glyphColor: "#fff" },
     rcenetherlands: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
@@ -100,8 +107,11 @@
     hautsdeseine: { background: "#be185d", borderColor: "#831843", glyphColor: "#fff" },
     layersoflondon: { background: "#a21caf", borderColor: "#701a75", glyphColor: "#fff" },
     stockholmskallan: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
+    helsinkimuseum: { background: "#1d4ed8", borderColor: "#1e3a8a", glyphColor: "#fff" },
     romaniapostcards: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
     veriamacedonia: { background: "#0369a1", borderColor: "#0c4a6e", glyphColor: "#fff" },
+    athensmuseum: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
+    swedenheritage: { background: "#a16207", borderColor: "#713f12", glyphColor: "#fff" },
     ourtownstories: { background: "#7e22ce", borderColor: "#581c87", glyphColor: "#fff" },
     nliireland: { background: "#15803d", borderColor: "#14532d", glyphColor: "#fff" },
     saintmaur: { background: "#b91c3c", borderColor: "#88132c", glyphColor: "#fff" },
@@ -199,7 +209,12 @@
           this._col === "cuboulder" ||
           this._col === "veriamacedonia" ||
           this._col === "seattlearchives" ||
-          this._col === "nliireland") &&
+          this._col === "nliireland" ||
+          this._col === "danmarkluftfoto" ||
+          this._col === "akonpostcards" ||
+          this._col === "helsinkimuseum" ||
+          this._col === "athensmuseum" ||
+          this._col === "swedenheritage") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -291,6 +306,11 @@
       case "naraarchives": return "NARA / Commons";
       case "seattlearchives": return "Seattle / Commons";
       case "nliireland": return "NLI Ireland / Commons";
+      case "danmarkluftfoto": return "Royal Danish Library";
+      case "akonpostcards": return "ÖNB AKON Postcard";
+      case "helsinkimuseum": return "Helsinki Museum / Commons";
+      case "athensmuseum": return "Europeana / Athens Museum";
+      case "swedenheritage": return "RAÄ Sweden / Commons";
       default: return "Library Record";
     }
   }
