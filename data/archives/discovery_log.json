@@ -160,6 +160,116 @@
       "status": "added",
       "count": 7272,
       "reason": "Stockholm City Museum & Archives geolocated photographs (SWEREF 99 18 00 to WGS84) joined with batch search catalog."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Britain From Above (Aerofilms 1919–1953)",
+      "url": "https://www.britainfromabove.org.uk/en/legalities",
+      "status": "rejected",
+      "reason": "Restrictive Crown Copyright terms explicitly prohibit third-party distribution or reproduction without a separate commercial license (fails Gate 3)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Académie de Nîmes — Cartes postales anciennes (Occitanie)",
+      "url": "https://data.opendatasoft.com/explore/dataset/fonds-de-cartes-postales-anciennes-de-l-academie-de-nimes@occitanie/",
+      "status": "rejected",
+      "reason": "Upstream image host inventaire.patrimoines.laregion.fr is gated behind a JavaScript proof-of-work anti-bot challenge (returns HTML instead of JPEG; fails Gate 4)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Coventry Atlas (Humap)",
+      "url": "https://www.coventryatlas.org/",
+      "status": "rejected",
+      "reason": "Predominantly contemporary 2021 UK City of Culture / event photographs rather than pre-2005 historical archives (5,607 of 5,639 undated, sampled records from 2021; fails Gate 1)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Queensland Historical Photos (Opendatasoft mirror)",
+      "url": "https://data.opendatasoft.com/explore/dataset/queensland-historical-photos-collection@australiademo/",
+      "status": "rejected",
+      "reason": "Cached Opendatasoft thumbnails are only 150px wide and legacy bishop.slq.qld.gov.au full-res links time out (fails Gate 4)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Auckland Libraries Kura Heritage Images (CONTENTdm)",
+      "url": "https://kura.aucklandlibraries.govt.nz/",
+      "status": "rejected",
+      "reason": "399,811 photographs in /photos collection lack latitude/longitude coordinate fields (fails Gate 2)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Ville de Montréal — Vues aériennes & Archives photographiques",
+      "url": "https://donnees.montreal.ca/",
+      "status": "rejected",
+      "reason": "Open-data CSVs lack latitude/longitude coordinates and link primarily to TIFF scans without browser-ready JPEG geometry (fails Gate 2)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Museum Rietberg — Hans Himmelheber Photographs",
+      "url": "https://data.stadt-zuerich.ch/dataset/mrz_himmelheber_fotos",
+      "status": "rejected",
+      "reason": "15,223 ethnographic photographs have place text only without latitude/longitude coordinates (fails Gate 2)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Library of Congress www.loc.gov Bulk JSON Pagination",
+      "url": "https://www.loc.gov/photos/",
+      "status": "rejected",
+      "reason": "Direct sustained pagination (>60 pages) on www.loc.gov/collections/?fo=json triggers Cloudflare HTTP 429 anti-bot challenges (Cf-Mitigated: challenge); Public Domain HABS/HAER/HALS and LOC World/Photochrom collections were instead ingested cleanly via Wikimedia Commons MediaWiki API."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "HABS / HAER / HALS — Historic America Survey (Wikimedia Commons / LOC)",
+      "slug": "habshaer",
+      "url": "https://commons.wikimedia.org/wiki/Category:Historic_American_Buildings_Survey",
+      "status": "added",
+      "count": 24678,
+      "reason": "Public Domain U.S. Historic American Buildings Survey, Engineering Record & Landscapes Survey geolocated photographs across all 50 states, DC, PR & USVI via Wikimedia Commons MediaWiki API (thumb.wikimedia.org CDN, drawing sheets excluded)."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Know Your Place — West of England Historic Archives (6 UK Counties)",
+      "slug": "kypwest",
+      "url": "https://www.kypwest.org.uk/",
+      "status": "added",
+      "count": 16490,
+      "reason": "Geolocated historical photographs, postcards, and archival drawings across Bath & NE Somerset, Somerset, Gloucestershire, Wiltshire, North Somerset, and South Gloucestershire via Know Your Place West of England ArcGIS MapServers."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Archives des Hauts-de-Seine — Greater Paris Vintage Postcards (1900–1960)",
+      "slug": "hautsdeseine",
+      "url": "https://opendata.hauts-de-seine.fr/explore/dataset/fr-229200506-cartes-postales/information/",
+      "status": "added",
+      "count": 8084,
+      "reason": "Geolocated vintage postcards (1900–1960) across 36 Greater Paris communes published under Licence Ouverte (Etalab) via Opendatasoft v2.1 API."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Library of Congress — World Views, Photochroms & Color (Wikimedia Commons)",
+      "slug": "loccommons",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Library_of_Congress",
+      "status": "added",
+      "count": 2960,
+      "reason": "Public Domain Library of Congress world historical cityscapes, 1890–1905 full-color Photochrom prints, and Sergey Prokudin-Gorsky color plates (1905–1915) via Wikimedia Commons MediaWiki API."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Bundesarchiv & Deutsche Fotothek — Germany Historical Archives",
+      "slug": "germanarchives",
+      "url": "https://commons.wikimedia.org/wiki/Commons:Bundesarchiv",
+      "status": "added",
+      "count": 2383,
+      "reason": "Open-license (CC BY-SA 3.0 de) geolocated historical photographs (1850–2004) from the German Federal Archives (Bundesarchiv) and Deutsche Fotothek (SLUB Dresden) via Wikimedia Commons MediaWiki API."
+    },
+    {
+      "date": "2026-12-01",
+      "name": "Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943)",
+      "slug": "fondspochard",
+      "url": "https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/information/",
+      "status": "added",
+      "count": 1068,
+      "reason": "Geolocated stereoscopic glass-plate photographs across Normandy, Brittany, the Alps, Paris, and France published under CC BY-NC-SA 4.0 by Archives Municipales de Saint-Maur-des-Fossés via Opendatasoft v2.1 API."
     }
   ]
 }

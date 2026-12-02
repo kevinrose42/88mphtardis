@@ -51,6 +51,7 @@ USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+APP_USER_AGENT = "HistoricalPhotoTimeMachine/1.0 (+https://github.com/kevinrose42/timemachine)"
 
 OLDSF_LATLONS_URL = "https://raw.githubusercontent.com/danvk/oldsf.github.io/master/lat-lons.js"
 OLDSF_RECORDS_URL = "https://raw.githubusercontent.com/danvk/oldsf.github.io/master/records.js.zip"
@@ -79,6 +80,16 @@ AJAPAIK_NEAREST_URL = "https://ajapaik.ee/api/v1/album/nearest/"
 KYPBRISTOL_MAPSERVER_URL = "https://maps2.bristol.gov.uk/server2/rest/services/ext/her_2025/MapServer"
 LAYERSOFLONDON_GQL_URL = "https://api.humap.site/v1/graphql"
 STOCKHOLMSKALLAN_BASE_URL = "https://stockholmskallan.stockholm.se"
+COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
+KYPWEST_BASE_URL = "https://maps2.bristol.gov.uk/server2/rest/services/ext"
+HAUTSDESEINE_ODS_BASE = (
+    "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/"
+    "fr-229200506-cartes-postales@hauts-de-seine"
+)
+FONDSPOCHARD_ODS_BASE = (
+    "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/"
+    "fonds-pochard@saint-maur"
+)
 
 
 def fetch_bytes(url: str, cache_file: Path | None = None, timeout: int = 90) -> bytes:
@@ -4892,6 +4903,1226 @@ def build_stockholmskallan(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Shared Wikimedia Commons Archival MediaWiki API Helpers (Turn 7)
+# ---------------------------------------------------------------------------
+WM_THUMB_PREFIX = "https://thumb.wikimedia.org/wikipedia/commons/thumb/"
+WM_ORIG_PREFIX = "https://upload.wikimedia.org/wikipedia/commons/"
+WM_URL_RULES = {
+    "default": {
+        "thumb": f"{WM_THUMB_PREFIX}{{v0}}/{{v1}}/500px-{{v1}}",
+        "preview": f"{WM_THUMB_PREFIX}{{v0}}/{{v1}}/960px-{{v1}}",
+        "full": f"{WM_THUMB_PREFIX}{{v0}}/{{v1}}/1280px-{{v1}}",
+        "page": "https://commons.wikimedia.org/?curid={id}",
+    },
+    "tif": {
+        "thumb": f"{WM_THUMB_PREFIX}{{v}}/lossy-page1-500px-thumbnail.tif.jpg",
+        "preview": f"{WM_THUMB_PREFIX}{{v}}/lossy-page1-960px-thumbnail.tif.jpg",
+        "full": f"{WM_THUMB_PREFIX}{{v}}/lossy-page1-1280px-thumbnail.tif.jpg",
+        "page": "https://commons.wikimedia.org/?curid={id}",
+    },
+    "long": {
+        "thumb": f"{WM_THUMB_PREFIX}{{v}}/500px-thumbnail.jpg",
+        "preview": f"{WM_THUMB_PREFIX}{{v}}/960px-thumbnail.jpg",
+        "full": f"{WM_THUMB_PREFIX}{{v}}/1280px-thumbnail.jpg",
+        "page": "https://commons.wikimedia.org/?curid={id}",
+    },
+    "thumb": {
+        "thumb": f"{WM_THUMB_PREFIX}{{v}}",
+        "preview": f"{WM_THUMB_PREFIX}{{v}}",
+        "full": f"{WM_THUMB_PREFIX}{{v}}",
+        "page": "https://commons.wikimedia.org/?curid={id}",
+    },
+}
+
+_WM_HIDDEN_RE = re.compile(
+    r"<(?:div|span)\b[^>]*display\s*:\s*none[^>]*>.*?</(?:div|span)>",
+    re.I | re.S,
+)
+_WM_EXT_RE = re.compile(r"\.(jpe?g|png|tiff?|webp|gif)$", re.I)
+_WM_SHEET_RE = re.compile(
+    r"\(\s*sheet\s+\d+\s+of\s+\d+\s*\)|\bmeasured\s+drawing\b|\bfloor\s+plan\b|\belevation\s+drawing\b|\bsheet\s+\d+\s+of\s+\d+\b",
+    re.I,
+)
+_WM_HABS_CODE_RE = re.compile(
+    r"[\s_-]+(?:HABS|HAER|HALS)[\s_-]+[A-Z0-9.,/+-]+(?:\s*\([^)]*\))?$",
+    re.I,
+)
+_WM_HABS_LEAD_RE = re.compile(
+    r"^(?:Historic American (?:Buildings Survey|Engineering Record|Landscapes Survey))[\s,:-]+",
+    re.I,
+)
+_WM_US_PLACE_RE = re.compile(
+    r",\s*([^,]{2,45}),\s*([^,]{2,45}\s+(?:County|Parish|Borough|Census Area|City|District of Columbia)),\s*([A-Z]{2})\b"
+)
+_WM_US_STATE_RE = re.compile(r",\s*([^,]{2,40}),\s*([A-Z]{2})\b")
+_WM_BARCH_PREFIX_RE = re.compile(
+    r"^(?:Bundesarchiv[\s_]+(?:Bild|B\s*\d+[\s_]+Bild|N\s*\d+[\s_]+Bild)?[\s_]*[A-Za-z0-9-]+(?:[\s_]*-[\s_]*[A-Za-z0-9]+)*)\s*[,:-]?\s*",
+    re.I,
+)
+_WM_FOTOTHEK_PREFIX_RE = re.compile(
+    r"^Fotothek[\s_]+df[\s_]+[a-z0-9-]+(?:[\s_]+\d+){1,3}\s*[-,:]*\s*",
+    re.I,
+)
+_WM_BROWSER_MIMES = ("image/jpeg", "image/png", "image/webp")
+
+
+def _clean_wm_html(val: str | None, max_len: int = 200) -> str:
+    if not val:
+        return ""
+    s = _WM_HIDDEN_RE.sub(" ", str(val))
+    s = _strip_html(s)
+    s = re.sub(r"\bdate\s+QS:[^\s,;]+", "", s, flags=re.I)
+    s = re.sub(r"\bUnknown author\s*Unknown author\b", "", s, flags=re.I)
+    s = re.sub(r"\bAnonymous\s*Anonymous\b", "", s, flags=re.I)
+    s = re.sub(r"\s+", " ", s).strip(" ·,;:-")
+    return clean_str(s, max_len=max_len)
+
+
+def _parse_wm_image(tu: str, ou: str, mime: str) -> tuple[str, str | None] | None:
+    """Map Wikimedia Commons imageinfo URLs into compact (img_key, rule_key) on thumb.wikimedia.org."""
+    tu = (tu or "").split("?", 1)[0].strip()
+    ou = (ou or "").split("?", 1)[0].strip()
+    if not tu:
+        return None
+    mime_low = (mime or "").lower()
+    if mime_low in ("image/svg+xml", "application/pdf", "image/vnd.djvu", "image/gif"):
+        return None
+
+    if tu.startswith(WM_THUMB_PREFIX):
+        rel = tu[len(WM_THUMB_PREFIX) :]
+        low_rel = rel.lower()
+        if not low_rel.endswith((".jpg", ".jpeg", ".png", ".webp")):
+            return None
+        parts = rel.split("/")
+        if len(parts) == 4 and parts[3] == "lossy-page1-960px-thumbnail.tif.jpg":
+            return f"{parts[0]}/{parts[1]}/{parts[2]}", "tif"
+        if mime_low in _WM_BROWSER_MIMES:
+            if len(parts) == 4 and parts[3] == f"960px-{parts[2]}" and "|" not in parts[2]:
+                return f"{parts[0]}/{parts[1]}|{parts[2]}", None
+            if len(parts) == 4 and parts[3] == "960px-thumbnail.jpg":
+                return f"{parts[0]}/{parts[1]}/{parts[2]}", "long"
+        return rel, "thumb"
+
+    # Unscaled originals (<= 960px) returned on upload.wikimedia.org: route through thumb.wikimedia.org
+    # so browsers never hit upload.wikimedia.org's hotlink Varnish 429 rate limit.
+    if tu.startswith(WM_ORIG_PREFIX) and mime_low in _WM_BROWSER_MIMES:
+        rel = tu[len(WM_ORIG_PREFIX) :]
+        if not rel.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            return None
+        parts = rel.split("/", 2)
+        if len(parts) == 3 and "|" not in parts[2]:
+            if len(parts[2]) > 155 and rel.lower().endswith((".jpg", ".jpeg")):
+                return rel, "long"
+            return f"{parts[0]}/{parts[1]}|{parts[2]}", None
+
+    return None
+
+
+def _fetch_commons_search(query: str, label: str, max_results: int = 10000) -> list[dict]:
+    """Paginate Wikimedia Commons MediaWiki generator=search with full coordinates + imageinfo."""
+    out = []
+    offset = 0
+    seen_pids = set()
+    while offset < max_results:
+        params = {
+            "action": "query",
+            "generator": "search",
+            "gsrnamespace": "6",
+            "gsrsearch": query,
+            "gsrlimit": "50",
+            "gsroffset": str(offset),
+            "prop": "coordinates|imageinfo",
+            "colimit": "max",
+            "iiprop": "url|size|mime|extmetadata",
+            "iiurlwidth": "960",
+            "iiextmetadatafilter": "DateTimeOriginal|Artist|ImageDescription|LicenseShortName|Categories",
+            "format": "json",
+        }
+        url = f"{COMMONS_API_URL}?{urllib.parse.urlencode(params)}"
+        data = None
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=35) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                break
+            except urllib.error.HTTPError as exc:
+                last_err = exc
+                if exc.code == 429:
+                    ra = exc.headers.get("Retry-After")
+                    wait_s = float(ra) if (ra and ra.isdigit()) else min(30.0, 4.0 * (attempt + 1))
+                    time.sleep(wait_s)
+                elif exc.code in (500, 502, 503, 504):
+                    time.sleep(1.5 * (2**attempt))
+                else:
+                    raise
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.5 * (2**attempt))
+        if data is None:
+            print(f"    Commons [{label}] stopped at offset={offset}: {last_err}", flush=True)
+            break
+
+        pages = (data.get("query") or {}).get("pages") or {}
+        if not pages:
+            break
+        for page in pages.values():
+            pid = page.get("pageid")
+            if not pid or pid in seen_pids:
+                continue
+            coords = page.get("coordinates") or []
+            if not coords:
+                continue
+            lat = coords[0].get("lat")
+            lon = coords[0].get("lon")
+            if lat is None or lon is None:
+                continue
+            ii_list = page.get("imageinfo") or []
+            if not ii_list:
+                continue
+            ii = ii_list[0]
+            tu = (ii.get("thumburl") or "").split("?", 1)[0]
+            ou = (ii.get("url") or "").split("?", 1)[0]
+            if not tu:
+                continue
+            em = ii.get("extmetadata") or {}
+            seen_pids.add(pid)
+            out.append(
+                {
+                    "pid": int(pid),
+                    "t": page.get("title") or "",
+                    "lat": round(float(lat), 6),
+                    "lng": round(float(lon), 6),
+                    "w": int(ii.get("width") or 960),
+                    "h": int(ii.get("height") or 720),
+                    "mime": ii.get("mime") or "",
+                    "tu": tu,
+                    "ou": ou,
+                    "dt": _clean_wm_html((em.get("DateTimeOriginal") or {}).get("value"), max_len=90),
+                    "art": _clean_wm_html((em.get("Artist") or {}).get("value"), max_len=75),
+                    "desc": _clean_wm_html((em.get("ImageDescription") or {}).get("value"), max_len=200),
+                    "lic": _clean_wm_html((em.get("LicenseShortName") or {}).get("value"), max_len=40),
+                    "cats": ((em.get("Categories") or {}).get("value") or "")[:300],
+                }
+            )
+
+        cont = data.get("continue") or {}
+        next_off = cont.get("gsroffset")
+        if next_off is None:
+            break
+        offset = int(next_off)
+        if offset % 1500 == 0:
+            print(f"    Commons [{label}]: offset {offset:,}, kept {len(out):,}", flush=True)
+        time.sleep(0.06)
+
+    print(f"  Commons [{label:24s}]: {len(out):6,} geolocated files", flush=True)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 26. HABS / HAER / HALS — Historic America Survey (Library of Congress & NPS)
+# ---------------------------------------------------------------------------
+HABSHAER_QUERIES = [
+    ("HABS Northeast", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:700km,42.5,-73.0', "HABS"),
+    ("HABS Mid-Atlantic", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:650km,38.8,-77.5', "HABS"),
+    ("HABS Southeast", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:900km,32.5,-83.5', "HABS"),
+    ("HABS Midwest", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:900km,41.5,-87.5', "HABS"),
+    ("HABS South Central", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:1000km,32.5,-96.5', "HABS"),
+    ("HABS Plains & Rockies", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:1200km,42.0,-106.0', "HABS"),
+    ("HABS Southwest", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:900km,34.5,-112.5', "HABS"),
+    ("HABS West Coast", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:1100km,39.5,-121.0', "HABS"),
+    ("HABS Alaska", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:2000km,63.0,-151.0', "HABS"),
+    ("HABS Hawaii & PR", 'filetype:bitmap intitle:"HABS" -intitle:"sheet" nearcoord:1000km,20.5,-157.0', "HABS"),
+    ("HAER All US", 'filetype:bitmap intitle:"HAER" -intitle:"sheet" nearcoord:6000km,39.0,-98.0', "HAER"),
+    ("HALS All US", 'filetype:bitmap intitle:"HALS" -intitle:"sheet" nearcoord:6000km,39.0,-98.0', "HALS"),
+]
+
+
+def build_habshaer(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[26/31] Building HABS/HAER/HALS — Historic America Survey (Wikimedia Commons / LOC) ...", flush=True)
+    cache_file = raw_cache / "habshaer_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        by_pid = {}
+        q_cache_dir = (raw_cache / "habshaer_parts") if raw_cache else None
+        if q_cache_dir:
+            q_cache_dir.mkdir(parents=True, exist_ok=True)
+
+        def run_q(cfg):
+            label, q, survey = cfg
+            slug_k = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+            qcache = (q_cache_dir / f"{slug_k}.json") if q_cache_dir else None
+            if qcache and qcache.exists():
+                rows = json.loads(qcache.read_text(encoding="utf-8"))
+                print(f"  Commons [{label:24s}]: {len(rows):6,} geolocated files (cached)", flush=True)
+                return rows
+            rows = _fetch_commons_search(q, label, max_results=10000)
+            for row in rows:
+                row["sv"] = survey
+            if qcache:
+                qcache.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            return rows
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futs = [pool.submit(run_q, cfg) for cfg in HABSHAER_QUERIES]
+            for fut in as_completed(futs):
+                for row in fut.result():
+                    pid = row["pid"]
+                    if pid not in by_pid:
+                        by_pid[pid] = row
+        records = list(by_pid.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (17.0 <= lat <= 72.0 and -180.0 <= lng <= -64.0):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        desc = r.get("desc") or ""
+        if _WM_SHEET_RE.search(raw_t) or _WM_SHEET_RE.search(desc[:160]):
+            continue
+
+        full_clean = _WM_HABS_CODE_RE.sub("", raw_t).strip(" -,;:")
+        m_pl = _WM_US_PLACE_RE.search(full_clean)
+        if m_pl:
+            place = f"{m_pl.group(1).strip()}, {m_pl.group(3)}"
+        else:
+            m_st = _WM_US_STATE_RE.search(full_clean)
+            place = f"{m_st.group(1).strip()}, {m_st.group(2)}" if m_st else "United States"
+
+        title_clean = _WM_HABS_LEAD_RE.sub("", full_clean).strip(" -,;:")
+        title = clean_str(title_clean or full_clean or raw_t, max_len=155) or f"Historic American Survey #{pid}"
+
+        raw_dt = r.get("dt") or ""
+        is_post1933 = raw_dt.lower().startswith("documentation compiled after")
+        exact_year = extract_year_from_title(full_clean) or (None if is_post1933 else extract_year(raw_dt))
+        if exact_year is None and is_post1933:
+            exact_year = extract_year(desc) or 1933
+        if exact_year and exact_year > 2005:
+            continue
+        if exact_year is None:
+            exact_year = extract_year(raw_dt)
+        if exact_year and exact_year > 2005:
+            continue
+
+        if is_post1933 and exact_year == 1933:
+            year_label = "Post-1933"
+        elif raw_dt and not is_post1933 and len(raw_dt) <= 24:
+            year_label = raw_dt
+        elif exact_year:
+            year_label = str(exact_year)
+        else:
+            year_label = "HABS/HAER"
+
+        sv = r.get("sv") or "HABS"
+        sv_label = {
+            "HABS": "HABS (Historic American Buildings Survey)",
+            "HAER": "HAER (Historic American Engineering Record)",
+            "HALS": "HALS (Historic American Landscapes Survey)",
+        }.get(sv, sv)
+        notes = clean_str(f"{place} · {sv_label} · Library of Congress / NPS (Public Domain)", max_len=185)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, exact_year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "habshaer",
+        "title": "HABS / HAER / HALS — Historic America Survey",
+        "shortTitle": "HABS/HAER/HALS (USA)",
+        "badge": "HABS",
+        "city": "United States (All 50 States, DC, PR & USVI)",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Historic_American_Buildings_Survey",
+        "publisher": "Library of Congress & National Park Service via Wikimedia Commons (Public Domain)",
+        "rights": (
+            "Public Domain U.S. government archival photographs from the Historic American Buildings Survey (HABS), "
+            "Historic American Engineering Record (HAER), and Historic American Landscapes Survey (HALS), courtesy of "
+            "the Library of Congress / National Park Service via Wikimedia Commons."
+        ),
+        "center": [39.5, -98.35],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 27. Library of Congress — Historic World Views, Photochroms & Color (Commons)
+# ---------------------------------------------------------------------------
+LOCCOMMONS_QUERIES = [
+    (
+        "LOC USA Historic",
+        'filetype:bitmap hastemplate:"LOC-image" -intitle:"HABS" -intitle:"HAER" -intitle:"HALS" -intitle:"sheet" -"Highsmith" -"Farm Security Administration" nearcoord:5000km,39.0,-98.0',
+        "Library of Congress Historic USA",
+    ),
+    (
+        "LOC Europe",
+        'filetype:bitmap hastemplate:"LOC-image" -"Highsmith" nearcoord:3200km,48.0,15.0',
+        "Library of Congress Europe",
+    ),
+    (
+        "LOC Middle East & Africa",
+        'filetype:bitmap hastemplate:"LOC-image" -"Highsmith" nearcoord:4500km,15.0,28.0',
+        "Library of Congress Middle East & Africa",
+    ),
+    (
+        "LOC Asia & Pacific",
+        'filetype:bitmap hastemplate:"LOC-image" -"Highsmith" nearcoord:5500km,22.0,118.0',
+        "Library of Congress Asia & Pacific",
+    ),
+    (
+        "Photochrom Europe",
+        'filetype:bitmap deepcat:"Photochrom_pictures" nearcoord:3500km,48.0,15.0',
+        "Photochrom Color Prints (1890–1905)",
+    ),
+    (
+        "Photochrom Americas",
+        'filetype:bitmap deepcat:"Photochrom_pictures" nearcoord:5000km,39.0,-98.0',
+        "Photochrom Color Prints (1890–1905)",
+    ),
+    (
+        "Photochrom ME/Africa/Asia",
+        'filetype:bitmap deepcat:"Photochrom_pictures" nearcoord:6000km,25.0,55.0',
+        "Photochrom Color Prints (1890–1905)",
+    ),
+    (
+        "Prokudin-Gorsky Color",
+        'filetype:bitmap deepcat:"Photographs_by_Sergey_Prokudin-Gorsky" nearcoord:5000km,55.0,45.0',
+        "Prokudin-Gorsky Color Archive (1905–1915)",
+    ),
+]
+_WM_MAP_REJECT_RE = re.compile(
+    r"\b(sanborn\s+fire|bird'?s[- ]eye\s+view\s+map|topographic\s+map|nautical\s+chart|atlas\s+of|cadastral\s+map|railroad\s+map|street\s+map|measured\s+drawing|floor\s+plan)\b",
+    re.I,
+)
+
+
+def build_loccommons(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[27/31] Building Library of Congress — Historic World Views, Photochroms & Color (Commons) ...", flush=True)
+    cache_file = raw_cache / "loccommons_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        by_pid = {}
+
+        def run_q(cfg):
+            label, q, coll = cfg
+            rows = _fetch_commons_search(q, label, max_results=10000)
+            for row in rows:
+                row["cl"] = coll
+            return rows
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futs = [pool.submit(run_q, cfg) for cfg in LOCCOMMONS_QUERIES]
+            for fut in as_completed(futs):
+                for row in fut.result():
+                    pid = row["pid"]
+                    if pid not in by_pid:
+                        by_pid[pid] = row
+        records = list(by_pid.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or (abs(lat) < 0.01 and abs(lng) < 0.01):
+            continue
+        if not (-85.0 <= lat <= 85.0 and -180.0 <= lng <= 180.0):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        desc = r.get("desc") or ""
+        art = r.get("art") or ""
+        cats = r.get("cats") or ""
+        combo_low = f"{raw_t} {art} {cats}".lower()
+
+        if "highsmith" in combo_low or "farm security administration" in combo_low or "fsa/owi" in combo_low:
+            continue
+        if re.search(r"\b(habs|haer|hals)\b", raw_t, re.I) or _WM_SHEET_RE.search(raw_t):
+            continue
+        if _WM_MAP_REJECT_RE.search(raw_t) or _WM_MAP_REJECT_RE.search(desc[:140]):
+            continue
+
+        title_clean = re.sub(r"\s+LCCN\d{6,12}\b", "", raw_t, flags=re.I).strip(" -,;:")
+        title = clean_str(title_clean or raw_t, max_len=155) or f"LOC World Archive #{pid}"
+
+        raw_dt = r.get("dt") or ""
+        year = extract_year(raw_dt) or extract_year_from_title(title) or extract_year(desc)
+        if year and year > 2005:
+            continue
+        coll = r.get("cl") or "Library of Congress"
+        if year is None:
+            if "Photochrom" in coll:
+                year = 1898
+            elif "Prokudin-Gorsky" in coll:
+                year = 1910
+        if (
+            raw_dt
+            and len(raw_dt) <= 28
+            and not raw_dt.lower().startswith(("documentation", "unknown", "undated", "n/a", "none"))
+        ):
+            year_label = raw_dt
+        elif year:
+            year_label = str(year)
+        elif "Photochrom" in coll:
+            year_label = "c. 1890–1905"
+        elif "Prokudin-Gorsky" in coll:
+            year_label = "1905–1915"
+        else:
+            year_label = "Historic"
+
+        notes_parts = [coll]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "library of congress"):
+            notes_parts.append(clean_str(art, max_len=55))
+        notes_parts.append("Library of Congress / Wikimedia Commons (Public Domain)")
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 960), int(r.get("h") or 720), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "loccommons",
+        "title": "Library of Congress — World Views, Photochroms & Color",
+        "shortTitle": "LOC World & Photochroms",
+        "badge": "LOC",
+        "city": "USA, Europe, Middle East, Africa, Russia & Asia",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Library_of_Congress",
+        "publisher": "Library of Congress Prints & Photographs Division via Wikimedia Commons (Public Domain)",
+        "rights": (
+            "Public Domain historical photographs from the Library of Congress via Wikimedia Commons, including "
+            "1890–1905 full-color Photochrom prints, Sergey Prokudin-Gorsky color plates (1905–1915), panoramas, "
+            "and 19th–20th century world cityscapes."
+        ),
+        "center": [38.0, 12.0],
+        "zoom": 3,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 28. Bundesarchiv & Deutsche Fotothek — German Historical Archives (Commons)
+# ---------------------------------------------------------------------------
+GERMANARCHIVES_QUERIES = [
+    (
+        "Bundesarchiv",
+        'filetype:bitmap intitle:"Bundesarchiv" nearcoord:3000km,51.0,10.0',
+        "Bundesarchiv (German Federal Archives)",
+    ),
+    (
+        "Deutsche Fotothek",
+        'filetype:bitmap intitle:"Fotothek" nearcoord:2500km,51.0,10.0',
+        "Deutsche Fotothek (SLUB Dresden)",
+    ),
+]
+
+
+def build_germanarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[28/31] Building Bundesarchiv & Deutsche Fotothek — German Historical Archives ...", flush=True)
+    cache_file = raw_cache / "germanarchives_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        by_pid = {}
+
+        def run_q(cfg):
+            label, q, inst = cfg
+            rows = _fetch_commons_search(q, label, max_results=10000)
+            for row in rows:
+                row["inst"] = inst
+            return rows
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futs = [pool.submit(run_q, cfg) for cfg in GERMANARCHIVES_QUERIES]
+            for fut in as_completed(futs):
+                for row in fut.result():
+                    pid = row["pid"]
+                    if pid not in by_pid:
+                        by_pid[pid] = row
+        records = list(by_pid.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in records:
+        pid = str(r.get("pid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None or not (35.0 <= lat <= 71.0 and -12.0 <= lng <= 45.0):
+            continue
+
+        parsed = _parse_wm_image(r.get("tu") or "", r.get("ou") or "", r.get("mime") or "")
+        if not parsed:
+            continue
+        img_key, rule_key = parsed
+
+        raw_t = str(r.get("t") or "")
+        if raw_t.startswith("File:"):
+            raw_t = raw_t[5:]
+        raw_t = _WM_EXT_RE.sub("", raw_t).replace("_", " ").strip()
+        desc = r.get("desc") or ""
+        art = r.get("art") or ""
+        inst = r.get("inst") or "German Historical Archives"
+
+        # Strip catalog prefix to get clean descriptive caption; fall back to ImageDescription when filename is code-only
+        cleaned_fn = _WM_BARCH_PREFIX_RE.sub("", raw_t)
+        cleaned_fn = _WM_FOTOTHEK_PREFIX_RE.sub("", cleaned_fn).strip(" -,;:")
+        if len(cleaned_fn) >= 6 and not cleaned_fn.isdigit():
+            title = clean_str(cleaned_fn, max_len=155)
+        elif desc:
+            first_sent = re.split(r"(?<=[.!?])\s+|\n", desc, maxsplit=1)[0].strip()
+            title = clean_str(first_sent or desc, max_len=145)
+        else:
+            title = clean_str(raw_t, max_len=155) or f"German Archive #{pid}"
+
+        raw_dt = r.get("dt") or ""
+        year = extract_year(raw_dt) or extract_year_from_title(title) or extract_year(desc)
+        if year and year > 2005:
+            continue
+        if raw_dt and len(raw_dt) <= 24:
+            year_label = raw_dt
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "Historic"
+
+        notes_parts = [inst]
+        if art and art.lower() not in ("unknown", "unknown author", "anonymous", "o.ang.", "unbekannt"):
+            notes_parts.append(clean_str(art, max_len=55))
+        lic = r.get("lic") or "CC BY-SA 3.0 de"
+        notes_parts.append(lic)
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append(
+            [pid, title, year_label, year, notes, int(r.get("w") or 800), int(r.get("h") or 600), img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "germanarchives",
+        "title": "Bundesarchiv & Deutsche Fotothek — Germany Historical Archives",
+        "shortTitle": "Bundesarchiv & Fotothek (Germany)",
+        "badge": "DE",
+        "city": "Berlin, Dresden, Leipzig, Munich, Hamburg & Central Europe",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Commons:Bundesarchiv",
+        "publisher": "German Federal Archives (Bundesarchiv) & Deutsche Fotothek (SLUB Dresden) via Wikimedia Commons",
+        "rights": (
+            "Geolocated historical photographs (1890s–1995) from the German Federal Archives (Bundesarchiv) and "
+            "Deutsche Fotothek (SLUB Dresden), published under open Creative Commons licenses (CC BY-SA 3.0 de) via Wikimedia Commons."
+        ),
+        "center": [51.5, 11.8],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 28. Know Your Place — West of England Historic Archives (6 UK Counties)
+# ---------------------------------------------------------------------------
+KYPWEST_LAYERS = [
+    ("banes_hist_2024", 2, "Bath & NE Somerset", "Community Layer", "att"),
+    ("som_hist_2022", 2, "Somerset", "Community Layer", "att"),
+    ("som_hist_2022", 29, "Somerset", "Braikenridge Collection", "att"),
+    ("glo_hist_2021", 2, "Gloucestershire", "Community Layer", "att"),
+    ("wilts_her_2022_v2", 2, "Wiltshire", "Community Layer", "att"),
+    ("wilts_her_2022_v2", 23, "Wiltshire", "Wilkinson Postcards", "att"),
+    ("wilts_her_2022_v2", 25, "Wiltshire", "Tomkins & Barrett Postcards", "att"),
+    ("wilts_her_2022_v2", 26, "Wiltshire", "Loxton Drawings", "att"),
+    ("nsom_hist_2022_v2", 2, "North Somerset", "Community Layer", "att"),
+    ("nsom_hist_2022_v2", 16, "North Somerset", "Braikenridge Collection", "att"),
+    ("sgc_hist_2020_v2", 16, "South Gloucestershire", "Hartley Photographs", "pic"),
+    ("sgc_hist_2020_v2", 17, "South Gloucestershire", "Vaughan Postcards", "pic"),
+]
+_VALID_IMG_CT = ("image/jpeg", "image/jpg", "image/png", "image/webp")
+_VALID_IMG_EXT_RE = re.compile(r"\.(jpe?g|png|webp)$", re.I)
+
+
+def build_kypwest(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[28/30] Building Know Your Place — West of England Historic Archives (6 Counties) ...", flush=True)
+    cache_file = raw_cache / "kypwest_raw.json" if raw_cache else None
+    records = None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        records = json.loads(cache_file.read_text(encoding="utf-8"))
+
+    if records is None:
+        records = []
+        layer_cache_dir = (raw_cache / "kypwest_layers") if raw_cache else None
+        if layer_cache_dir:
+            layer_cache_dir.mkdir(parents=True, exist_ok=True)
+
+        def fetch_county_layer(cfg):
+            svc, lid, county, lname, mode = cfg
+            lcache = (layer_cache_dir / f"{svc}_L{lid}.json") if layer_cache_dir else None
+            if lcache and lcache.exists():
+                cached_out = json.loads(lcache.read_text(encoding="utf-8"))
+                print(
+                    f"  KYP West {county:21s} L{lid:2d} ({lname:25s}): {len(cached_out):5,} photos (cached)",
+                    flush=True,
+                )
+                return cached_out
+
+            base = f"{KYPWEST_BASE_URL}/{svc}/MapServer/{lid}"
+            feats_all = []
+            offset = 0
+            page_sz = 1000
+            where = "PICTURE LIKE 'http%'" if mode == "pic" else "1=1"
+            while True:
+                qs = urllib.parse.urlencode(
+                    {
+                        "where": where,
+                        "outFields": "*",
+                        "outSR": "4326",
+                        "resultOffset": str(offset),
+                        "resultRecordCount": str(page_sz),
+                        "f": "json",
+                    }
+                )
+                d = _fetch_json_app(f"{base}/query?{qs}", timeout=40, retries=4)
+                batch = d.get("features") or []
+                if not batch:
+                    break
+                feats_all.extend(batch)
+                offset += len(batch)
+                if not d.get("exceededTransferLimit") and len(batch) < page_sz:
+                    break
+
+            att_by_oid = {}
+            if mode == "att" and feats_all:
+                oids = [
+                    str(f["attributes"]["OBJECTID"])
+                    for f in feats_all
+                    if (f.get("attributes") or {}).get("OBJECTID") is not None
+                ]
+
+                def query_att_chunk(id_list: list[str]):
+                    if not id_list:
+                        return {}
+                    chunk = ",".join(id_list)
+                    try:
+                        ad = _fetch_json_app(
+                            f"{base}/queryAttachments?objectIds={chunk}&f=json",
+                            timeout=20,
+                            retries=2,
+                        )
+                    except Exception:
+                        if len(id_list) > 20:
+                            mid = len(id_list) // 2
+                            res = {}
+                            res.update(query_att_chunk(id_list[:mid]))
+                            res.update(query_att_chunk(id_list[mid:]))
+                            return res
+                        return {}
+                    found = {}
+                    for grp in ad.get("attachmentGroups") or []:
+                        poid = grp.get("parentObjectId")
+                        for info in grp.get("attachmentInfos") or []:
+                            ct = str(info.get("contentType") or "").lower().split(";")[0].strip()
+                            aname = str(info.get("name") or "")
+                            if ct in _VALID_IMG_CT or (not ct and _VALID_IMG_EXT_RE.search(aname)):
+                                found[poid] = (info.get("id"), aname)
+                                break
+                    return found
+
+                chunks = [oids[i : i + 40] for i in range(0, len(oids), 40)]
+                with ThreadPoolExecutor(max_workers=2) as apool:
+                    for found in apool.map(query_att_chunk, chunks):
+                        att_by_oid.update(found)
+
+            out = []
+            for f in feats_all:
+                g = f.get("geometry") or {}
+                a = f.get("attributes") or {}
+                x = g.get("x")
+                y = g.get("y")
+                oid = a.get("OBJECTID")
+                if x is None or y is None or oid is None:
+                    continue
+                if mode == "pic":
+                    pic = str(a.get("PICTURE") or "").strip()
+                    if not pic:
+                        continue
+                    aname = ""
+                else:
+                    att = att_by_oid.get(oid)
+                    if not att:
+                        continue
+                    aid, aname = att
+                    pic = f"att:{svc}/MapServer/{lid}/{oid}/attachments/{aid}"
+                out.append(
+                    {
+                        "svc": svc,
+                        "lid": lid,
+                        "cnty": county,
+                        "ln": lname,
+                        "oid": oid,
+                        "ref": clean_str(a.get("HC_REF") or a.get("ORIG_REF"), max_len=40),
+                        "t": clean_str(a.get("TITLE") or a.get("ORIG_TITLE"), max_len=160),
+                        "desc": clean_str(a.get("DESCRIPTION") or a.get("ORIG_DESC"), max_len=210),
+                        "au": clean_str(a.get("ASSET_AUTHOR") or a.get("SUBMITTER_ORG"), max_len=70),
+                        "dt": clean_str(a.get("ASSET_DATE"), max_len=32),
+                        "an": clean_str(a.get("ATTACHMENT_NAME") or aname, max_len=90),
+                        "pic": pic,
+                        "lat": round(float(y), 6),
+                        "lng": round(float(x), 6),
+                    }
+                )
+            if lcache:
+                lcache.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            print(f"  KYP West {county:21s} L{lid:2d} ({lname:25s}): {len(out):5,} photos", flush=True)
+            return out
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futs = [pool.submit(fetch_county_layer, cfg) for cfg in KYPWEST_LAYERS]
+            for fut in as_completed(futs):
+                records.extend(fut.result())
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(records, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen_pics = set()
+    seen_ids = set()
+
+    for r in records:
+        lat = r.get("lat")
+        lng = r.get("lng")
+        if lat is None or lng is None:
+            continue
+        if not (50.65 <= lat <= 52.15 and -3.90 <= lng <= -1.45):
+            continue
+
+        pic = str(r.get("pic") or "").strip()
+        if not pic:
+            continue
+        if pic.startswith("att:"):
+            rule_key = "att"
+            img_key = pic[4:]
+        else:
+            if pic.lower().startswith("http://"):
+                pic = "https://" + pic[7:]
+            pic_enc = urllib.parse.quote(urllib.parse.unquote(pic), safe=":/?#[]@!$&'()*+,;=-._~")
+            if _BAD_IMG_EXT_RE.search(pic_enc.split("?")[0]):
+                continue
+            if pic_enc.startswith("https://maps.bristol.gov.uk/her_pc/"):
+                rule_key = None
+                img_key = pic_enc[len("https://maps.bristol.gov.uk/her_pc/") :]
+            elif pic_enc.startswith("https://"):
+                rule_key = "https"
+                img_key = pic_enc[8:]
+            else:
+                continue
+
+        dedup_k = f"{rule_key or 'd'}:{img_key}"
+        if dedup_k in seen_pics:
+            continue
+        seen_pics.add(dedup_k)
+
+        raw_t = _strip_html(r.get("t"))
+        desc = _strip_html(r.get("desc"))
+        if raw_t:
+            title = clean_str(raw_t, max_len=150)
+        elif desc:
+            first_sent = re.split(r"(?<=[.!?])\s+|\n", desc, maxsplit=1)[0].strip()
+            title = clean_str(first_sent or desc, max_len=125)
+        else:
+            title = f"{r.get('cnty') or 'West of England'} Archive #{r.get('oid')}"
+
+        raw_dt = clean_str(r.get("dt"), max_len=24)
+        if raw_dt.lower() in ("?", "??", "unknown", "undated", "n/a", "none", "-", "not known"):
+            raw_dt = ""
+        year = (
+            extract_year(raw_dt)
+            or extract_year_from_title(title)
+            or extract_year(desc)
+            or extract_year(r.get("an"))
+        )
+        if year and year > 2005:
+            continue
+        year_label = raw_dt or (str(year) if year else "Historic")
+
+        pid = clean_str(r.get("ref"), max_len=36) or f"{r.get('svc')[:4]}_{r.get('lid')}_{r.get('oid')}"
+        if pid in seen_ids:
+            pid = f"{pid}_{r.get('lid')}_{r.get('oid')}"
+        if pid in seen_ids:
+            continue
+        seen_ids.add(pid)
+
+        county = r.get("cnty") or "West of England"
+        notes_parts = [f"{county}, England", r.get("ln") or "Know Your Place"]
+        au = _strip_html(r.get("au"))
+        if au and not au.isdigit():
+            notes_parts.append(clean_str(au, max_len=65))
+        desc_short = clean_str(desc, max_len=115)
+        if desc_short and desc_short.lower() != title.lower() and not desc_short.lower().startswith(title.rstrip("…").lower()):
+            notes_parts.append(desc_short)
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, 1200, 900, img_key, rule_key, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "kypwest",
+        "title": "Know Your Place — West of England Historic Archives",
+        "shortTitle": "Know Your Place (West of England)",
+        "badge": "KYPW",
+        "city": "Bath, Somerset, Gloucestershire, Wiltshire & North/South Glos, UK",
+        "sourceUrl": "https://www.kypwest.org.uk/",
+        "publisher": "Know Your Place West of England Partner Councils & Heritage Archives",
+        "rights": (
+            "Geolocated historical photographs, postcards, and archival drawings across Bath & North East Somerset, "
+            "Somerset, Gloucestershire, Wiltshire, North Somerset, and South Gloucestershire via Know Your Place West of England."
+        ),
+        "center": [51.3811, -2.359],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(records), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://maps.bristol.gov.uk/her_pc/{v}",
+                "preview": "https://maps.bristol.gov.uk/her_pc/{v}",
+                "full": "https://maps.bristol.gov.uk/her_pc/{v}",
+                "page": "https://www.kypwest.org.uk/",
+            },
+            "att": {
+                "thumb": f"{KYPWEST_BASE_URL}/{{v}}",
+                "preview": f"{KYPWEST_BASE_URL}/{{v}}",
+                "full": f"{KYPWEST_BASE_URL}/{{v}}",
+                "page": "https://www.kypwest.org.uk/",
+            },
+            "https": {
+                "thumb": "https://{v}",
+                "preview": "https://{v}",
+                "full": "https://{v}",
+                "page": "https://www.kypwest.org.uk/",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 29. Archives Départementales des Hauts-de-Seine — Vintage Postcards (Paris)
+# ---------------------------------------------------------------------------
+def build_hautsdeseine(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[29/30] Building Archives des Hauts-de-Seine — Greater Paris Vintage Postcards ...", flush=True)
+    export_url = (
+        f"{HAUTSDESEINE_ODS_BASE}/exports/jsonl?"
+        + urllib.parse.urlencode(
+            {
+                "select": "identifiant,commune,titre,date,themes_associes,localisation,geo_point_2d,fichier_image",
+                "where": "geo_point_2d is not null and fichier_image is not null",
+            }
+        )
+    )
+    raw_bytes = fetch_bytes(
+        export_url,
+        raw_cache / "hautsdeseine_exports.jsonl" if raw_cache else None,
+        timeout=120,
+    )
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_raw = 0
+    for line in raw_bytes.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except Exception:
+            continue
+        total_raw += 1
+
+        gp = rec.get("geo_point_2d")
+        fi = rec.get("fichier_image")
+        if not isinstance(gp, dict) or not isinstance(fi, dict):
+            continue
+        img_id = str(fi.get("id") or "").strip()
+        if not re.fullmatch(r"[a-f0-9]{16,64}", img_id):
+            continue
+        try:
+            lat = round(float(gp.get("lat")), 6)
+            lng = round(float(gp.get("lon")), 6)
+        except Exception:
+            continue
+        if not (48.65 <= lat <= 49.05 and 2.00 <= lng <= 2.55):
+            continue
+
+        pid = clean_str(rec.get("identifiant"), max_len=36) or img_id[:16]
+        if pid in seen:
+            pid = f"{pid}_{img_id[:6]}"
+        if pid in seen:
+            continue
+
+        commune = clean_str(rec.get("commune"), max_len=55)
+        loc_str = clean_str(rec.get("localisation"), max_len=90)
+        if re.match(r"^-?\d+\.\d+\s*,\s*-?\d+\.\d+$", loc_str):
+            loc_str = ""
+        titre = clean_str(rec.get("titre"), max_len=155)
+        theme = clean_str(rec.get("themes_associes"), max_len=75)
+        title = titre or loc_str or (f"{commune} — Carte postale {pid}" if commune else f"Hauts-de-Seine {pid}")
+
+        raw_dt = clean_str(rec.get("date"), max_len=24)
+        year = extract_year(raw_dt) or extract_year_from_title(title)
+        if year and year > 2005:
+            continue
+        year_label = raw_dt if (raw_dt and raw_dt.lower() not in ("s.d.", "s.d", "sans date", "?", "none")) else (str(year) if year else "Early 1900s")
+
+        loc_prefix = f"{commune} (Greater Paris)" if commune else "Hauts-de-Seine (Greater Paris)"
+        notes_parts = [loc_prefix]
+        if loc_str and loc_str.lower() not in title.lower():
+            notes_parts.append(loc_str)
+        if theme:
+            notes_parts.append(theme.replace(">", " / "))
+        notes_parts.append("Archives des Hauts-de-Seine (Licence Ouverte)")
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+        w = int(fi.get("width") or 1600)
+        h = int(fi.get("height") or 1050)
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, w, h, img_id, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "hautsdeseine",
+        "title": "Archives des Hauts-de-Seine — Greater Paris Vintage Postcards",
+        "shortTitle": "Hauts-de-Seine (Greater Paris)",
+        "badge": "HDS",
+        "city": "36 Greater Paris Communes (Hauts-de-Seine), France",
+        "sourceUrl": "https://opendata.hauts-de-seine.fr/explore/dataset/fr-229200506-cartes-postales/information/",
+        "publisher": "Archives Départementales des Hauts-de-Seine (Licence Ouverte / Etalab)",
+        "rights": (
+            "Geolocated vintage postcards (1900–1960) across 36 Greater Paris communes published by the "
+            "Archives Départementales des Hauts-de-Seine under Licence Ouverte (Etalab)."
+        ),
+        "center": [48.842, 2.248],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_raw, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{HAUTSDESEINE_ODS_BASE}/files/{{v}}/300",
+                "preview": f"{HAUTSDESEINE_ODS_BASE}/files/{{v}}",
+                "full": f"{HAUTSDESEINE_ODS_BASE}/files/{{v}}",
+                "page": "https://opendata.hauts-de-seine.fr/explore/dataset/fr-229200506-cartes-postales/table/?q={id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 30. Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943)
+# ---------------------------------------------------------------------------
+def build_fondspochard(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("[30/30] Building Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943) ...", flush=True)
+    export_url = (
+        f"{FONDSPOCHARD_ODS_BASE}/exports/jsonl?"
+        + urllib.parse.urlencode(
+            {
+                "select": "id,cote,titre,sujet_final,ville,dpt,reg,pays,date,geo_point,latitude,longitude,file",
+                "where": "geo_point is not null and file is not null",
+            }
+        )
+    )
+    raw_bytes = fetch_bytes(
+        export_url,
+        raw_cache / "fondspochard_exports.jsonl" if raw_cache else None,
+        timeout=90,
+    )
+
+    buckets = defaultdict(list)
+    seen = set()
+    total_raw = 0
+    for line in raw_bytes.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except Exception:
+            continue
+        total_raw += 1
+
+        fi = rec.get("file")
+        if not isinstance(fi, dict):
+            continue
+        img_id = str(fi.get("id") or "").strip()
+        if not re.fullmatch(r"[a-f0-9]{16,64}", img_id):
+            continue
+        gp = rec.get("geo_point")
+        try:
+            if isinstance(gp, dict) and gp.get("lat") is not None:
+                lat = round(float(gp["lat"]), 6)
+                lng = round(float(gp["lon"]), 6)
+            else:
+                lat = round(float(rec.get("latitude")), 6)
+                lng = round(float(rec.get("longitude")), 6)
+        except Exception:
+            continue
+        if not (35.0 <= lat <= 60.0 and -10.0 <= lng <= 25.0):
+            continue
+
+        pid = clean_str(rec.get("cote") or rec.get("id"), max_len=36) or img_id[:16]
+        if pid in seen:
+            pid = f"{pid}_{img_id[:6]}"
+        if pid in seen:
+            continue
+
+        ville = clean_str(rec.get("ville"), max_len=55)
+        dpt = clean_str(rec.get("dpt"), max_len=45)
+        reg = clean_str(rec.get("reg"), max_len=45)
+        pays = clean_str(rec.get("pays"), max_len=35) or "France"
+        titre = clean_str(rec.get("titre"), max_len=145)
+        sujet = clean_str(rec.get("sujet_final"), max_len=55)
+
+        if titre and ville and ville.lower() not in titre.lower() and len(titre) < 50:
+            title = clean_str(f"{ville} — {titre}", max_len=155)
+        else:
+            title = titre or (f"{ville} ({dpt or pays})" if ville else f"Fonds Pochard {pid}")
+
+        raw_dt = clean_str(rec.get("date"), max_len=24)
+        year = extract_year(raw_dt) or extract_year_from_title(title)
+        if year and year > 2005:
+            continue
+        if raw_dt and raw_dt.lower() not in ("s.d.", "s.d", "sans date", "?", "none"):
+            year_label = raw_dt
+        elif year:
+            year_label = str(year)
+        else:
+            year_label = "1903–1943"
+
+        place_bits = [p for p in (ville, reg or dpt, pays) if p]
+        place = ", ".join(dict.fromkeys(place_bits)) or "France"
+        notes_parts = [place]
+        if sujet:
+            notes_parts.append(sujet)
+        notes_parts.append("Fonds Pochard Stereoscopic Glass Plates (CC BY-NC-SA 4.0)")
+        notes = clean_str(" · ".join(notes_parts), max_len=185)
+
+        w = int(fi.get("width") or 2400)
+        h = int(fi.get("height") or 1024)
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, title, year_label, year, notes, w, h, img_id, None, None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "fondspochard",
+        "title": "Fonds Pochard — Stereoscopic Glass Plates of France (1903–1943)",
+        "shortTitle": "Fonds Pochard (France 1903–1943)",
+        "badge": "FR",
+        "city": "Normandy, Brittany, Alps, Paris & All of France",
+        "sourceUrl": "https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/information/",
+        "publisher": "Archives Municipales de Saint-Maur-des-Fossés — Fonds Pochard (CC BY-NC-SA 4.0)",
+        "rights": (
+            "Geolocated stereoscopic glass-plate photographs (1903–1943) across France and neighboring Europe from the "
+            "Fonds Pochard collection, published by Archives Municipales de Saint-Maur-des-Fossés under CC BY-NC-SA 4.0."
+        ),
+        "center": [47.2, 2.2],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(total_raw, count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{FONDSPOCHARD_ODS_BASE}/files/{{v}}/300",
+                "preview": f"{FONDSPOCHARD_ODS_BASE}/files/{{v}}",
+                "full": f"{FONDSPOCHARD_ODS_BASE}/files/{{v}}",
+                "page": "https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/table/?q={id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -4921,6 +6152,12 @@ BUILDERS = {
     "kypbristol": build_kypbristol,
     "layersoflondon": build_layersoflondon,
     "stockholmskallan": build_stockholmskallan,
+    "habshaer": build_habshaer,
+    "loccommons": build_loccommons,
+    "germanarchives": build_germanarchives,
+    "kypwest": build_kypwest,
+    "hautsdeseine": build_hautsdeseine,
+    "fondspochard": build_fondspochard,
 }
 
 

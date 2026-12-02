@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T22:15:15Z",
-  "totalGeolocated": 907174,
-  "totalLocations": 375921,
+  "generatedAt": "2026-12-02T00:15:13Z",
+  "totalGeolocated": 962837,
+  "totalLocations": 398303,
   "archives": [
     {
       "slug": "oldsf",
@@ -506,6 +506,114 @@
       "geolocatedCount": 7272,
       "uniqueLocationCount": 1735,
       "sizeBytes": 1682582
+    },
+    {
+      "slug": "habshaer",
+      "file": "data/archives/habshaer.json",
+      "title": "HABS / HAER / HALS \u2014 Historic America Survey",
+      "shortTitle": "HABS/HAER/HALS (USA)",
+      "badge": "HABS",
+      "city": "United States (All 50 States, DC, PR & USVI)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Historic_American_Buildings_Survey",
+      "center": [
+        39.5,
+        -98.35
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 25129,
+      "geolocatedCount": 24678,
+      "uniqueLocationCount": 1518,
+      "sizeBytes": 13444395
+    },
+    {
+      "slug": "loccommons",
+      "file": "data/archives/loccommons.json",
+      "title": "Library of Congress \u2014 World Views, Photochroms & Color",
+      "shortTitle": "LOC World & Photochroms",
+      "badge": "LOC",
+      "city": "USA, Europe, Middle East, Africa, Russia & Asia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Library_of_Congress",
+      "center": [
+        38.0,
+        12.0
+      ],
+      "zoom": 3,
+      "totalCatalogPhotos": 3102,
+      "geolocatedCount": 2960,
+      "uniqueLocationCount": 2008,
+      "sizeBytes": 875850
+    },
+    {
+      "slug": "germanarchives",
+      "file": "data/archives/germanarchives.json",
+      "title": "Bundesarchiv & Deutsche Fotothek \u2014 Germany Historical Archives",
+      "shortTitle": "Bundesarchiv & Fotothek (Germany)",
+      "badge": "DE",
+      "city": "Berlin, Dresden, Leipzig, Munich, Hamburg & Central Europe",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Commons:Bundesarchiv",
+      "center": [
+        51.5,
+        11.8
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 2416,
+      "geolocatedCount": 2383,
+      "uniqueLocationCount": 2122,
+      "sizeBytes": 617149
+    },
+    {
+      "slug": "kypwest",
+      "file": "data/archives/kypwest.json",
+      "title": "Know Your Place \u2014 West of England Historic Archives",
+      "shortTitle": "Know Your Place (West of England)",
+      "badge": "KYPW",
+      "city": "Bath, Somerset, Gloucestershire, Wiltshire & North/South Glos, UK",
+      "sourceUrl": "https://www.kypwest.org.uk/",
+      "center": [
+        51.3811,
+        -2.359
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 16959,
+      "geolocatedCount": 16490,
+      "uniqueLocationCount": 13860,
+      "sizeBytes": 5479014
+    },
+    {
+      "slug": "hautsdeseine",
+      "file": "data/archives/hautsdeseine.json",
+      "title": "Archives des Hauts-de-Seine \u2014 Greater Paris Vintage Postcards",
+      "shortTitle": "Hauts-de-Seine (Greater Paris)",
+      "badge": "HDS",
+      "city": "36 Greater Paris Communes (Hauts-de-Seine), France",
+      "sourceUrl": "https://opendata.hauts-de-seine.fr/explore/dataset/fr-229200506-cartes-postales/information/",
+      "center": [
+        48.842,
+        2.248
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 8084,
+      "geolocatedCount": 8084,
+      "uniqueLocationCount": 1898,
+      "sizeBytes": 2060793
+    },
+    {
+      "slug": "fondspochard",
+      "file": "data/archives/fondspochard.json",
+      "title": "Fonds Pochard \u2014 Stereoscopic Glass Plates of France (1903\u20131943)",
+      "shortTitle": "Fonds Pochard (France 1903\u20131943)",
+      "badge": "FR",
+      "city": "Normandy, Brittany, Alps, Paris & All of France",
+      "sourceUrl": "https://data.opendatasoft.com/explore/dataset/fonds-pochard@saint-maur/information/",
+      "center": [
+        47.2,
+        2.2
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 1068,
+      "geolocatedCount": 1068,
+      "uniqueLocationCount": 976,
+      "sizeBytes": 281906
     }
   ]
 }
