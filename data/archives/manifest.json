@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T03:02:41Z",
-  "totalGeolocated": 2115486,
-  "totalLocations": 1312940,
+  "generatedAt": "2026-12-03T03:28:20Z",
+  "totalGeolocated": 2116305,
+  "totalLocations": 1312978,
   "archives": [
     {
       "slug": "oldsf",
@@ -3334,22 +3334,22 @@
       "sizeBytes": 83929
     },
     {
-      "slug": "italypcn",
-      "file": "data/archives/italypcn.json",
-      "title": "Geoportale Nazionale (Italy) \u2014 Nationwide Historic Orthophotos (1988\u20132000)",
-      "shortTitle": "Italy Nationwide Historic Aerials (1988\u20132000)",
-      "badge": "IT88",
-      "city": "Nationwide Italy \u2014 Rome, Vatican, Venice, Milan, Turin, Genoa, Bologna, Verona, Naples, Pompeii, Sicily & Sardinia",
-      "sourceUrl": "https://www.mase.gov.it/",
+      "slug": "lombardy1954",
+      "file": "data/archives/lombardy1954.json",
+      "title": "Regione Lombardia (Geoportale) \u2014 Historic Orthophotos of Lombardy (1954\u20132003)",
+      "shortTitle": "Lombardy Historic Aerials (1954\u20132003)",
+      "badge": "LOMB",
+      "city": "Lombardy, Italy \u2014 Milan, Bergamo, Brescia, Lake Como, Pavia, Mantua, Cremona, Monza & Lake Garda",
+      "sourceUrl": "https://www.geoportale.regione.lombardia.it/",
       "center": [
-        42.5,
-        12.5
+        45.55,
+        9.65
       ],
-      "zoom": 6,
-      "totalCatalogPhotos": 309,
-      "geolocatedCount": 309,
-      "uniqueLocationCount": 258,
-      "sizeBytes": 107690
+      "zoom": 9,
+      "totalCatalogPhotos": 1128,
+      "geolocatedCount": 1128,
+      "uniqueLocationCount": 296,
+      "sizeBytes": 352027
     },
     {
       "slug": "italypostcards",

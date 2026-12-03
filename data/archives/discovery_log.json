@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T03:05:44Z",
+  "updatedAt": "2026-12-03T03:31:17Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2208,13 +2208,13 @@
     },
     {
       "date": "2026-12-03",
-      "name": "Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)",
-      "slug": "italypcn",
-      "url": "https://www.mase.gov.it/",
+      "name": "Regione Lombardia (Geoportale) — Historic Orthophotos of Lombardy (1954–2003)",
+      "slug": "lombardy1954",
+      "url": "https://www.geoportale.regione.lombardia.it/",
       "status": "added",
-      "geolocatedCount": 309,
-      "uniqueLocationCount": 258,
-      "notes": "Three nationwide historical orthophoto surveys of Italy (1988–1989 B&W, 1994–1998 B&W & 2000 color) covering Rome, Vatican, Venice, Milan, Turin, Genoa, Bologna, Naples, Pompeii, Palermo, Catania & Cagliari via Ministero dell'Ambiente Geoportale Nazionale WMS (CC BY-SA 3.0 IT). 24/24 Chromium images verified in 6.8s."
+      "geolocatedCount": 1128,
+      "uniqueLocationCount": 296,
+      "notes": "Four historical regional orthophoto surveys of Lombardy (1954 Volo GAI B&W, 1975 B&W, 1998–1999 color & 2003 color) covering Milan, Bergamo, Brescia, Lake Como, Pavia, Mantua, Cremona, Monza & Lake Garda via native-HTTPS Regione Lombardia Geoportale ImageServer (IODL 2.0 / CC BY 4.0). 24/24 Chromium images verified (zero redirects)."
     },
     {
       "date": "2026-12-03",
@@ -2228,10 +2228,10 @@
     },
     {
       "date": "2026-12-03",
-      "name": "Turn 25 Rejected Global GIS & WMS Candidates (GeoSampa Vasp_Cruzeiro, Ohio DNR Mosaic1990_IS, Berlin 1959–1999 WMS, Vienna WMS, Sardinia WMS, Norway NIB WMS, Poland ArchORTO, Auckland Raster, Warsaw wms.um.warszawa.pl, MassGIS, Vancouver, ACTmapi, Missouri MSDIS, Utah Raster, Maricopa/Pima/WVGISTC)",
+      "name": "Turn 25 Rejected Global GIS & WMS Candidates (Geoportale Nazionale Italy PCN WMS, GeoSampa Vasp_Cruzeiro, Ohio DNR Mosaic1990_IS, Berlin 1959–1999 WMS, Vienna WMS, Sardinia WMS, Norway NIB WMS, Poland ArchORTO, Auckland Raster, Warsaw wms.um.warszawa.pl, MassGIS, Vancouver, ACTmapi, Missouri MSDIS, Utah Raster, Maricopa/Pima/WVGISTC)",
       "url": "https://geosampa.prefeitura.sp.gov.br/",
       "status": "rejected",
-      "reason": "GeoSampa Vasp_Cruzeiro visually caught as a sepia 1950s cadastral/topographic plan map rather than aerial photography (used Orto_MDC 2004 aerial instead); Ohio DNR Mosaic1990_IS visually caught with drawn coastal-erosion transect annotations & stamps (excluded to keep 1937–1980 pure aerials); Berlin 1959–1999 luftbild_* WMS layers contained only point-center vector layers without raster mosaics; Vienna, Sardinia, Norway NIB & Poland ArchORTO had 0 historical raster layers in WMS capabilities; Auckland, Warsaw serwis, MassGIS (502), Vancouver (404), ACTmapi/MSDIS (DNS), and Utah Raster were unreachable/invalid; Maricopa, Pima & WVGISTC had no public pre-2005 historical aerial services (WVGISTC starts at 2007 NAIP)."
+      "reason": "Geoportale Nazionale Italy (wms.pcn.minambiente.it) returned HTTP 301 downgrading https:// to http://, causing Chrome on HTTPS GitHub Pages to infinitely auto-upgrade and fail with net::ERR_TOO_MANY_REDIRECTS (replaced with 100% native-HTTPS Regione Lombardia Geoportale 1954–2003 ImageServer); GeoSampa Vasp_Cruzeiro visually caught as a sepia 1950s cadastral/topographic plan map rather than aerial photography (used Orto_MDC 2004 aerial instead); Ohio DNR Mosaic1990_IS visually caught with drawn coastal-erosion transect annotations & stamps (excluded to keep 1937–1980 pure aerials); Berlin 1959–1999 luftbild_* WMS layers contained only point-center vector layers without raster mosaics; Vienna, Sardinia, Norway NIB & Poland ArchORTO had 0 historical raster layers in WMS capabilities; Auckland, Warsaw serwis, MassGIS (502), Vancouver (404), ACTmapi/MSDIS (DNS), and Utah Raster were unreachable/invalid; Maricopa, Pima & WVGISTC had no public pre-2005 historical aerial services (WVGISTC starts at 2007 NAIP)."
     },
     {
       "date": "2026-12-03",

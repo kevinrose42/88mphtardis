@@ -204,7 +204,7 @@
     luxembourg67: { label: "Géoportail Luxembourg (ACT) — Nationwide Historic Orthophotos (1967–2004)", center: { lat: 49.75, lng: 6.13 }, zoom: 10 },
     ohiolakeerie: { label: "Ohio DNR Office of Coastal Management — Lake Erie Historic Aerials (1937–1980)", center: { lat: 41.60, lng: -82.05 }, zoom: 9 },
     saopaulo2004: { label: "GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto (MDC 2004)", center: { lat: -23.56, lng: -46.64 }, zoom: 11 },
-    italypcn: { label: "Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)", center: { lat: 42.50, lng: 12.50 }, zoom: 6 },
+    lombardy1954: { label: "Regione Lombardia (Geoportale) — Historic Orthophotos of Lombardy (1954–2003)", center: { lat: 45.55, lng: 9.65 }, zoom: 9 },
     italypostcards: { label: "Historic Vintage Postcards of Italy (1860s–1970s)", center: { lat: 43.00, lng: 12.20 }, zoom: 6 },
   };
 
@@ -395,7 +395,7 @@
     luxembourg67: { background: "#127191", borderColor: "#0a4c63", glyphColor: "#fff" },
     ohiolakeerie: { background: "#147a73", borderColor: "#0c524d", glyphColor: "#fff" },
     saopaulo2004: { background: "#147a42", borderColor: "#0c522b", glyphColor: "#fff" },
-    italypcn: { background: "#1a7f5b", borderColor: "#10543c", glyphColor: "#fff" },
+    lombardy1954: { background: "#1a7f5b", borderColor: "#10543c", glyphColor: "#fff" },
     italypostcards: { background: "#96215c", borderColor: "#63133c", glyphColor: "#fff" },
   };
 
@@ -618,7 +618,7 @@
           this._col === "luxembourg67" ||
           this._col === "ohiolakeerie" ||
           this._col === "saopaulo2004" ||
-          this._col === "italypcn" ||
+          this._col === "lombardy1954" ||
           this._col === "italypostcards") &&
         this.description
       ) {
@@ -849,7 +849,7 @@
       case "luxembourg67": return "Géoportail Luxembourg (ACT)";
       case "ohiolakeerie": return "Ohio DNR Coastal Management";
       case "saopaulo2004": return "GeoSampa (São Paulo)";
-      case "italypcn": return "Geoportale Nazionale (Italy)";
+      case "lombardy1954": return "Regione Lombardia (Geoportale)";
       case "italypostcards": return "Wikimedia Commons Vintage Postcards";
       default: return "Library Record";
     }
@@ -1775,7 +1775,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202g");
+      const resp = await fetch("data/archives/manifest.json?v=20261202h");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1794,7 +1794,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202g`);
+            const r = await fetch(`${entry.file}?v=20261202h`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

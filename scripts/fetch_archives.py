@@ -24544,71 +24544,63 @@ def build_saopaulo2004(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
-# 186. Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)
-ITALY_PCN_BASE = "https://wms.pcn.minambiente.it/ogc"
-ITALY_PCN_SURVEYS = [
-    ("it88", "ortofoto_bn_88.map", "OI.ORTOIMMAGINI.1988", "1988–1989", 1988, "1988–1989 Nationwide B&W Orthophoto Survey"),
-    ("it94", "ortofoto_bn_94.map", "OI.ORTOIMMAGINI.1994", "1994–1998", 1996, "1994–1998 Nationwide B&W Orthophoto Survey"),
-    ("it00", "ortofoto_colore_00.map", "OI.ORTOIMMAGINI.2000", "2000", 2000, "2000 Nationwide Color Orthophoto Survey"),
+# 186. Regione Lombardia (Geoportale) — Historic Orthophotos of Lombardy (1954–2003)
+LOMBARDY_BASE = "https://www.cartografia.servizirl.it/arcgis2/rest/services/BaseMap"
+LOMBARDY_SURVEYS = [
+    ("lo54", "Lombardia_GAI_UTM_image/ImageServer", "1954", 1954, "1954 Volo GAI (Gruppo Aereo Italiano) B&W Historic Aerial"),
+    ("lo75", "ortofoto1975/ImageServer", "1975", 1975, "1975 Regional B&W Orthophoto Survey"),
+    ("lo98", "ortofoto1998UTM_c/ImageServer", "1998–1999", 1998, "1998–1999 Regional Color Orthophoto Survey"),
+    ("lo03", "ortofoto2003UTM_c/ImageServer", "2003", 2003, "2003 Regional Color Orthophoto Survey"),
 ]
-_ITALY_PCN_HUBS = [
-    (41.8902, 12.4922, "Rome Colosseum & Forum, Lazio, Italy", 2),
-    (41.9022, 12.4539, "Vatican City & Prati, Rome, Italy", 2),
-    (41.7558, 12.2915, "Ostia Antica, Lazio, Italy", 1),
-    (45.4371, 12.3326, "Venice Grand Canal & St. Mark's, Veneto, Italy", 2),
-    (45.4642, 9.1900, "Milan Duomo & Centro, Lombardy, Italy", 2),
-    (45.0703, 7.6869, "Turin, Piedmont, Italy", 2),
-    (44.4071, 8.9340, "Genoa Historic Harbor, Liguria, Italy", 2),
-    (44.4949, 11.3426, "Bologna, Emilia-Romagna, Italy", 2),
-    (45.4384, 10.9916, "Verona Arena & Adige, Veneto, Italy", 2),
-    (45.4064, 11.8768, "Padua, Veneto, Italy", 1),
-    (45.6495, 13.7768, "Trieste, Friuli-Venezia Giulia, Italy", 2),
-    (45.8081, 9.0852, "Como & Lake Como, Lombardy, Italy", 1),
-    (40.8518, 14.2681, "Naples Historic Center & Bay, Campania, Italy", 2),
-    (40.7509, 14.4869, "Pompeii Archaeological Park, Campania, Italy", 1),
-    (40.6340, 14.6027, "Amalfi Coast, Campania, Italy", 1),
-    (38.1157, 13.3615, "Palermo, Sicily, Italy", 2),
-    (37.5079, 15.0830, "Catania & Mount Etna Foothills, Sicily, Italy", 2),
-    (37.0600, 15.2930, "Syracuse & Ortigia, Sicily, Italy", 1),
-    (37.2905, 13.5858, "Agrigento Valley of the Temples, Sicily, Italy", 1),
-    (41.1259, 16.8667, "Bari, Apulia, Italy", 2),
-    (39.2238, 9.1217, "Cagliari, Sardinia, Italy", 2),
-    (40.6664, 16.6043, "Matera Sassi, Basilicata, Italy", 1),
+_LOMBARDY_HUBS = [
+    (45.4642, 9.1900, "Milan Duomo & Centro Storico, Lombardy, Italy", 3),
+    (45.4859, 9.2043, "Milan Stazione Centrale & Brera, Lombardy, Italy", 2),
+    (45.4518, 9.1775, "Milan Navigli & Porta Ticinese, Lombardy, Italy", 2),
+    (45.4781, 9.1240, "Milan San Siro & Fiera, Lombardy, Italy", 1),
+    (45.5845, 9.2744, "Monza Royal Villa & Park, Lombardy, Italy", 2),
+    (45.7040, 9.6625, "Bergamo Città Alta & Venetian Walls, Lombardy, Italy", 2),
+    (45.5416, 10.2118, "Brescia Historic Center & Castle, Lombardy, Italy", 2),
+    (45.8081, 9.0852, "Como & Lake Como Harbor, Lombardy, Italy", 2),
+    (45.9870, 9.2617, "Bellagio & Mid-Lake Como, Lombardy, Italy", 1),
+    (45.8566, 9.3977, "Lecco & Adda Bridge, Lombardy, Italy", 1),
+    (45.8206, 8.8251, "Varese, Lombardy, Italy", 1),
+    (45.1847, 9.1582, "Pavia & Ponte Coperto, Lombardy, Italy", 2),
+    (45.1332, 10.0227, "Cremona & Torrazzo, Lombardy, Italy", 2),
+    (45.1564, 10.7914, "Mantua Ducal Palace & Lakes, Lombardy, Italy", 2),
+    (45.3139, 9.5034, "Lodi, Lombardy, Italy", 1),
+    (45.4922, 10.6064, "Sirmione Peninsula & Lake Garda, Lombardy, Italy", 1),
+    (45.4712, 10.5382, "Desenzano del Garda, Lombardy, Italy", 1),
+    (46.1699, 9.8788, "Sondrio & Valtellina, Lombardy, Italy", 1),
 ]
 
 
-def build_italypcn(out_dir: Path, raw_cache: Path | None) -> dict:
-    print("\n[186/187] Building Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)...", flush=True)
-    cache_file = (raw_cache / "italypcn_raw.json") if raw_cache else None
+def build_lombardy1954(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[186/187] Building Regione Lombardia (Geoportale) — Historic Orthophotos of Lombardy (1954–2003)...", flush=True)
+    cache_file = (raw_cache / "lombardy1954_raw.json") if raw_cache else None
     if cache_file and cache_file.exists():
         print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
         rows = json.loads(cache_file.read_text(encoding="utf-8"))
     else:
-        cells = _build_hub_cells(_ITALY_PCN_HUBS, half_lat=0.0056, step_mult=2.25, wms_order=True)
-        print(f"    [Italy PCN] Built {len(cells):,} candidate nationwide Italian cells across 3 surveys...", flush=True)
+        cells = _build_hub_cells(_LOMBARDY_HUBS, half_lat=0.0056, step_mult=2.25, wms_order=False)
+        print(f"    [Lombardy] Built {len(cells):,} candidate Lombardy cells across 4 surveys...", flush=True)
         rows = []
-        for rkey_base, mapfile, lyr_prefix, yr_lbl, yr_int, desc in ITALY_PCN_SURVEYS:
-            def _chk_it(c, _mp=mapfile, _lp=lyr_prefix, _rkb=rkey_base, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+        for rkey, svc, yr_lbl, yr_int, desc in LOMBARDY_SURVEYS:
+            srv = f"{LOMBARDY_BASE}/{svc}"
+
+            def _chk_lo(c, _srv=srv, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
                 cid, lat, lng, place, bb = c
-                primary = "32" if (lng < 12.1 or (lat > 44.3 and lng < 12.8)) else "33"
-                other = "33" if primary == "32" else "32"
-                zones = (primary, other) if (11.7 <= lng <= 12.9) else (primary,)
-                for z in zones:
-                    u = (
-                        f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{_mp}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
-                        f"&LAYERS={_lp}.{z}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
-                    )
-                    if _probe_export_nonblank(u, max_white=0.14, max_black=0.14, min_std=14.0, timeout=14, retries=1):
-                        return {"cid": cid, "rk": f"{_rkb}_{z}", "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                u = f"{_srv}/exportImage?bbox={bb}&bboxSR=4326&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.08, max_black=0.08, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
                 return None
 
             ok = 0
             with ThreadPoolExecutor(max_workers=10) as pool:
-                for res in pool.map(_chk_it, cells):
+                for res in pool.map(_chk_lo, cells):
                     if res is not None:
                         rows.append(res)
                         ok += 1
-            print(f"    [Italy PCN] {yr_lbl} ({mapfile}): {ok:,}/{len(cells):,} verified frames", flush=True)
+            print(f"    [Lombardy] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
         if cache_file:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
@@ -24622,36 +24614,35 @@ def build_italypcn(out_dir: Path, raw_cache: Path | None) -> dict:
         seen.add(pid)
         lat, lng = float(r["lat"]), float(r["lng"])
         title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
-        notes = clean_str(f"{r['pl']} · {r['desc']} · Geoportale Nazionale / Ministero dell'Ambiente (CC BY-SA 3.0 IT)", max_len=185)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Regione Lombardia Geoportale (IODL 2.0 / CC BY 4.0)", max_len=185)
         buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
 
     url_rules = {}
-    for rkey_base, mapfile, lyr_prefix, _yrl, _yri, _desc in ITALY_PCN_SURVEYS:
-        for z in ("32", "33"):
-            rk = f"{rkey_base}_{z}"
-            url_rules[rk] = {
-                "thumb": f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{mapfile}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr_prefix}.{z}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
-                "preview": f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{mapfile}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr_prefix}.{z}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
-                "full": f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{mapfile}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr_prefix}.{z}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
-                "page": "https://www.mase.gov.it/",
-            }
+    for rkey, svc, _yrl, _yri, _desc in LOMBARDY_SURVEYS:
+        srv = f"{LOMBARDY_BASE}/{svc}"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&size=1100,1100&format=jpg&f=image",
+            "page": "https://www.geoportale.regione.lombardia.it/",
+        }
 
     locations = pack_locations(buckets)
     count = sum(len(loc[2]) for loc in locations)
     payload = {
-        "slug": "italypcn",
-        "title": "Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)",
-        "shortTitle": "Italy Nationwide Historic Aerials (1988–2000)",
-        "badge": "IT88",
-        "city": "Nationwide Italy — Rome, Vatican, Venice, Milan, Turin, Genoa, Bologna, Verona, Naples, Pompeii, Sicily & Sardinia",
-        "sourceUrl": "https://www.mase.gov.it/",
-        "publisher": "Ministero dell'Ambiente e della Sicurezza Energetica — Geoportale Nazionale (PCN)",
+        "slug": "lombardy1954",
+        "title": "Regione Lombardia (Geoportale) — Historic Orthophotos of Lombardy (1954–2003)",
+        "shortTitle": "Lombardy Historic Aerials (1954–2003)",
+        "badge": "LOMB",
+        "city": "Lombardy, Italy — Milan, Bergamo, Brescia, Lake Como, Pavia, Mantua, Cremona, Monza & Lake Garda",
+        "sourceUrl": "https://www.geoportale.regione.lombardia.it/",
+        "publisher": "Regione Lombardia — Infrastruttura per l'Informazione Territoriale (Geoportale)",
         "rights": (
-            "Three nationwide historical orthophoto surveys of Italy (1988–1989 B&W, 1994–1998 B&W, and 2000 color), "
-            "openly served via the Italian National Geoportal (Geoportale Nazionale) WMS under CC BY-SA 3.0 IT."
+            "Four historical regional orthophoto surveys of Lombardy (1954 Volo GAI B&W, 1975 B&W, 1998–1999 color, "
+            "and 2003 color), openly served via Regione Lombardia Geoportale ImageServer (IODL 2.0 / CC BY 4.0)."
         ),
-        "center": [42.50, 12.50],
-        "zoom": 6,
+        "center": [45.55, 9.65],
+        "zoom": 9,
         "generatedAt": now_iso(),
         "totalCatalogPhotos": count,
         "geolocatedCount": count,
@@ -24929,7 +24920,7 @@ BUILDERS = {
     "luxembourg67": build_luxembourg67,
     "ohiolakeerie": build_ohiolakeerie,
     "saopaulo2004": build_saopaulo2004,
-    "italypcn": build_italypcn,
+    "lombardy1954": build_lombardy1954,
     "italypostcards": build_italypostcards,
 }
 
