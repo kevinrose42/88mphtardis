@@ -22261,6 +22261,1246 @@ def build_waterarchives(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# Turn 24 (168–177): Global National WMS Aerials, US State/County Aerials & Museum Glass Plates
+# ---------------------------------------------------------------------------
+
+def _wms4326_square_bbox(lat: float, lng: float, half_lat: float) -> str:
+    """Return a WMS 1.3.0 EPSG:4326 square bbox string (min_lat,min_lng,max_lat,max_lng)."""
+    cos_lat = max(math.cos(math.radians(lat)), 0.15)
+    half_lng = half_lat / cos_lat
+    return f"{lat - half_lat:.5f},{lng - half_lng:.5f},{lat + half_lat:.5f},{lng + half_lng:.5f}"
+
+
+def _build_hub_cells(
+    hubs: list[tuple[float, float, str, int]],
+    half_lat: float,
+    step_mult: float = 2.05,
+    wms_order: bool = True,
+) -> list[tuple[str, float, float, str, str]]:
+    """Build deduplicated non-overlapping square sample cells around regional hubs."""
+    cells: list[tuple[str, float, float, str, str]] = []
+    seen_buckets: set[tuple[int, int]] = set()
+    dlat = half_lat * step_mult
+    for h_idx, (hlat, hlng, place, rad) in enumerate(hubs):
+        cos_lat = max(math.cos(math.radians(hlat)), 0.18)
+        dlng = dlat / cos_lat
+        for di in range(-rad, rad + 1):
+            for dj in range(-rad, rad + 1):
+                if rad >= 3 and (di * di + dj * dj) > (rad * rad + 2):
+                    continue
+                lat = round(hlat + di * dlat, 5)
+                lng = round(hlng + dj * dlng, 5)
+                bk = (int(round(lat / (dlat * 0.82))), int(round(lng / (dlng * 0.82))))
+                if bk in seen_buckets:
+                    continue
+                seen_buckets.add(bk)
+                bb = _wms4326_square_bbox(lat, lng, half_lat) if wms_order else _square_bbox_around(lat, lng, half_lat)
+                cid = f"h{h_idx}_{di + rad}_{dj + rad}"
+                cells.append((cid, lat, lng, place, bb))
+    return cells
+
+
+def _nearest_hub_label(lat: float, lng: float, hubs: list[tuple], cos_scale: float, max_dist: float, fallback: str) -> str:
+    best_d = 999.0
+    best_lbl = fallback
+    for h in hubs:
+        hlat, hlng, lbl = h[0], h[1], h[2]
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * cos_scale) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= max_dist else fallback
+
+
+# 168. IGN France Géoplateforme — Nationwide Historic Orthophotos (1950–1980)
+IGN_FR_WMS = "https://data.geopf.fr/wms-r/wms"
+IGN_FR_SURVEYS = [
+    ("fr50", 1958, "1950–1965", "ORTHOIMAGERY.ORTHOPHOTOS.1950-1965", "1950–1965 Nationwide B&W Historic Orthophoto Survey (IGN)"),
+    ("fr65", 1972, "1965–1980", "ORTHOIMAGERY.ORTHOPHOTOS.1965-1980", "1965–1980 Nationwide B&W Historic Orthophoto Survey (IGN)"),
+]
+_IGN_FR_HUBS = [
+    (48.8566, 2.3522, "Paris, France", 3),
+    (48.8049, 2.1204, "Versailles, France", 1),
+    (43.2965, 5.3698, "Marseille, France", 2),
+    (45.7640, 4.8357, "Lyon, France", 2),
+    (43.6047, 1.4442, "Toulouse, France", 2),
+    (43.7102, 7.2620, "Nice & Côte d'Azur, France", 2),
+    (47.2184, -1.5536, "Nantes, France", 2),
+    (48.5734, 7.7521, "Strasbourg, France", 2),
+    (44.8378, -0.5792, "Bordeaux, France", 2),
+    (50.6292, 3.0573, "Lille, France", 2),
+    (48.1173, -1.6778, "Rennes, Brittany, France", 1),
+    (49.2583, 4.0317, "Reims, Champagne, France", 1),
+    (43.6108, 3.8767, "Montpellier, France", 1),
+    (45.1885, 5.7245, "Grenoble & French Alps, France", 1),
+    (49.4432, 1.0999, "Rouen, Normandy, France", 1),
+    (49.4944, 0.1079, "Le Havre, Normandy, France", 1),
+    (48.6361, -1.5115, "Mont-Saint-Michel, Normandy, France", 0),
+    (49.3688, -0.8711, "Omaha Beach & D-Day Coast, Normandy, France", 1),
+    (49.1829, -0.3707, "Caen, Normandy, France", 1),
+    (48.6493, -2.0257, "Saint-Malo, Brittany, France", 1),
+    (48.3904, -4.4861, "Brest, Brittany, France", 1),
+    (47.3220, 5.0415, "Dijon, Burgundy, France", 1),
+    (47.9029, 1.9093, "Orléans, Loire Valley, France", 1),
+    (47.3941, 0.6848, "Tours, Loire Valley, France", 1),
+    (43.9493, 4.8055, "Avignon, Provence, France", 1),
+    (43.5297, 5.4474, "Aix-en-Provence, France", 1),
+    (43.2122, 2.3537, "Carcassonne, Occitanie, France", 1),
+    (43.8367, 4.3601, "Nîmes, Occitanie, France", 1),
+    (45.8992, 6.1294, "Annecy, Haute-Savoie, France", 1),
+    (45.9237, 6.8694, "Chamonix-Mont-Blanc, France", 1),
+    (49.1193, 6.1757, "Metz, Lorraine, France", 1),
+    (48.6921, 6.1844, "Nancy, Lorraine, France", 1),
+    (45.7772, 3.0870, "Clermont-Ferrand, Auvergne, France", 1),
+    (46.1603, -1.1511, "La Rochelle, France", 1),
+    (43.4832, -1.5586, "Biarritz & Bayonne, France", 1),
+    (42.6887, 2.8948, "Perpignan, France", 1),
+    (41.9192, 8.7386, "Ajaccio, Corsica, France", 1),
+    (42.6973, 9.4509, "Bastia, Corsica, France", 1),
+]
+
+
+def build_ignfrance(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[168/177] Building IGN France Géoplateforme — Nationwide Historic Orthophotos (1950–1980)...", flush=True)
+    cache_file = (raw_cache / "ignfrance_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_IGN_FR_HUBS, half_lat=0.0075, step_mult=2.1, wms_order=True)
+        print(f"    [IGN France] Probing {len(cells):,} cells across 38 French cities & landmarks x 2 surveys...", flush=True)
+        rows = []
+        for rkey, yr, dlbl, lyr, slbl in IGN_FR_SURVEYS:
+            def _chk_ign(c):
+                cid, glat, glng, place, bb = c
+                u = f"{IGN_FR_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/png"
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=11.0, timeout=16, retries=2):
+                    return {"rk": rkey, "cid": cid, "yr": yr, "dl": dlbl, "sl": slbl, "pl": place, "lat": glat, "lng": glng, "bb": bb}
+                return None
+
+            ok_rows = []
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_ign, cells):
+                    if res is not None:
+                        ok_rows.append(res)
+            print(f"    [IGN France {dlbl}] {len(ok_rows):,}/{len(cells):,} verified non-blank cells", flush=True)
+            rows.extend(ok_rows)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = r["pl"]
+        dlbl = r["dl"]
+        yr = int(r["yr"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {r['sl']} · IGN France Géoplateforme (Licence Ouverte 2.0)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 640, 640, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, lyr, _slbl in IGN_FR_SURVEYS:
+        base_q = f"{IGN_FR_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&FORMAT=image/png"
+        url_rules[rkey] = {
+            "thumb": f"{base_q}&WIDTH=280&HEIGHT=280",
+            "preview": f"{base_q}&WIDTH=640&HEIGHT=640",
+            "full": f"{base_q}&WIDTH=960&HEIGHT=960",
+            "page": "https://remonterletemps.ign.fr/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ignfrance",
+        "title": "IGN France Géoplateforme — Nationwide Historic Orthophotos (1950–1980)",
+        "shortTitle": "IGN France Historic Aerials (1950–1980)",
+        "badge": "IGNF",
+        "city": "France — Paris, Marseille, Lyon, Toulouse, Nice, Bordeaux, Strasbourg, Nantes, Lille, Normandy, Alps & Corsica",
+        "sourceUrl": "https://remonterletemps.ign.fr/",
+        "publisher": "Institut national de l'information géographique et forestière (IGN France — Géoplateforme)",
+        "rights": (
+            "Nationwide historical vertical aerial orthophotography of France (1950–1965 & 1965–1980 surveys), "
+            "openly published under Licence Ouverte / Etalab 2.0 via IGN Géoplateforme WMS."
+        ),
+        "center": [46.60, 2.35],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 169. IGN Spain (PNOA Histórico) — Nationwide Historic Aerials of Spain (1956–2004)
+SPAIN_PNOA_WMS = "https://www.ign.es/wms/pnoa-historico"
+SPAIN_PNOA_SURVEYS = [
+    ("es56", 1956, "1956–1957", "AMS_1956-1957", "1956–1957 Vuelo Americano Serie B (US Army Map Service / IGN)"),
+    ("es77", 1979, "1973–1986", "Interministerial_1973-1986", "1973–1986 Vuelo Interministerial B&W Orthophoto (IGN)"),
+    ("es84", 1984, "1981–1986", "Nacional_1981-1986", "1981–1986 Vuelo Nacional B&W Orthophoto (IGN)"),
+    ("es04", 2004, "2004", "PNOA2004", "2004 PNOA Color Orthophoto Survey (IGN Spain)"),
+]
+_SPAIN_PNOA_HUBS = [
+    (40.4168, -3.7038, "Madrid, Spain", 3),
+    (37.3891, -5.9845, "Seville, Andalusia, Spain", 2),
+    (39.4699, -0.3763, "Valencia, Spain", 2),
+    (41.6488, -0.8891, "Zaragoza, Aragon, Spain", 2),
+    (36.7213, -4.4214, "Málaga, Andalusia, Spain", 2),
+    (37.1773, -3.5986, "Granada & Alhambra, Spain", 2),
+    (37.8882, -4.7794, "Córdoba, Andalusia, Spain", 2),
+    (39.5696, 2.6502, "Palma de Mallorca, Balearic Islands, Spain", 2),
+    (39.8628, -4.0273, "Toledo, Castile-La Mancha, Spain", 1),
+    (40.9701, -5.6635, "Salamanca, Castile and León, Spain", 1),
+    (41.6523, -4.7245, "Valladolid, Spain", 1),
+    (37.9922, -1.1307, "Murcia, Spain", 1),
+    (38.3452, -0.4810, "Alicante, Spain", 1),
+    (42.8782, -8.5448, "Santiago de Compostela, Galicia, Spain", 1),
+    (43.3623, -8.4115, "A Coruña, Galicia, Spain", 1),
+    (42.2406, -8.7207, "Vigo, Galicia, Spain", 1),
+    (36.5271, -6.2886, "Cádiz, Andalusia, Spain", 1),
+    (36.6850, -6.1261, "Jerez de la Frontera, Spain", 1),
+    (43.3619, -5.8494, "Oviedo, Asturias, Spain", 1),
+    (43.5322, -5.6611, "Gijón, Asturias, Spain", 1),
+    (43.4623, -3.8099, "Santander, Cantabria, Spain", 1),
+    (42.3439, -3.6969, "Burgos, Spain", 1),
+    (42.5987, -5.5671, "León, Spain", 1),
+    (40.9429, -4.1088, "Segovia, Spain", 1),
+    (40.6567, -4.6812, "Ávila, Spain", 1),
+    (39.4753, -6.3724, "Cáceres, Extremadura, Spain", 1),
+    (38.9161, -6.3437, "Mérida, Extremadura, Spain", 1),
+    (38.8794, -6.9707, "Badajoz, Extremadura, Spain", 1),
+    (42.8125, -1.6458, "Pamplona, Navarre, Spain", 1),
+    (42.4627, -2.4450, "Logroño, La Rioja, Spain", 1),
+    (38.9943, -1.8585, "Albacete, Spain", 1),
+    (36.8340, -2.4637, "Almería, Andalusia, Spain", 1),
+    (37.6257, -0.9966, "Cartagena, Murcia, Spain", 1),
+    (40.0704, -2.1374, "Cuenca, Spain", 1),
+    (38.9067, 1.4206, "Ibiza, Balearic Islands, Spain", 1),
+    (40.5906, -4.1477, "San Lorenzo de El Escorial, Spain", 0),
+]
+
+
+def build_spainpnoa(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[169/177] Building IGN Spain (PNOA Histórico) — Nationwide Historic Aerials of Spain (1956–2004)...", flush=True)
+    cache_file = (raw_cache / "spainpnoa_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_SPAIN_PNOA_HUBS, half_lat=0.0085, step_mult=2.1, wms_order=True)
+        print(f"    [Spain PNOA] Probing {len(cells):,} cells across 36 Spanish cities x 4 historical surveys...", flush=True)
+        rows = []
+        for rkey, yr, dlbl, lyr, slbl in SPAIN_PNOA_SURVEYS:
+            def _chk_es(c):
+                cid, glat, glng, place, bb = c
+                u = f"{SPAIN_PNOA_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                if _probe_export_nonblank(u, max_white=0.03, max_black=0.03, min_std=11.0, timeout=16, retries=2):
+                    return {"rk": rkey, "cid": cid, "yr": yr, "dl": dlbl, "sl": slbl, "pl": place, "lat": glat, "lng": glng, "bb": bb}
+                return None
+
+            ok_rows = []
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_es, cells):
+                    if res is not None:
+                        ok_rows.append(res)
+            print(f"    [Spain PNOA {dlbl}] {len(ok_rows):,}/{len(cells):,} verified non-blank cells", flush=True)
+            rows.extend(ok_rows)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = r["pl"]
+        dlbl = r["dl"]
+        yr = int(r["yr"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {r['sl']} · Instituto Geográfico Nacional (IGN / CNIG Spain, CC BY 4.0)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, lyr, _slbl in SPAIN_PNOA_SURVEYS:
+        base_q = f"{SPAIN_PNOA_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&FORMAT=image/jpeg"
+        url_rules[rkey] = {
+            "thumb": f"{base_q}&WIDTH=300&HEIGHT=300",
+            "preview": f"{base_q}&WIDTH=720&HEIGHT=720",
+            "full": f"{base_q}&WIDTH=1100&HEIGHT=1100",
+            "page": "https://pnoa.ign.es/web/portal/pnoa-imagen/productos-a-descarga",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "spainpnoa",
+        "title": "IGN Spain (PNOA Histórico) — Nationwide Historic Aerials of Spain (1956–2004)",
+        "shortTitle": "Spain IGN PNOA Historic Aerials (1956–2004)",
+        "badge": "ESP",
+        "city": "Spain — Madrid, Seville, Valencia, Granada, Córdoba, Toledo, Zaragoza, Málaga, Salamanca, Santiago, Cádiz & Mallorca",
+        "sourceUrl": "https://pnoa.ign.es/",
+        "publisher": "Instituto Geográfico Nacional (IGN / CNIG Spain — PNOA Histórico)",
+        "rights": (
+            "Nationwide Spanish historical aerial orthophotography spanning the 1956–1957 Vuelo Americano Serie B, "
+            "1973–1986 Interministerial, 1981–1986 Nacional & 2004 PNOA surveys, openly published under CC BY 4.0 by IGN Spain."
+        ),
+        "center": [40.10, -3.70],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 170. swisstopo — 1946 Historical Aerial Survey of Switzerland (SWISSIMAGE 1946)
+SWISSTOPO_WMS = "https://wms.geo.admin.ch/"
+SWISSTOPO_LAYER = "ch.swisstopo.swissimage-product_1946"
+_SWISS46_HUBS = [
+    (47.3769, 8.5417, "Zürich, Switzerland", 3),
+    (46.2044, 6.1432, "Geneva, Switzerland", 2),
+    (46.9480, 7.4474, "Bern, Switzerland", 2),
+    (47.5596, 7.5886, "Basel, Switzerland", 2),
+    (47.0502, 8.3093, "Lucerne, Switzerland", 2),
+    (46.5197, 6.6323, "Lausanne, Switzerland", 2),
+    (46.0037, 8.9511, "Lugano, Ticino, Switzerland", 2),
+    (47.4988, 8.7237, "Winterthur, Switzerland", 2),
+    (47.4245, 9.3767, "St. Gallen, Switzerland", 2),
+    (47.1368, 7.2468, "Biel/Bienne, Switzerland", 1),
+    (46.7580, 7.6280, "Thun & Lake Thun, Switzerland", 1),
+    (46.6863, 7.8632, "Interlaken, Bernese Oberland, Switzerland", 1),
+    (46.0207, 7.7491, "Zermatt & Mattertal, Switzerland", 1),
+    (46.4312, 6.9107, "Montreux & Vevey, Lake Geneva, Switzerland", 1),
+    (46.9900, 6.9293, "Neuchâtel, Switzerland", 1),
+    (46.8065, 7.1620, "Fribourg, Switzerland", 1),
+    (46.8508, 9.5320, "Chur, Graubünden, Switzerland", 1),
+    (47.6959, 8.6361, "Schaffhausen & Rhine Falls, Switzerland", 1),
+    (46.2331, 7.3606, "Sion, Valais, Switzerland", 1),
+    (46.3159, 7.9876, "Brig & Simplon, Valais, Switzerland", 1),
+    (46.8027, 9.8360, "Davos, Graubünden, Switzerland", 1),
+    (46.4908, 9.8355, "St. Moritz & Engadin, Switzerland", 1),
+    (46.1709, 8.7995, "Locarno & Ascona, Ticino, Switzerland", 1),
+    (46.1956, 9.0238, "Bellinzona, Ticino, Switzerland", 1),
+    (47.3925, 8.0442, "Aarau & Aargau, Switzerland", 1),
+    (47.2088, 7.5323, "Solothurn, Switzerland", 1),
+    (47.1724, 8.5174, "Zug & Lake Zug, Switzerland", 1),
+    (47.5578, 8.8989, "Frauenfeld, Thurgau, Switzerland", 1),
+    (47.0207, 8.6531, "Schwyz & Lake Lucerne, Switzerland", 1),
+    (46.6242, 8.0361, "Grindelwald, Bernese Oberland, Switzerland", 1),
+    (46.3822, 6.2396, "Nyon, Lake Geneva, Switzerland", 1),
+    (46.7785, 6.6412, "Yverdon-les-Bains, Switzerland", 1),
+]
+
+
+def build_swisstopo46(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[170/177] Building swisstopo — 1946 Historical Aerial Survey of Switzerland (SWISSIMAGE 1946)...", flush=True)
+    cache_file = (raw_cache / "swisstopo46_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_SWISS46_HUBS, half_lat=0.0080, step_mult=2.05, wms_order=True)
+        print(f"    [swisstopo 1946] Probing {len(cells):,} cells across 32 Swiss cities & Alpine valleys...", flush=True)
+
+        def _chk_ch(c):
+            cid, glat, glng, place, bb = c
+            u = f"{SWISSTOPO_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={SWISSTOPO_LAYER}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+            if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=14.0, timeout=15, retries=2):
+                return {"cid": cid, "pl": place, "lat": glat, "lng": glng, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for res in pool.map(_chk_ch, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [swisstopo 1946] {len(rows):,}/{len(cells):,} verified non-blank cells", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"ch46_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = r["pl"]
+        title_s = clean_str(f"{place} — 1946 Aerial Survey", max_len=145)
+        notes = clean_str(f"{place} · 1946 SWISSIMAGE HIST B&W Orthomosaic · Federal Office of Topography swisstopo (Open Government Data)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1946", 1946, notes, 720, 720, r["bb"], "ch46", None])
+
+    base_q = f"{SWISSTOPO_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={SWISSTOPO_LAYER}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&FORMAT=image/jpeg"
+    url_rules = {
+        "ch46": {
+            "thumb": f"{base_q}&WIDTH=300&HEIGHT=300",
+            "preview": f"{base_q}&WIDTH=720&HEIGHT=720",
+            "full": f"{base_q}&WIDTH=1100&HEIGHT=1100",
+            "page": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-hist-1946",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "swisstopo46",
+        "title": "swisstopo — 1946 Historical Aerial Survey of Switzerland (SWISSIMAGE 1946)",
+        "shortTitle": "Switzerland swisstopo 1946 Aerial Survey",
+        "badge": "CH46",
+        "city": "Switzerland — Zürich, Geneva, Bern, Basel, Lucerne, Lausanne, Lugano, Interlaken, Zermatt & Swiss Alps",
+        "sourceUrl": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-hist-1946",
+        "publisher": "Federal Office of Topography swisstopo (geo.admin.ch)",
+        "rights": (
+            "Postwar 1946 nationwide historical aerial orthomosaic of Switzerland (SWISSIMAGE HIST 1946, U.S. Air Force / swisstopo), "
+            "published under Swiss Open Government Data (OGD) terms via wms.geo.admin.ch."
+        ),
+        "center": [46.82, 8.22],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 171. ICGC Catalonia — Historic Aerial Orthophotos of Catalonia (1945–2004)
+CAT_ICGC_WMS = "https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms"
+CAT_ICGC_SURVEYS = [
+    ("ct45", 1946, "1945–1946", "ortofoto_blanc_i_negre_1945-1946", "1945–1946 Vuelo Americano Serie A B&W Orthophoto"),
+    ("ct56", 1956, "1956–1957", "ortofoto_blanc_i_negre_1956-1957", "1956–1957 Vuelo Americano Serie B B&W Orthophoto"),
+    ("ct75", 1975, "1970–1977", "ortofoto_blanc_i_negre_1970-1977", "1970–1977 Regional B&W Orthophoto Survey"),
+    ("ct86", 1986, "1983–1989", "ortofoto_blanc_i_negre_1983-1989", "1983–1989 Regional B&W Orthophoto Survey"),
+    ("ct93", 1993, "1993", "ortofoto_color_1993", "1993 First Regional Color Orthophoto Survey"),
+    ("ct02", 2002, "2000–2003", "ortofoto_color_2000-2003", "2000–2003 Regional Color Orthophoto Survey"),
+    ("ct04", 2004, "2004", "ortofoto_50cm_color_2004", "2004 50cm Color Orthophoto Survey"),
+]
+_CAT_ICGC_HUBS = [
+    (41.3851, 2.1734, "Barcelona, Catalonia, Spain", 3),
+    (41.9794, 2.8214, "Girona, Catalonia, Spain", 1),
+    (41.1189, 1.2445, "Tarragona, Catalonia, Spain", 1),
+    (41.6176, 0.6200, "Lleida, Catalonia, Spain", 1),
+    (41.5463, 2.1086, "Sabadell, Catalonia, Spain", 1),
+    (41.5632, 2.0089, "Terrassa, Catalonia, Spain", 1),
+    (41.5381, 2.4447, "Mataró & Maresme, Catalonia, Spain", 1),
+    (41.1557, 1.1069, "Reus, Catalonia, Spain", 1),
+    (42.2675, 2.9616, "Figueres & Empordà, Catalonia, Spain", 1),
+    (41.7290, 1.8225, "Manresa, Catalonia, Spain", 1),
+    (41.9304, 2.2546, "Vic & Osona, Catalonia, Spain", 1),
+    (40.8125, 0.5216, "Tortosa & Ebro Delta, Catalonia, Spain", 1),
+    (41.5933, 1.8377, "Montserrat, Catalonia, Spain", 0),
+    (41.2372, 1.8059, "Sitges & Garraf Coast, Catalonia, Spain", 1),
+    (42.2889, 3.2797, "Cadaqués & Cap de Creus, Costa Brava, Spain", 0),
+    (42.2620, 3.1769, "Roses & Costa Brava, Catalonia, Spain", 1),
+    (41.7196, 2.9310, "Tossa de Mar & Costa Brava, Spain", 0),
+    (41.2239, 1.7251, "Vilanova i la Geltrú, Catalonia, Spain", 1),
+    (41.5809, 1.6172, "Igualada, Catalonia, Spain", 1),
+    (42.3587, 1.4614, "La Seu d'Urgell, Pyrenees, Catalonia, Spain", 0),
+    (41.6085, 2.2872, "Granollers, Catalonia, Spain", 1),
+    (41.3461, 1.6971, "Vilafranca del Penedès, Catalonia, Spain", 1),
+]
+
+
+def build_cataloniaicgc(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[171/177] Building ICGC Catalonia — Historic Aerial Orthophotos of Catalonia (1945–2004)...", flush=True)
+    cache_file = (raw_cache / "cataloniaicgc_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_CAT_ICGC_HUBS, half_lat=0.0070, step_mult=2.05, wms_order=True)
+        print(f"    [ICGC Catalonia] Probing {len(cells):,} base land cells (1945–46 & 1993 mask)...", flush=True)
+
+        def _chk_cat_base(c):
+            cid, glat, glng, place, bb = c
+            u45 = f"{CAT_ICGC_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_blanc_i_negre_1945-1946&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+            if not _probe_export_nonblank(u45, max_white=0.02, max_black=0.02, min_std=12.0, timeout=15, retries=2):
+                return None
+            u93 = f"{CAT_ICGC_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_color_1993&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+            if not _probe_export_nonblank(u93, max_white=0.02, max_black=0.02, min_std=12.0, timeout=15, retries=2):
+                return None
+            return c
+
+        valid_cells = []
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for res in pool.map(_chk_cat_base, cells):
+                if res is not None:
+                    valid_cells.append(res)
+        print(f"    [ICGC Catalonia] {len(valid_cells):,}/{len(cells):,} verified interior Catalonia cells", flush=True)
+
+        # Probe partial-coverage layers (1970-77 and 2004) explicitly; full-coverage layers verified above
+        partial_ok: dict[str, set[str]] = {}
+        for p_rk, p_lyr in [("ct75", "ortofoto_blanc_i_negre_1970-1977"), ("ct04", "ortofoto_50cm_color_2004")]:
+            def _chk_p(c, lyr=p_lyr):
+                u = f"{CAT_ICGC_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={c[4]}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                return c[0] if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=12.0, timeout=15, retries=2) else None
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                partial_ok[p_rk] = {cid for cid in pool.map(_chk_p, valid_cells) if cid}
+            print(f"    [ICGC Catalonia {p_rk}] {len(partial_ok[p_rk]):,}/{len(valid_cells):,} cells covered", flush=True)
+
+        rows = []
+        for rkey, yr, dlbl, _lyr, slbl in CAT_ICGC_SURVEYS:
+            for cid, glat, glng, place, bb in valid_cells:
+                if rkey in partial_ok and cid not in partial_ok[rkey]:
+                    continue
+                rows.append({"rk": rkey, "cid": cid, "yr": yr, "dl": dlbl, "sl": slbl, "pl": place, "lat": glat, "lng": glng, "bb": bb})
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = r["pl"]
+        dlbl = r["dl"]
+        yr = int(r["yr"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{place} · {r['sl']} · Institut Cartogràfic i Geològic de Catalunya (ICGC, CC BY 4.0)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, lyr, _slbl in CAT_ICGC_SURVEYS:
+        base_q = f"{CAT_ICGC_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&FORMAT=image/jpeg"
+        url_rules[rkey] = {
+            "thumb": f"{base_q}&WIDTH=300&HEIGHT=300",
+            "preview": f"{base_q}&WIDTH=720&HEIGHT=720",
+            "full": f"{base_q}&WIDTH=1100&HEIGHT=1100",
+            "page": "https://www.icgc.cat/en/Geoinformation-and-Maps/Maps/Orthophotos",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "cataloniaicgc",
+        "title": "ICGC Catalonia — Historic Aerial Orthophotos of Catalonia (1945–2004)",
+        "shortTitle": "Catalonia ICGC Historic Aerials (1945–2004)",
+        "badge": "ICGC",
+        "city": "Catalonia, Spain — Barcelona, Girona, Tarragona, Lleida, Montserrat, Sabadell, Terrassa, Reus & Costa Brava",
+        "sourceUrl": "https://www.icgc.cat/en/Geoinformation-and-Maps/Maps/Orthophotos",
+        "publisher": "Institut Cartogràfic i Geològic de Catalunya (ICGC)",
+        "rights": (
+            "Seven multi-decade historical orthophoto surveys of Catalonia (1945–46 Vuelo Americano Serie A, "
+            "1956–57 Serie B, 1970–77, 1983–89, 1993 color, 2000–03 & 2004 color), published under CC BY 4.0 by ICGC."
+        ),
+        "center": [41.55, 2.05],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 172. King County GIS — Seattle & King County Historic Aerials (1936–2002)
+KINGCO_BASE = "https://gismaps.kingcounty.gov/arcgis/rest/services/BaseMaps"
+KINGCO_SURVEYS = [
+    ("kc36", 1936, "1936", "KingCo_Aerial_1936", "1936 King County B&W Historic Aerial Survey"),
+    ("kc98", 1998, "1998", "KingCo_Aerial_1998", "1998 King County B&W Orthophoto Survey"),
+    ("kc00", 2000, "2000", "KingCo_Aerial_2000", "2000 King County Color Orthophoto Survey"),
+    ("kc02", 2002, "2002", "KingCo_Aerial_2002", "2002 King County Color Orthophoto Survey"),
+]
+_KINGCO_HUBS = [
+    (47.6062, -122.3321, "Downtown Seattle & Waterfront, WA"),
+    (47.6205, -122.3493, "Seattle Center & Queen Anne, WA"),
+    (47.6553, -122.3035, "University District & Montlake, Seattle, WA"),
+    (47.6680, -122.3840, "Ballard & Salmon Bay, Seattle, WA"),
+    (47.6815, -122.3260, "Green Lake & North Seattle, WA"),
+    (47.5667, -122.3868, "West Seattle & Alki, WA"),
+    (47.5301, -122.3019, "Boeing Field & Georgetown, Seattle, WA"),
+    (47.6101, -122.2015, "Bellevue, WA"),
+    (47.6769, -122.2060, "Kirkland, WA"),
+    (47.6740, -122.1215, "Redmond, WA"),
+    (47.5707, -122.2221, "Mercer Island, WA"),
+    (47.4829, -122.2171, "Renton, WA"),
+    (47.4489, -122.3088, "SeaTac & Burien, WA"),
+    (47.3809, -122.2348, "Kent, WA"),
+    (47.3073, -122.2285, "Auburn, WA"),
+    (47.3223, -122.3126, "Federal Way, WA"),
+    (47.5301, -122.0326, "Issaquah, WA"),
+    (47.7559, -122.3415, "Shoreline, WA"),
+    (47.7623, -122.2054, "Bothell & Woodinville, WA"),
+    (47.4470, -122.4600, "Vashon Island, WA"),
+]
+
+
+def build_kingcowa(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[172/177] Building King County GIS — Seattle & King County Historic Aerials (1936–2002)...", flush=True)
+    cache_file = (raw_cache / "kingcowa_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        grid = []
+        lat = 47.285
+        gi = 0
+        while lat <= 47.775:
+            lng = -122.420
+            gj = 0
+            while lng <= -121.960:
+                grid.append((gi, gj, round(lat, 5), round(lng, 5), _square_bbox_around(lat, lng, 0.0075)))
+                lng += 0.030
+                gj += 1
+            lat += 0.021
+            gi += 1
+        print(f"    [King County WA] Probing {len(grid):,} cells on 1936 & 2002 reference surveys...", flush=True)
+
+        def _chk_kc(c):
+            gi, gj, glat, glng, bb = c
+            u36 = f"{KINGCO_BASE}/KingCo_Aerial_1936/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+            if not _probe_export_nonblank(u36, max_white=0.02, max_black=0.03, min_std=14.0, timeout=16, retries=2):
+                return None
+            u02 = f"{KINGCO_BASE}/KingCo_Aerial_2002/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+            if not _probe_export_nonblank(u02, max_white=0.02, max_black=0.03, min_std=14.0, timeout=16, retries=2):
+                return None
+            return c
+
+        valid = []
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for res in pool.map(_chk_kc, grid):
+                if res is not None:
+                    valid.append(res)
+        print(f"    [King County WA] {len(valid):,}/{len(grid):,} verified land cells x 4 surveys", flush=True)
+        rows = []
+        for rkey, yr, dlbl, _svc, slbl in KINGCO_SURVEYS:
+            for gi, gj, glat, glng, bb in valid:
+                rows.append({"rk": rkey, "yr": yr, "dl": dlbl, "sl": slbl, "gi": gi, "gj": gj, "lat": glat, "lng": glng, "bb": bb})
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['gi']}_{r['gj']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _nearest_hub_label(lat, lng, _KINGCO_HUBS, 0.67, 0.14, "King County, WA")
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {r['sl']} · King County GIS Center (Open Public Data)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in KINGCO_SURVEYS:
+        srv = f"{KINGCO_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=300,300&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://gismaps.kingcounty.gov/iMap/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "kingcowa",
+        "title": "King County GIS — Seattle & King County Historic Aerials (1936–2002)",
+        "shortTitle": "King County / Seattle Historic Aerials (1936–2002)",
+        "badge": "KCWA",
+        "city": "Seattle & King County, WA — Downtown Seattle, UW, Ballard, Bellevue, Kirkland, Redmond, Renton, Kent & Vashon",
+        "sourceUrl": KINGCO_BASE,
+        "publisher": "King County GIS Center (King County, Washington)",
+        "rights": (
+            "Four multi-decade historical aerial orthophoto surveys of Seattle and King County, Washington "
+            "(1936 & 1998 B&W; 2000 & 2002 color), openly published via King County GIS MapServer."
+        ),
+        "center": [47.56, -122.25],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 173. New Jersey GIS — 1920 Coastal Historic B&W Aerials
+NJ_1920_SRV = "https://maps.nj.gov/arcgis/rest/services/Basemap/Coastal_BW_1920_WM/MapServer"
+_NJ20_HUBS = [
+    (38.9351, -74.9060, "Cape May, NJ"),
+    (38.9918, -74.8149, "Wildwood & Five Mile Beach, NJ"),
+    (39.0510, -74.7600, "Stone Harbor & Avalon, NJ"),
+    (39.1534, -74.6929, "Sea Isle City, NJ"),
+    (39.2776, -74.5746, "Ocean City, NJ"),
+    (39.3270, -74.5040, "Margate & Ventnor City, NJ"),
+    (39.3643, -74.4229, "Atlantic City, NJ"),
+    (39.4101, -74.3646, "Brigantine, NJ"),
+    (39.5670, -74.2420, "Beach Haven & Long Beach Island, NJ"),
+    (39.6580, -74.1780, "Ship Bottom & Long Beach Island, NJ"),
+    (39.7600, -74.1080, "Barnegat Light & Island Beach, NJ"),
+    (39.9443, -74.0729, "Seaside Heights & Seaside Park, NJ"),
+    (40.0400, -74.0530, "Mantoloking & Bay Head, NJ"),
+    (40.0912, -74.0480, "Point Pleasant Beach & Manasquan, NJ"),
+    (40.1530, -74.0270, "Spring Lake & Belmar, NJ"),
+    (40.2204, -74.0121, "Asbury Park & Ocean Grove, NJ"),
+    (40.3043, -73.9924, "Long Branch & Deal, NJ"),
+    (40.3690, -73.9780, "Sea Bright & Monmouth Beach, NJ"),
+    (40.4450, -73.9950, "Sandy Hook & Highlands, NJ"),
+]
+
+
+def build_njcoastal20(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[173/177] Building New Jersey GIS — 1920 Coastal Historic B&W Aerials...", flush=True)
+    cache_file = (raw_cache / "njcoastal20_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        # Trace the 1920 coastal flightline corridor closely along the 19 Jersey Shore hubs
+        cands = []
+        seen_bk = set()
+        dlat = 0.0052
+        dlng = 0.0068
+        for hlat, hlng, _lbl in _NJ20_HUBS:
+            for di in range(-9, 10):
+                for dj in range(-5, 6):
+                    lat = round(hlat + di * dlat, 5)
+                    lng = round(hlng + dj * dlng, 5)
+                    if not (38.91 <= lat <= 40.49 and -74.98 <= lng <= -73.96):
+                        continue
+                    bk = (int(round(lat / dlat)), int(round(lng / dlng)))
+                    if bk in seen_bk:
+                        continue
+                    seen_bk.add(bk)
+                    cands.append((bk[0], bk[1], lat, lng, _square_bbox_around(lat, lng, 0.0025)))
+        print(f"    [NJ 1920 Coastal] Probing {len(cands):,} coastal corridor cells (strict max_white<=0.8%)...", flush=True)
+
+        def _chk_nj(c):
+            bi, bj, glat, glng, bb = c
+            u = f"{NJ_1920_SRV}/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.008, max_black=0.03, min_std=16.0, timeout=14, retries=2):
+                return {"bi": bi, "bj": bj, "lat": glat, "lng": glng, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for res in pool.map(_chk_nj, cands):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [NJ 1920 Coastal] {len(rows):,}/{len(cands):,} strict-interior 1920 cells verified", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"nj20_{r['bi']}_{r['bj']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _nearest_hub_label(lat, lng, _NJ20_HUBS, 0.77, 0.14, "Jersey Shore, NJ")
+        title_s = clean_str(f"{place} — 1920 Coastal Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · 1920 B&W Coastal Aerial Survey · NJ Office of GIS (NJGIN Open Public Data)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1920", 1920, notes, 720, 720, r["bb"], "nj20", None])
+
+    url_rules = {
+        "nj20": {
+            "thumb": f"{NJ_1920_SRV}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=300,300&format=jpg&f=image",
+            "preview": f"{NJ_1920_SRV}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{NJ_1920_SRV}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://njgin.nj.gov/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "njcoastal20",
+        "title": "New Jersey GIS — 1920 Coastal Historic B&W Aerials",
+        "shortTitle": "New Jersey 1920 Coastal Aerials",
+        "badge": "NJ",
+        "city": "Jersey Shore, NJ — Atlantic City, Cape May, Asbury Park, Wildwood, Ocean City, Long Branch, Seaside Heights & Sandy Hook",
+        "sourceUrl": NJ_1920_SRV,
+        "publisher": "New Jersey Office of Information Technology — Office of GIS (NJGIN)",
+        "rights": (
+            "Rare 1920 black-and-white historical coastal aerial survey of the New Jersey shoreline (Cape May to Sandy Hook), "
+            "openly published by the New Jersey Office of GIS (NJGIN)."
+        ),
+        "center": [39.65, -74.28],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 174. PASDA Penn State — Pennsylvania Historic Aerials (1990–2004)
+PASDA_BASE = "https://imagery.pasda.psu.edu/arcgis/rest/services/pasda"
+_PA_HUBS = [
+    (39.9526, -75.1652, "Philadelphia, PA", 3),
+    (40.4406, -79.9959, "Pittsburgh, PA", 3),
+    (40.2732, -76.8867, "Harrisburg, PA", 2),
+    (40.7934, -77.8600, "State College & Penn State, PA", 2),
+    (39.8309, -77.2311, "Gettysburg, PA", 2),
+    (40.0379, -76.3055, "Lancaster, PA", 2),
+    (42.1292, -80.0851, "Erie, PA", 2),
+    (40.6084, -75.4902, "Allentown & Lehigh Valley, PA", 2),
+    (40.6259, -75.3705, "Bethlehem, PA", 1),
+    (40.3356, -75.9269, "Reading, PA", 2),
+    (41.4090, -75.6624, "Scranton, PA", 2),
+    (41.2459, -75.8813, "Wilkes-Barre, PA", 1),
+    (39.9626, -76.7277, "York, PA", 1),
+    (40.3267, -78.9220, "Johnstown, PA", 1),
+    (40.5187, -78.3947, "Altoona, PA", 1),
+    (41.2412, -77.0011, "Williamsport, PA", 1),
+    (40.2859, -76.6502, "Hershey, PA", 1),
+    (40.1010, -75.4230, "Valley Forge & King of Prussia, PA", 1),
+    (39.9607, -75.6055, "West Chester, PA", 1),
+    (40.3101, -75.1299, "Doylestown & Bucks County, PA", 1),
+    (40.6884, -75.2207, "Easton, PA", 1),
+    (40.2015, -77.1889, "Carlisle, PA", 1),
+    (40.1740, -80.2462, "Washington, PA", 1),
+    (40.3015, -79.5389, "Greensburg & Westmoreland, PA", 1),
+    (40.7028, -80.3106, "Beaver & Aliquippa, PA", 1),
+    (40.8612, -79.8953, "Butler, PA", 1),
+]
+_SWPA_HUBS = [
+    (40.4406, -79.9959, "Downtown Pittsburgh & Golden Triangle, PA", 4),
+    (40.4443, -79.9608, "Oakland & University of Pittsburgh, PA", 2),
+    (40.4930, -80.2330, "Pittsburgh Airport & Coraopolis, PA", 2),
+    (40.3520, -79.8640, "McKeesport & Mon Valley, PA", 2),
+    (40.4310, -79.7880, "Monroeville & Penn Hills, PA", 2),
+    (40.5950, -80.0250, "North Hills & Wexford, PA", 2),
+    (40.3400, -80.0550, "South Hills & Bethel Park, PA", 2),
+    (40.7028, -80.3106, "Beaver Falls & Beaver County, PA", 2),
+    (40.3015, -79.5389, "Greensburg, PA", 1),
+    (40.1740, -80.2462, "Washington, PA", 1),
+    (40.8612, -79.8953, "Butler, PA", 1),
+]
+
+
+def build_pasdapa(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[174/177] Building PASDA Penn State — Pennsylvania Historic Aerials (1990–2004)...", flush=True)
+    cache_file = (raw_cache / "pasdapa_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        # 1. SWPA 1990-1991 B&W (Pittsburgh & Southwestern PA)
+        sw_cells = _build_hub_cells(_SWPA_HUBS, half_lat=0.0065, step_mult=2.1, wms_order=False)
+        print(f"    [PASDA SWPA 1990–91] Probing {len(sw_cells):,} Pittsburgh & SW PA cells...", flush=True)
+
+        def _chk_sw(c):
+            cid, glat, glng, place, bb = c
+            u = f"{PASDA_BASE}/SWPA_SPRPC_1990_1991/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.02, max_black=0.03, min_std=14.0, timeout=15, retries=2):
+                return {"rk": "pa90", "cid": cid, "yr": 1990, "dl": "1990–1991", "sl": "1990–1991 SPRPC B&W Aerial Survey (SW Pennsylvania)", "pl": place, "lat": glat, "lng": glng, "bb": bb}
+            return None
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            sw_ok = [r for r in pool.map(_chk_sw, sw_cells) if r is not None]
+        print(f"    [PASDA SWPA 1990–91] {len(sw_ok):,}/{len(sw_cells):,} verified cells", flush=True)
+        rows.extend(sw_ok)
+
+        # 2. NAIP 2004 Statewide Color-Infrared
+        pa_cells = _build_hub_cells(_PA_HUBS, half_lat=0.0070, step_mult=2.1, wms_order=False)
+        print(f"    [PASDA NAIP 2004] Probing {len(pa_cells):,} statewide Pennsylvania cells...", flush=True)
+
+        def _chk_pa04(c):
+            cid, glat, glng, place, bb = c
+            u = f"{PASDA_BASE}/NAIP2004_WEB/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.02, max_black=0.03, min_std=12.0, timeout=15, retries=2):
+                return {"rk": "pa04", "cid": cid, "yr": 2004, "dl": "2004", "sl": "2004 USDA NAIP Statewide Color-Infrared Orthophoto Survey", "pl": place, "lat": glat, "lng": glng, "bb": bb}
+            return None
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            pa_ok = [r for r in pool.map(_chk_pa04, pa_cells) if r is not None]
+        print(f"    [PASDA NAIP 2004] {len(pa_ok):,}/{len(pa_cells):,} verified cells", flush=True)
+        rows.extend(pa_ok)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = r["pl"]
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {r['sl']} · Pennsylvania Spatial Data Access (PASDA / Penn State)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc in [("pa90", "SWPA_SPRPC_1990_1991"), ("pa04", "NAIP2004_WEB")]:
+        srv = f"{PASDA_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=300,300&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://www.pasda.psu.edu/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "pasdapa",
+        "title": "PASDA Penn State — Pennsylvania Historic Aerials (1990–2004)",
+        "shortTitle": "Pennsylvania PASDA Historic Aerials (1990–2004)",
+        "badge": "PA",
+        "city": "Pennsylvania — Pittsburgh, Philadelphia, Harrisburg, State College, Gettysburg, Lancaster, Erie, Scranton & Lehigh Valley",
+        "sourceUrl": PASDA_BASE,
+        "publisher": "Pennsylvania Spatial Data Access (PASDA — Penn State University)",
+        "rights": (
+            "Public-domain Pennsylvania historical aerial photography (1990–1991 Southwestern PA B&W survey & "
+            "2004 statewide USDA NAIP color-infrared orthophotos), published openly by PASDA / Penn State."
+        ),
+        "center": [40.60, -77.60],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 175. Boulder County GIS — Boulder & Front Range Historic Aerials (1977–2000)
+BOULDER_BASE = "https://maps.bouldercounty.org/arcgis/rest/services/RASTER"
+BOULDER_SURVEYS = [
+    ("bc77", 1977, "1977", "AERIAL1977_1FT", "1977 Boulder County 1-Foot B&W Aerial Survey"),
+    ("bc00", 2000, "2000", "color2000", "2000 Boulder County True-Color Orthophoto Survey"),
+]
+_BOULDER_HUBS = [
+    (40.0150, -105.2705, "Downtown Boulder, CO"),
+    (40.0076, -105.2659, "CU Boulder & Chautauqua, CO"),
+    (40.0680, -105.2800, "North Boulder & Foothills, CO"),
+    (40.1672, -105.1019, "Longmont, CO"),
+    (39.9936, -105.0897, "Lafayette, CO"),
+    (39.9778, -105.1319, "Louisville, CO"),
+    (39.9528, -105.1686, "Superior & Marshall, CO"),
+    (40.0503, -105.0500, "Erie, CO"),
+    (40.1050, -105.1700, "Niwot & Gunbarrel, CO"),
+    (40.2247, -105.2714, "Lyons, CO"),
+    (39.9614, -105.5108, "Nederland & Peak to Peak, CO"),
+    (40.0725, -105.5083, "Ward & Indian Peaks Foothills, CO"),
+    (40.1155, -105.3886, "Jamestown & Left Hand Canyon, CO"),
+    (40.1950, -105.5250, "Allenspark & Rocky Mountain Foothills, CO"),
+]
+
+
+def build_boulderco(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[175/177] Building Boulder County GIS — Boulder & Front Range Historic Aerials (1977–2000)...", flush=True)
+    cache_file = (raw_cache / "boulderco_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        grid = []
+        lat = 39.925
+        gi = 0
+        while lat <= 40.255:
+            lng = -105.620
+            gj = 0
+            while lng <= -105.055:
+                grid.append((gi, gj, round(lat, 5), round(lng, 5), _square_bbox_around(lat, lng, 0.0065)))
+                lng += 0.020
+                gj += 1
+            lat += 0.0155
+            gi += 1
+        print(f"    [Boulder CO] Probing {len(grid):,} county cells x 2 surveys (1977 & 2000)...", flush=True)
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in BOULDER_SURVEYS:
+            def _chk_bc(c, sv=svc):
+                gi, gj, glat, glng, bb = c
+                u = f"{BOULDER_BASE}/{sv}/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=14.0, timeout=16, retries=2):
+                    return {"rk": rkey, "yr": yr, "dl": dlbl, "sl": slbl, "gi": gi, "gj": gj, "lat": glat, "lng": glng, "bb": bb}
+                return None
+
+            ok_rows = []
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_bc, grid):
+                    if res is not None:
+                        ok_rows.append(res)
+            print(f"    [Boulder CO {dlbl}] {len(ok_rows):,}/{len(grid):,} verified cells", flush=True)
+            rows.extend(ok_rows)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['gi']}_{r['gj']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _nearest_hub_label(lat, lng, _BOULDER_HUBS, 0.76, 0.12, "Boulder County, CO")
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {r['sl']} · Boulder County GIS (Open County Data)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in BOULDER_SURVEYS:
+        srv = f"{BOULDER_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=300,300&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://bouldercounty.gov/departments/information-technology/geographic-information-systems/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "boulderco",
+        "title": "Boulder County GIS — Boulder & Front Range Historic Aerials (1977–2000)",
+        "shortTitle": "Boulder County CO Historic Aerials (1977–2000)",
+        "badge": "BOCO",
+        "city": "Boulder County, CO — Boulder, CU Boulder, Longmont, Lafayette, Louisville, Lyons, Erie & Nederland",
+        "sourceUrl": BOULDER_BASE,
+        "publisher": "Boulder County GIS (Colorado)",
+        "rights": (
+            "1977 1-foot B&W and 2000 true-color historical aerial orthophoto surveys of Boulder County and the "
+            "Colorado Front Range, openly published by Boulder County GIS."
+        ),
+        "center": [40.08, -105.28],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 176. Hillsborough County GIS — 1938 Tampa Bay Historic Aerials
+HILLSB_38_SRV = "https://maps.hillsboroughcounty.org/arcgis/rest/services/Aerials/HC_Aerials1938_WGS/ImageServer"
+_HILLSB_HUBS = [
+    (27.9506, -82.4572, "Downtown Tampa, FL"),
+    (27.9600, -82.4420, "Ybor City, Tampa, FL"),
+    (27.9350, -82.4550, "Davis Islands & Hyde Park, Tampa, FL"),
+    (27.8550, -82.5000, "South Tampa & MacDill Peninsula, FL"),
+    (27.9750, -82.5330, "West Tampa & Drew Field, FL"),
+    (28.0190, -82.4590, "Sulphur Springs & Seminole Heights, Tampa, FL"),
+    (28.0550, -82.4130, "Temple Terrace & Hillsborough River, FL"),
+    (28.0150, -82.1230, "Plant City, FL"),
+    (27.9380, -82.2860, "Brandon, FL"),
+    (27.8660, -82.3260, "Riverview & Gibsonton, FL"),
+    (27.7160, -82.4510, "Ruskin & Apollo Beach, FL"),
+    (27.7680, -82.2560, "Wimauma & Balm, FL"),
+    (28.1100, -82.5050, "Carrollwood & Lutz, FL"),
+    (28.0400, -82.5800, "Town 'n' Country & Old Tampa Bay, FL"),
+]
+
+
+def build_hillsb38(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[176/177] Building Hillsborough County GIS — 1938 Tampa Bay Historic Aerials...", flush=True)
+    cache_file = (raw_cache / "hillsb38_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        grid = []
+        lat = 27.660
+        gi = 0
+        while lat <= 28.165:
+            lng = -82.640
+            gj = 0
+            while lng <= -82.065:
+                grid.append((gi, gj, round(lat, 5), round(lng, 5), _square_bbox_around(lat, lng, 0.0075)))
+                lng += 0.0235
+                gj += 1
+            lat += 0.0210
+            gi += 1
+        print(f"    [Hillsborough 1938] Probing {len(grid):,} Tampa Bay & county cells...", flush=True)
+
+        def _chk_hc(c):
+            gi, gj, glat, glng, bb = c
+            u = f"{HILLSB_38_SRV}/exportImage?bbox={bb}&bboxSR=4326&imageSR=3857&size=96,96&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=14.0, timeout=14, retries=2):
+                return {"gi": gi, "gj": gj, "lat": glat, "lng": glng, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for res in pool.map(_chk_hc, grid):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Hillsborough 1938] {len(rows):,}/{len(grid):,} verified 1938 cells", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"tpa38_{r['gi']}_{r['gj']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _nearest_hub_label(lat, lng, _HILLSB_HUBS, 0.88, 0.14, "Hillsborough County, FL")
+        title_s = clean_str(f"{place} — 1938 Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · 1938 Pre-WWII USDA B&W Aerial Survey · Hillsborough County GIS (Open County Data)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1938", 1938, notes, 720, 720, r["bb"], "tpa38", None])
+
+    url_rules = {
+        "tpa38": {
+            "thumb": f"{HILLSB_38_SRV}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=300,300&format=jpg&f=image",
+            "preview": f"{HILLSB_38_SRV}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{HILLSB_38_SRV}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://geohub-hillsborough.hub.arcgis.com/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "hillsb38",
+        "title": "Hillsborough County GIS — 1938 Tampa Bay Historic Aerials",
+        "shortTitle": "Tampa Bay / Hillsborough 1938 Aerials",
+        "badge": "TPA",
+        "city": "Tampa Bay & Hillsborough County, FL — Downtown Tampa, Ybor City, Davis Islands, MacDill, Plant City & Brandon",
+        "sourceUrl": HILLSB_38_SRV,
+        "publisher": "Hillsborough County GIS (Tampa, Florida)",
+        "rights": (
+            "Countywide 1938 pre-WWII black-and-white historical aerial photography of Tampa and Hillsborough County, "
+            "Florida, openly published via Hillsborough County GIS ImageServer."
+        ),
+        "center": [27.94, -82.36],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 177. Powerhouse Museum (MAAS) — Historic Sydney & NSW Photography (1870s–1940s)
+_POWERHOUSE_HUBS = [
+    (-33.8615, 151.2108, "Circular Quay & Sydney Cove, NSW"),
+    (-33.8523, 151.2108, "Sydney Harbour Bridge & Dawes Point, NSW"),
+    (-33.8688, 151.2093, "Sydney CBD, NSW"),
+    (-33.8731, 151.2113, "Hyde Park & Bathurst Street, Sydney, NSW"),
+    (-33.8886, 151.1873, "University of Sydney & Camperdown, NSW"),
+    (-33.8790, 151.2010, "Ultimo, Darling Harbour & Haymarket, Sydney, NSW"),
+    (-33.8915, 151.2767, "Bondi & Eastern Suburbs, Sydney, NSW"),
+    (-33.7969, 151.2877, "Manly & Northern Beaches, Sydney, NSW"),
+    (-33.8390, 151.2070, "North Sydney & Kirribilli, NSW"),
+    (-33.8150, 151.0011, "Parramatta & Western Sydney, NSW"),
+    (-33.7124, 150.3119, "Blue Mountains & Katoomba, NSW"),
+    (-32.9283, 151.7817, "Newcastle & Hunter Valley, NSW"),
+    (-37.8136, 144.9631, "Melbourne, Victoria, Australia"),
+    (-35.2809, 149.1300, "Canberra, ACT, Australia"),
+]
+
+
+def _powerhouse_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _POWERHOUSE_HUBS, 0.83, 0.22, "New South Wales, Australia")
+
+
+def _powerhouse_clean_title(raw_t: str, _desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("flickr", "upload", "powerhouse", "taken on", "pd-", "cc-", "commons")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(\d{8,12}\)\s*$", "", raw_t)
+    t = re.sub(r"\s*\(\d{1,2}\)\s*$", "", t)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_powerhouseau(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="177/177",
+        slug="powerhouseau",
+        title="Powerhouse Museum (MAAS) — Historic Sydney & NSW Photography (1870s–1940s)",
+        short_title="Powerhouse Museum Sydney Glass Plates (1870s–1940s)",
+        badge="MAAS",
+        city="Sydney & New South Wales, Australia — Circular Quay, Sydney Harbour Bridge Construction, Hyde Park, Trams & NSW",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_the_Powerhouse_Museum",
+        publisher="Powerhouse Museum (Museum of Applied Arts and Sciences, Sydney) via Wikimedia Commons",
+        rights=(
+            "No-known-restrictions / Public Domain Australia historical glass-plate negatives and archival prints "
+            "from the Tyrrell Photographic Collection and Powerhouse Museum Sydney (1860s–1940s) via Wikimedia Commons."
+        ),
+        center=[-33.868, 151.209],
+        zoom=12,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from the Powerhouse Museum" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_powerhouse_place,
+        institution_label="Powerhouse Museum (MAAS)",
+        title_clean_fn=_powerhouse_clean_title,
+        suppress_credit_re=re.compile(r"Powerhouse\s+Museum", re.I),
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(r"Glass plate|Powerhouse|Tyrrell|Photographic print|Negative|Stereo|Albumen|PD-Australia|No known restrictions", re.I),
+        undated_label="c. 1885–1930",
+        reject_modern_exif=False,
+        min_year=1855,
+        max_year=2004,
+        pace_sec=0.20,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -22429,6 +23669,16 @@ BUILDERS = {
     "naumannpostcards": build_naumannpostcards,
     "eastridinguk": build_eastridinguk,
     "waterarchives": build_waterarchives,
+    "ignfrance": build_ignfrance,
+    "spainpnoa": build_spainpnoa,
+    "swisstopo46": build_swisstopo46,
+    "cataloniaicgc": build_cataloniaicgc,
+    "kingcowa": build_kingcowa,
+    "njcoastal20": build_njcoastal20,
+    "pasdapa": build_pasdapa,
+    "boulderco": build_boulderco,
+    "hillsb38": build_hillsb38,
+    "powerhouseau": build_powerhouseau,
 }
 
 

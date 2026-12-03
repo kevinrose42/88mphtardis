@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T00:35:32Z",
-  "totalGeolocated": 2102795,
-  "totalLocations": 1305829,
+  "generatedAt": "2026-12-03T01:32:26Z",
+  "totalGeolocated": 2110027,
+  "totalLocations": 1309796,
   "archives": [
     {
       "slug": "oldsf",
@@ -3008,6 +3008,186 @@
       "geolocatedCount": 306,
       "uniqueLocationCount": 278,
       "sizeBytes": 73923
+    },
+    {
+      "slug": "ignfrance",
+      "file": "data/archives/ignfrance.json",
+      "title": "IGN France G\u00e9oplateforme \u2014 Nationwide Historic Orthophotos (1950\u20131980)",
+      "shortTitle": "IGN France Historic Aerials (1950\u20131980)",
+      "badge": "IGNF",
+      "city": "France \u2014 Paris, Marseille, Lyon, Toulouse, Nice, Bordeaux, Strasbourg, Nantes, Lille, Normandy, Alps & Corsica",
+      "sourceUrl": "https://remonterletemps.ign.fr/",
+      "center": [
+        46.6,
+        2.35
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 882,
+      "geolocatedCount": 882,
+      "uniqueLocationCount": 463,
+      "sizeBytes": 258136
+    },
+    {
+      "slug": "spainpnoa",
+      "file": "data/archives/spainpnoa.json",
+      "title": "IGN Spain (PNOA Hist\u00f3rico) \u2014 Nationwide Historic Aerials of Spain (1956\u20132004)",
+      "shortTitle": "Spain IGN PNOA Historic Aerials (1956\u20132004)",
+      "badge": "ESP",
+      "city": "Spain \u2014 Madrid, Seville, Valencia, Granada, C\u00f3rdoba, Toledo, Zaragoza, M\u00e1laga, Salamanca, Santiago, C\u00e1diz & Mallorca",
+      "sourceUrl": "https://pnoa.ign.es/",
+      "center": [
+        40.1,
+        -3.7
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 962,
+      "geolocatedCount": 962,
+      "uniqueLocationCount": 427,
+      "sizeBytes": 295621
+    },
+    {
+      "slug": "swisstopo46",
+      "file": "data/archives/swisstopo46.json",
+      "title": "swisstopo \u2014 1946 Historical Aerial Survey of Switzerland (SWISSIMAGE 1946)",
+      "shortTitle": "Switzerland swisstopo 1946 Aerial Survey",
+      "badge": "CH46",
+      "city": "Switzerland \u2014 Z\u00fcrich, Geneva, Bern, Basel, Lucerne, Lausanne, Lugano, Interlaken, Zermatt & Swiss Alps",
+      "sourceUrl": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-hist-1946",
+      "center": [
+        46.82,
+        8.22
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 417,
+      "geolocatedCount": 417,
+      "uniqueLocationCount": 417,
+      "sizeBytes": 120091
+    },
+    {
+      "slug": "cataloniaicgc",
+      "file": "data/archives/cataloniaicgc.json",
+      "title": "ICGC Catalonia \u2014 Historic Aerial Orthophotos of Catalonia (1945\u20132004)",
+      "shortTitle": "Catalonia ICGC Historic Aerials (1945\u20132004)",
+      "badge": "ICGC",
+      "city": "Catalonia, Spain \u2014 Barcelona, Girona, Tarragona, Lleida, Montserrat, Sabadell, Terrassa, Reus & Costa Brava",
+      "sourceUrl": "https://www.icgc.cat/en/Geoinformation-and-Maps/Maps/Orthophotos",
+      "center": [
+        41.55,
+        2.05
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 1191,
+      "geolocatedCount": 1191,
+      "uniqueLocationCount": 177,
+      "sizeBytes": 367266
+    },
+    {
+      "slug": "kingcowa",
+      "file": "data/archives/kingcowa.json",
+      "title": "King County GIS \u2014 Seattle & King County Historic Aerials (1936\u20132002)",
+      "shortTitle": "King County / Seattle Historic Aerials (1936\u20132002)",
+      "badge": "KCWA",
+      "city": "Seattle & King County, WA \u2014 Downtown Seattle, UW, Ballard, Bellevue, Kirkland, Redmond, Renton, Kent & Vashon",
+      "sourceUrl": "https://gismaps.kingcounty.gov/arcgis/rest/services/BaseMaps",
+      "center": [
+        47.56,
+        -122.25
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 912,
+      "geolocatedCount": 912,
+      "uniqueLocationCount": 228,
+      "sizeBytes": 222523
+    },
+    {
+      "slug": "njcoastal20",
+      "file": "data/archives/njcoastal20.json",
+      "title": "New Jersey GIS \u2014 1920 Coastal Historic B&W Aerials",
+      "shortTitle": "New Jersey 1920 Coastal Aerials",
+      "badge": "NJ",
+      "city": "Jersey Shore, NJ \u2014 Atlantic City, Cape May, Asbury Park, Wildwood, Ocean City, Long Branch, Seaside Heights & Sandy Hook",
+      "sourceUrl": "https://maps.nj.gov/arcgis/rest/services/Basemap/Coastal_BW_1920_WM/MapServer",
+      "center": [
+        39.65,
+        -74.28
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 358,
+      "geolocatedCount": 358,
+      "uniqueLocationCount": 358,
+      "sizeBytes": 100598
+    },
+    {
+      "slug": "pasdapa",
+      "file": "data/archives/pasdapa.json",
+      "title": "PASDA Penn State \u2014 Pennsylvania Historic Aerials (1990\u20132004)",
+      "shortTitle": "Pennsylvania PASDA Historic Aerials (1990\u20132004)",
+      "badge": "PA",
+      "city": "Pennsylvania \u2014 Pittsburgh, Philadelphia, Harrisburg, State College, Gettysburg, Lancaster, Erie, Scranton & Lehigh Valley",
+      "sourceUrl": "https://imagery.pasda.psu.edu/arcgis/rest/services/pasda",
+      "center": [
+        40.6,
+        -77.6
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 428,
+      "geolocatedCount": 428,
+      "uniqueLocationCount": 428,
+      "sizeBytes": 124875
+    },
+    {
+      "slug": "boulderco",
+      "file": "data/archives/boulderco.json",
+      "title": "Boulder County GIS \u2014 Boulder & Front Range Historic Aerials (1977\u20132000)",
+      "shortTitle": "Boulder County CO Historic Aerials (1977\u20132000)",
+      "badge": "BOCO",
+      "city": "Boulder County, CO \u2014 Boulder, CU Boulder, Longmont, Lafayette, Louisville, Lyons, Erie & Nederland",
+      "sourceUrl": "https://maps.bouldercounty.org/arcgis/rest/services/RASTER",
+      "center": [
+        40.08,
+        -105.28
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1130,
+      "geolocatedCount": 1130,
+      "uniqueLocationCount": 615,
+      "sizeBytes": 301325
+    },
+    {
+      "slug": "hillsb38",
+      "file": "data/archives/hillsb38.json",
+      "title": "Hillsborough County GIS \u2014 1938 Tampa Bay Historic Aerials",
+      "shortTitle": "Tampa Bay / Hillsborough 1938 Aerials",
+      "badge": "TPA",
+      "city": "Tampa Bay & Hillsborough County, FL \u2014 Downtown Tampa, Ybor City, Davis Islands, MacDill, Plant City & Brandon",
+      "sourceUrl": "https://maps.hillsboroughcounty.org/arcgis/rest/services/Aerials/HC_Aerials1938_WGS/ImageServer",
+      "center": [
+        27.94,
+        -82.36
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 490,
+      "geolocatedCount": 490,
+      "uniqueLocationCount": 490,
+      "sizeBytes": 131954
+    },
+    {
+      "slug": "powerhouseau",
+      "file": "data/archives/powerhouseau.json",
+      "title": "Powerhouse Museum (MAAS) \u2014 Historic Sydney & NSW Photography (1870s\u20131940s)",
+      "shortTitle": "Powerhouse Museum Sydney Glass Plates (1870s\u20131940s)",
+      "badge": "MAAS",
+      "city": "Sydney & New South Wales, Australia \u2014 Circular Quay, Sydney Harbour Bridge Construction, Hyde Park, Trams & NSW",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Powerhouse_Museum",
+      "center": [
+        -33.868,
+        151.209
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 470,
+      "geolocatedCount": 462,
+      "uniqueLocationCount": 364,
+      "sizeBytes": 117828
     }
   ]
 }

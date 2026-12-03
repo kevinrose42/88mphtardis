@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T23:12:00Z",
+  "updatedAt": "2026-12-03T01:40:47Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2011,6 +2011,120 @@
       "url": "https://www.arcgis.com/sharing/rest/search",
       "status": "rejected",
       "reason": "Prague IPR letecke_snimkovani was modern 2024 orthophoto; Swisstopo LUBIS preview JPEGs were tiny 150x148 thumbs (full assets multi-hundred-MB GeoTIFFs); Toronto historic /export timed out; Ottawa 1958–2002 returned blank 10 KB tiles & 404; Halifax, QImagery, Huntsville Indexes & USDA FS R03 HAPAP lacked public direct JPEG scan URLs; Knoxville KGIS returned HTTP 401; Calgary, Indianapolis, WA Landgate, Lombardia, Cuyahoga & VCGI had no pre-2005 historic imagery services; AGO street-level FeatureServices had <250 rows (19–62)."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "ICGC Catalonia — Historic Aerial Orthophotos of Catalonia (1945–2004)",
+      "slug": "cataloniaicgc",
+      "url": "https://www.icgc.cat/en/Geoinformation-and-Maps/Maps/Historic-orthophotos",
+      "status": "added",
+      "geolocatedCount": 1191,
+      "uniqueLocationCount": 177,
+      "notes": "7 multi-decade historical orthophoto surveys from Institut Cartogràfic i Geològic de Catalunya WMS (1945–46 Serie A, 1956–57 Serie B, 1970–77, 1983–89, 1993 color, 2000–03 color, 2004 50cm color) covering Barcelona, Girona, Tarragona, Lleida, Montserrat, Costa Brava & Pyrenees. 24/24 Chromium images verified in 4.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Boulder County GIS — Boulder & Front Range Historic Aerials (1977–2000)",
+      "slug": "boulderco",
+      "url": "https://gis-bouldercounty.opendata.arcgis.com/",
+      "status": "added",
+      "geolocatedCount": 1130,
+      "uniqueLocationCount": 615,
+      "notes": "2 countywide historical orthophoto surveys (1977 1-ft B&W & 2000 true-color) covering Boulder, Flatirons, Longmont, Lafayette, Louisville, Lyons, Nederland & Front Range foothills via Boulder County GIS ImageServer. 24/24 Chromium images verified in 1.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "IGN Spain (PNOA Histórico) — Nationwide Historic Aerials of Spain (1956–2004)",
+      "slug": "spainpnoa",
+      "url": "https://pnoa.ign.es/web/portal/pnoa-imagen/productos-a-descarga",
+      "status": "added",
+      "geolocatedCount": 962,
+      "uniqueLocationCount": 427,
+      "notes": "First nationwide Spain historic aerial archive: 4 surveys from IGN Spain PNOA Histórico WMS (1956–57 Vuelo Americano Serie B, 1973–86 Interministerial, 1981–86 Nacional, 2004 PNOA color) across Madrid, Seville, Valencia, Bilbao, Granada, Toledo, Córdoba, Zaragoza, Salamanca, Santiago, Málaga, Cádiz, Palma & Canary Islands. 24/24 Chromium images verified in 10.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "King County GIS — Seattle & King County Historic Aerials (1936–2002)",
+      "slug": "kingcowa",
+      "url": "https://gismaps.kingcounty.gov/arcgis/rest/services/BaseMaps/",
+      "status": "added",
+      "geolocatedCount": 912,
+      "uniqueLocationCount": 228,
+      "notes": "4 historic aerial surveys (1936 pre-WWII B&W, 1998 B&W, 2000 color, 2002 color) covering Downtown Seattle, Ballard, Queen Anne, Bellevue, Kirkland, Renton, Kent, Federal Way, Mercer Island, Vashon & SeaTac via King County GIS MapServer. 24/24 Chromium images verified in 14.2s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "IGN France Géoplateforme — Nationwide Historic Orthophotos (1950–1980)",
+      "slug": "ignfrance",
+      "url": "https://geoservices.ign.fr/bdortho",
+      "status": "added",
+      "geolocatedCount": 882,
+      "uniqueLocationCount": 463,
+      "notes": "First nationwide France historic aerial archive: 2 nationwide orthophoto mosaics (1950–1965 & 1965–1980, PNG WMS 1.3.0) across 38 French cities & landmarks including Paris, Versailles, Marseille, Lyon, Bordeaux, Toulouse, Nice, Strasbourg, Lille, Nantes, Mont-Saint-Michel, Omaha Beach, Carcassonne & Ajaccio (Corsica). 24/24 Chromium images verified in 9.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Hillsborough County GIS — 1938 Tampa Bay Historic Aerials",
+      "slug": "hillsb38",
+      "url": "https://maps.hillsboroughcounty.org/arcgis/rest/services/Imagery/",
+      "status": "added",
+      "geolocatedCount": 490,
+      "uniqueLocationCount": 490,
+      "notes": "Pre-WWII 1938 B&W aerial orthomosaic covering Downtown Tampa, Ybor City, MacDill Peninsula, Plant City, Brandon, Temple Terrace, Lutz & Ruskin/Apollo Beach via Hillsborough County GIS MapServer. 24/24 Chromium images verified in 2.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Powerhouse Museum (MAAS) — Historic Sydney & NSW Photography (1870s–1940s)",
+      "slug": "powerhouseau",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Powerhouse_Museum",
+      "status": "added",
+      "geolocatedCount": 462,
+      "uniqueLocationCount": 364,
+      "notes": "Street-level glass-plate negatives & albumen prints (1860–1939, Tyrrell Collection & Museum of Applied Arts and Sciences) documenting Sydney Harbour Bridge construction, Circular Quay, trams, St James Station, Garden Palace & NSW via Wikimedia Commons. 0% overlap with all prior archives, top1=4.1%, 24/24 Chromium images verified in 4.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "PASDA Penn State — Pennsylvania Historic Aerials (1990–2004)",
+      "slug": "pasdapa",
+      "url": "https://www.pasda.psu.edu/",
+      "status": "added",
+      "geolocatedCount": 428,
+      "uniqueLocationCount": 428,
+      "notes": "First Pennsylvania statewide aerial archive: 1990–91 Pittsburgh/SW PA B&W aerials + 2004 statewide USDA NAIP color-infrared orthophotos covering Philadelphia, Pittsburgh, Harrisburg, Allentown, Erie, Scranton, Lancaster, Gettysburg & State College via PASDA Penn State MapServer. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "swisstopo — 1946 Historical Aerial Survey of Switzerland (SWISSIMAGE 1946)",
+      "slug": "swisstopo46",
+      "url": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-hist-1946",
+      "status": "added",
+      "geolocatedCount": 417,
+      "uniqueLocationCount": 417,
+      "notes": "First nationwide Switzerland historic aerial orthomosaic: postwar 1946 USAAF/swisstopo aerial survey (ch.swisstopo.swissimage-product-1946) via swisstopo WMS across Zurich, Geneva, Basel, Bern, Lausanne, Lucerne, Lugano, St. Gallen, Winterthur, Zermatt, Interlaken & Swiss Alpine valleys. 24/24 Chromium images verified in 4.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "New Jersey GIS — 1920 Coastal Historic B&W Aerials",
+      "slug": "njcoastal20",
+      "url": "https://njgin.nj.gov/",
+      "status": "added",
+      "geolocatedCount": 358,
+      "uniqueLocationCount": 358,
+      "notes": "First New Jersey archive: 1920 coastal B&W aerial orthomosaic covering the Jersey Shore from Cape May & Wildwood through Atlantic City, Ocean City, Long Beach Island, Seaside Heights, Asbury Park, Long Branch & Sandy Hook via NJOGIS MapServer with strict interior white-border filtering (<=0.8%). 24/24 Chromium images verified in 3.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 24 Rejected Global GIS & WMS Candidates (NSW SixMaps 1943, Ottawa 1928–2002, Toronto, NYC Orthos, Japan GSI, FL DEP WRM, NRW Germany WMS, Berlin/Vienna/NJ WMS, Flanders, Palm Beach/Wellington/San Diego)",
+      "url": "https://www.arcgis.com/sharing/rest/search",
+      "status": "rejected",
+      "reason": "NSW SixMaps sydney1943 /export draws only vector footprint outlines (raster is 256px cached tiles only); Ottawa 1958–2002 /export returned solid green (std=0.0) & 1928 only covered ~62 cells; Toronto historic /export timed out across all 6 surveys; NYC Orthos & Japan GSI ort_USA10 are 256px cached tiles only (/export 404); FL DEP WRM had only 92 catalog footprints (<250); NRW Germany WMS_NW_HIST_DOP mixed modern color imagery with sparse historic footprints; Berlin/Vienna/NJ WMS returned 404; Flanders/Palm Beach/Wellington/San Diego lacked pre-2005 imagery."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 24 Rejected Open-Data & Wikimedia Commons GLAM Candidates (Tampa Bay HCPLC, Images du Nord ULaval, Académie de Nîmes, Umeå Sweden, Sèvres, Wiki Movement Brazil IMS, São Paulo DPH, Xavier Badia, Figueiró dos Vinhos, Carmichael Library, Imperial War Museum, National Library of Scotland, Santa Casa Bahia, Torre do Tombo, Arkiv i Nordland, Valence-Romans, Dijon/Thonon/Arlington)",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "Tampa Bay HCPLC CONTENTdm flaked/reset on 7/9 image loads; Images du Nord ULaval had only 189/385 geolocated rows (<250, 50.9% collapsed); Académie de Nîmes image host was gated by an Anubis proof-of-work challenge (stopped per policy); Umeå Sweden (top1=60.1%), Arkiv i Nordland (74%), Valence-Romans (17.1%) & NLS (22%) exceeded the <=15% coordinate clustering gate; Sèvres duplicated hautsdeseine & Dijon duplicated existing Dijon archive; Wiki Movement Brazil IMS overlapped 50/50 with imaginerio; São Paulo DPH, Xavier Badia, Figueiró dos Vinhos, Carmichael Library & IWM contained contemporary 2007–2019 photographs; Santa Casa Bahia & Torre do Tombo were 17th/18th-century manuscripts; Thonon (230) & Arlington (198) had <250 items."
     }
   ]
 }

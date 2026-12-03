@@ -186,6 +186,16 @@
     naumannpostcards: { label: "Holger Naumann Collection — Pre-WWII Dresden & Saxony Postcards (1898–1944)", center: { lat: 51.052, lng: 13.742 }, zoom: 12 },
     eastridinguk: { label: "East Riding Archives — Historic East Yorkshire Photography (1880s–1990s)", center: { lat: 53.88, lng: -0.45 }, zoom: 10 },
     waterarchives: { label: "CSU Water Archives — Vintage Western U.S. Dams & Rivers Postcards (1900s–1960s)", center: { lat: 42.50, lng: -112.50 }, zoom: 6 },
+    ignfrance: { label: "IGN France Géoplateforme — Nationwide Historic Orthophotos (1950–1980)", center: { lat: 46.60, lng: 2.35 }, zoom: 6 },
+    spainpnoa: { label: "IGN Spain (PNOA Histórico) — Nationwide Historic Aerials of Spain (1956–2004)", center: { lat: 40.10, lng: -3.70 }, zoom: 6 },
+    swisstopo46: { label: "swisstopo — 1946 Historical Aerial Survey of Switzerland (SWISSIMAGE 1946)", center: { lat: 46.82, lng: 8.22 }, zoom: 8 },
+    cataloniaicgc: { label: "ICGC Catalonia — Historic Aerial Orthophotos of Catalonia (1945–2004)", center: { lat: 41.55, lng: 2.05 }, zoom: 8 },
+    kingcowa: { label: "King County GIS — Seattle & King County Historic Aerials (1936–2002)", center: { lat: 47.56, lng: -122.25 }, zoom: 10 },
+    njcoastal20: { label: "New Jersey GIS — 1920 Coastal Historic B&W Aerials", center: { lat: 39.65, lng: -74.28 }, zoom: 9 },
+    pasdapa: { label: "PASDA Penn State — Pennsylvania Historic Aerials (1990–2004)", center: { lat: 40.60, lng: -77.60 }, zoom: 7 },
+    boulderco: { label: "Boulder County GIS — Boulder & Front Range Historic Aerials (1977–2000)", center: { lat: 40.08, lng: -105.28 }, zoom: 10 },
+    hillsb38: { label: "Hillsborough County GIS — 1938 Tampa Bay Historic Aerials", center: { lat: 27.94, lng: -82.36 }, zoom: 10 },
+    powerhouseau: { label: "Powerhouse Museum (MAAS) — Historic Sydney & NSW Photography (1870s–1940s)", center: { lat: -33.868, lng: 151.209 }, zoom: 12 },
   };
 
   const PIN_COLORS = {
@@ -357,6 +367,16 @@
     naumannpostcards: { background: "#1d3ea6", borderColor: "#122970", glyphColor: "#fff" },
     eastridinguk: { background: "#782b99", borderColor: "#501b66", glyphColor: "#fff" },
     waterarchives: { background: "#146399", borderColor: "#0c4269", glyphColor: "#fff" },
+    ignfrance: { background: "#1640a3", borderColor: "#0e2b6e", glyphColor: "#fff" },
+    spainpnoa: { background: "#a82b18", borderColor: "#731c0e", glyphColor: "#fff" },
+    swisstopo46: { background: "#b51828", borderColor: "#7a0e1a", glyphColor: "#fff" },
+    cataloniaicgc: { background: "#9e6210", borderColor: "#6b4209", glyphColor: "#fff" },
+    kingcowa: { background: "#147a5e", borderColor: "#0c523f", glyphColor: "#fff" },
+    njcoastal20: { background: "#185d94", borderColor: "#0f3e63", glyphColor: "#fff" },
+    pasdapa: { background: "#1d2e99", borderColor: "#121e66", glyphColor: "#fff" },
+    boulderco: { background: "#a14916", borderColor: "#6e300d", glyphColor: "#fff" },
+    hillsb38: { background: "#117987", borderColor: "#0a515c", glyphColor: "#fff" },
+    powerhouseau: { background: "#5a249e", borderColor: "#3b1669", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -559,7 +579,17 @@
           this._col === "qldstatearchives" ||
           this._col === "naumannpostcards" ||
           this._col === "eastridinguk" ||
-          this._col === "waterarchives") &&
+          this._col === "waterarchives" ||
+          this._col === "ignfrance" ||
+          this._col === "spainpnoa" ||
+          this._col === "swisstopo46" ||
+          this._col === "cataloniaicgc" ||
+          this._col === "kingcowa" ||
+          this._col === "njcoastal20" ||
+          this._col === "pasdapa" ||
+          this._col === "boulderco" ||
+          this._col === "hillsb38" ||
+          this._col === "powerhouseau") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -771,6 +801,16 @@
       case "naumannpostcards": return "Holger Naumann Collection / Commons";
       case "eastridinguk": return "East Riding Archives / Commons";
       case "waterarchives": return "CSU Water Archives / Commons";
+      case "ignfrance": return "IGN France Géoplateforme";
+      case "spainpnoa": return "IGN Spain (PNOA Histórico)";
+      case "swisstopo46": return "swisstopo (geo.admin.ch)";
+      case "cataloniaicgc": return "ICGC Catalonia Open GIS";
+      case "kingcowa": return "King County GIS Center";
+      case "njcoastal20": return "New Jersey Office of GIS (NJGIN)";
+      case "pasdapa": return "PASDA / Penn State Open GIS";
+      case "boulderco": return "Boulder County Open GIS";
+      case "hillsb38": return "Hillsborough County Open GIS";
+      case "powerhouseau": return "Powerhouse Museum (MAAS) / Commons";
       default: return "Library Record";
     }
   }
@@ -1695,7 +1735,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202e");
+      const resp = await fetch("data/archives/manifest.json?v=20261202f");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1714,7 +1754,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202e`);
+            const r = await fetch(`${entry.file}?v=20261202f`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
