@@ -16426,6 +16426,7 @@ def _build_commons_glam_archive(
     min_year: int = 1840,
     max_year: int = 2004,
     pace_sec: float = 0.06,
+    lat_lng_bounds: tuple[float, float, float, float] | None = None,
 ) -> dict:
     print(f"\n[{idx_label}] Building {title}...", flush=True)
     cache_file = (raw_cache / f"{slug}_raw.json") if raw_cache else None
@@ -16474,6 +16475,10 @@ def _build_commons_glam_archive(
         lat, lng = r.get("lat"), r.get("lng")
         if lat is None or lng is None or (abs(float(lat)) < 0.01 and abs(float(lng)) < 0.01):
             continue
+        if lat_lng_bounds is not None:
+            min_la, max_la, min_ln, max_ln = lat_lng_bounds
+            if not (min_la <= float(lat) <= max_la and min_ln <= float(lng) <= max_ln):
+                continue
         w, h = int(r.get("w") or 0), int(r.get("h") or 0)
         if w < 300 or h < 200:
             continue
@@ -25833,6 +25838,1138 @@ def build_belgiumpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# Turn 27 (198–207): Global Historic Aerials (Japan GSI, Austria Vienna,
+# Australia Sydney 1943, Portugal DGT 1995, Canada Toronto, Italy South Tyrol,
+# USA Minnesota MnGeo & Virginia VGIN 2002) + UK Vintage Postcards & BnF Gallica
+# ---------------------------------------------------------------------------
+def _build_wm_tile_cells(
+    hubs: list[tuple[float, float, str, int]],
+    zoom: int,
+    step: int = 2,
+    xy_order: bool = False,
+) -> list[tuple[str, float, float, str, str]]:
+    """Build deduplicated Web Mercator (EPSG:3857) XYZ/ArcGIS tile centers around hubs.
+    If xy_order=True -> key is '{col}/{row}' (standard XYZ); else '{row}/{col}' (ArcGIS/WMTS).
+    """
+    n = float(1 << zoom)
+    seen_rc: set[tuple[int, int]] = set()
+    cells: list[tuple[str, float, float, str, str]] = []
+    for hlat, hlng, place, rad in hubs:
+        c0 = int((hlng + 180.0) / 360.0 * n)
+        lat_r = math.radians(hlat)
+        r0 = int((1.0 - math.asinh(math.tan(lat_r)) / math.pi) / 2.0 * n)
+        for dr in range(-rad, rad + 1):
+            for dc in range(-rad, rad + 1):
+                if rad >= 3 and (dr * dr + dc * dc) > (rad * rad + 2):
+                    continue
+                rr = r0 + dr * step
+                cc = c0 + dc * step
+                if (rr, cc) in seen_rc:
+                    continue
+                seen_rc.add((rr, cc))
+                lng = round((cc + 0.5) / n * 360.0 - 180.0, 5)
+                lat = round(math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * (rr + 0.5) / n)))), 5)
+                key = f"{cc}/{rr}" if xy_order else f"{rr}/{cc}"
+                cells.append((f"r{rr}_c{cc}", lat, lng, place, key))
+    return cells
+
+
+def _build_merc3857_hub_cells(
+    hubs: list[tuple[float, float, str, int]],
+    half_m: float = 650.0,
+    step_mult: float = 2.25,
+) -> list[tuple[str, float, float, str, str]]:
+    """Build deduplicated EPSG:3857 square metric BBOX cells around regional hubs."""
+    cells: list[tuple[str, float, float, str, str]] = []
+    seen_buckets: set[tuple[int, int]] = set()
+    step_m = half_m * step_mult
+    R = 20037508.342789244
+    for h_idx, (hlat, hlng, place, rad) in enumerate(hubs):
+        hx = hlng * R / 180.0
+        hy = math.log(math.tan((90.0 + hlat) * math.pi / 360.0)) * R / math.pi
+        for di in range(-rad, rad + 1):
+            for dj in range(-rad, rad + 1):
+                if rad >= 3 and (di * di + dj * dj) > (rad * rad + 2):
+                    continue
+                cx = hx + dj * step_m
+                cy = hy + di * step_m
+                bk = (int(round(cx / (step_m * 0.82))), int(round(cy / (step_m * 0.82))))
+                if bk in seen_buckets:
+                    continue
+                seen_buckets.add(bk)
+                lng = round(cx * 180.0 / R, 5)
+                lat = round(math.degrees(2.0 * math.atan(math.exp(cy * math.pi / R)) - math.pi / 2.0), 5)
+                bb = f"{cx - half_m:.1f},{cy - half_m:.1f},{cx + half_m:.1f},{cy + half_m:.1f}"
+                cells.append((f"h{h_idx}_{di + rad}_{dj + rad}", lat, lng, place, bb))
+    return cells
+
+
+# 198. Geospatial Information Authority of Japan (GSI) — Nationwide Historic Aerials (1945–1990)
+GSI_JP_BASE = "https://cyberjapandata.gsi.go.jp/xyz"
+GSI_JP_SURVEYS = [
+    ("jp45", "ort_USA10", "png", "1945–1950", 1947, "1945–1950 Post-WWII US Army B&W Aerial Survey (GSI Japan)"),
+    ("jp61", "ort_old10", "png", "1961–1969", 1965, "1961–1969 Showa B&W Nationwide Aerial Survey (GSI Japan)"),
+    ("jp74", "gazo1", "jpg", "1974–1978", 1976, "1974–1978 Nationwide Color Aerial Survey (GSI Japan)"),
+    ("jp79", "gazo2", "jpg", "1979–1983", 1981, "1979–1983 Nationwide Color Aerial Survey (GSI Japan)"),
+    ("jp84", "gazo3", "jpg", "1984–1986", 1985, "1984–1986 Nationwide Color Aerial Survey (GSI Japan)"),
+    ("jp88", "gazo4", "jpg", "1988–1990", 1989, "1988–1990 Late-Showa Color Aerial Survey (GSI Japan)"),
+]
+_GSI_JP_HUBS = [
+    (35.6812, 139.7671, "Tokyo Imperial Palace & Marunouchi, Japan", 2),
+    (35.6895, 139.6917, "Shinjuku & Shibuya, Tokyo, Japan", 2),
+    (35.7148, 139.7967, "Asakusa & Sumida River, Tokyo, Japan", 1),
+    (35.4437, 139.6380, "Yokohama Port & Minato Mirai, Japan", 2),
+    (35.0116, 135.7681, "Kyoto Imperial Palace & Gion, Japan", 2),
+    (34.6873, 135.5262, "Osaka Castle & Nakanoshima, Japan", 2),
+    (34.6901, 135.1955, "Kobe Harbor & Sannomiya, Japan", 2),
+    (34.3955, 132.4536, "Hiroshima Peace Memorial & Ota River, Japan", 2),
+    (35.1815, 136.9066, "Nagoya Castle & Sakae, Japan", 2),
+    (43.0618, 141.3545, "Sapporo Odori & Hokkaido, Japan", 2),
+    (33.5904, 130.4017, "Fukuoka Hakata & Tenjin, Japan", 2),
+    (38.2682, 140.8694, "Sendai & Hirose River, Japan", 1),
+    (36.5613, 136.6562, "Kanazawa Castle & Kenroku-en, Japan", 1),
+    (34.6851, 135.8048, "Nara Park & Todai-ji, Japan", 1),
+    (35.3192, 139.5467, "Kamakura & Sagami Bay, Japan", 1),
+    (32.7503, 129.8777, "Nagasaki Harbor & Dejima, Japan", 1),
+    (32.8031, 130.7079, "Kumamoto Castle, Kyushu, Japan", 1),
+    (34.6618, 133.9344, "Okayama Korakuen, Japan", 1),
+    (33.8392, 132.7657, "Matsuyama Castle, Shikoku, Japan", 1),
+    (34.3428, 134.0466, "Takamatsu & Seto Inland Sea, Japan", 1),
+    (37.9161, 139.0364, "Niigata & Shinano River, Japan", 1),
+    (41.7687, 140.7288, "Hakodate Peninsula & Goryokaku, Hokkaido, Japan", 1),
+    (34.9756, 138.3828, "Shizuoka & Sunpu Castle, Japan", 1),
+    (26.2124, 127.6809, "Naha & Shuri, Okinawa, Japan", 1),
+]
+
+
+def build_gsijapanaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[198/207] Building GSI Japan — Nationwide Historic Aerials of Japan (1945–1990)...", flush=True)
+    cache_file = (raw_cache / "gsijapanaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_GSI_JP_HUBS, zoom=15, step=1, xy_order=True)
+        print(f"    [GSI Japan] Built {len(cells):,} candidate z15 cells across {len(GSI_JP_SURVEYS)} historical cycles...", flush=True)
+        rows = []
+        for rkey, lyr, ext, yr_lbl, yr_int, desc in GSI_JP_SURVEYS:
+            def _chk_jp(c, _lyr=lyr, _ext=ext, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, xy = c
+                u = f"{GSI_JP_BASE}/{_lyr}/15/{xy}.{_ext}"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "xy": xy}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_jp, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [GSI Japan] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Geospatial Information Authority of Japan (GSI Open Data)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["xy"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, ext, _yrl, _yri, _desc in GSI_JP_SURVEYS:
+        tile_url = f"{GSI_JP_BASE}/{lyr}/15/{{v0}}.{ext}"
+        url_rules[rkey] = {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://maps.gsi.go.jp/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "gsijapanaerials",
+        "title": "Geospatial Information Authority of Japan (GSI) — Nationwide Historic Aerials (1945–1990)",
+        "shortTitle": "GSI Japan Historic Aerials (1945–1990)",
+        "badge": "GSI",
+        "city": "Japan — Tokyo, Kyoto, Osaka, Yokohama, Hiroshima, Kobe, Nagoya, Sapporo, Fukuoka, Sendai, Kanazawa, Nara, Nagasaki & Okinawa",
+        "sourceUrl": "https://maps.gsi.go.jp/",
+        "publisher": "Geospatial Information Authority of Japan (国土地理院 / GSI)",
+        "rights": (
+            "Six nationwide historical aerial photography cycles of Japan spanning 1945–1950 Post-WWII US Army imagery, "
+            "1961–1969 Showa B&W surveys, and 1974–1990 color surveys, openly published via GSI Tiles (maps.gsi.go.jp)."
+        ),
+        "center": [35.68, 137.50],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 199. City of Vienna (Stadt Wien Open Data) — Historic Aerials of Vienna, Austria (1938–1992)
+VIENNA_WMTS = "https://maps.wien.gv.at/wmts"
+VIENNA_SURVEYS = [
+    ("vi38", "lb1938", "1938", 1938, "1938 Pre-WWII Citywide B&W Aerial Survey (Stadt Wien)"),
+    ("vi56", "lb1956", "1956", 1956, "1956 Post-War Reconstruction B&W Aerial Survey (Stadt Wien)"),
+    ("vi76", "lb1976", "1976", 1976, "1976 Citywide B&W Orthophoto Survey (Stadt Wien)"),
+    ("vi86", "lb1986", "1986", 1986, "1986 Citywide B&W Orthophoto Survey (Stadt Wien)"),
+    ("vi92", "lb1992", "1992", 1992, "1992 Citywide B&W Orthophoto Survey (Stadt Wien)"),
+]
+_VIENNA_HUBS = [
+    (48.2082, 16.3738, "Innere Stadt & Stephansdom, Vienna, Austria", 2),
+    (48.2065, 16.3635, "Hofburg & Ringstrasse, Vienna, Austria", 1),
+    (48.1845, 16.3122, "Schönbrunn Palace & Hietzing, Vienna, Austria", 2),
+    (48.2166, 16.3960, "Prater & Riesenrad, Vienna, Austria", 2),
+    (48.1915, 16.3809, "Belvedere Palace & Landstrasse, Vienna, Austria", 2),
+    (48.2345, 16.4165, "Donauinsel & Donaustadt, Vienna, Austria", 2),
+    (48.2167, 16.3790, "Leopoldstadt & Danube Canal, Vienna, Austria", 1),
+    (48.2485, 16.3420, "Döbling & Grinzing, Vienna, Austria", 2),
+    (48.2575, 16.4015, "Floridsdorf & Old Danube, Vienna, Austria", 2),
+    (48.1745, 16.3765, "Favoriten & Hauptbahnhof, Vienna, Austria", 2),
+    (48.1765, 16.4140, "Simmering & Gasometer, Vienna, Austria", 1),
+    (48.2125, 16.3125, "Ottakring & Hernals, Vienna, Austria", 1),
+    (48.1955, 16.3455, "Mariahilf & Westbahnhof, Vienna, Austria", 1),
+    (48.1380, 16.2860, "Liesing & Mauer, Vienna, Austria", 1),
+    (48.2215, 16.4840, "Aspern & Essling, Vienna, Austria", 1),
+]
+
+
+def build_viennaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[199/207] Building City of Vienna (Stadt Wien) — Historic Aerials of Vienna (1938–1992)...", flush=True)
+    cache_file = (raw_cache / "viennaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_VIENNA_HUBS, zoom=16, step=2, xy_order=False)
+        print(f"    [Vienna] Built {len(cells):,} candidate z16 tile cells across {len(VIENNA_SURVEYS)} historical years...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in VIENNA_SURVEYS:
+            def _chk_vi(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                u = f"{VIENNA_WMTS}/{_lyr}/grau/google3857/16/{rc}.jpeg"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_vi, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Vienna] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Stadt Wien Open Government Data (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in VIENNA_SURVEYS:
+        tile_url = f"{VIENNA_WMTS}/{lyr}/grau/google3857/16/{{v0}}.jpeg"
+        url_rules[rkey] = {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://www.wien.gv.at/stadtplan/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "viennaaerials",
+        "title": "City of Vienna (Stadt Wien Open Data) — Historic Aerials of Vienna, Austria (1938–1992)",
+        "shortTitle": "Vienna Stadt Wien Aerials (1938–1992)",
+        "badge": "VIE",
+        "city": "Vienna, Austria — Innere Stadt, Stephansdom, Hofburg, Schönbrunn, Prater, Belvedere, Danube Island, Döbling & Floridsdorf",
+        "sourceUrl": "https://www.wien.gv.at/stadtplan/",
+        "publisher": "Stadt Wien — Wiener Stadtvermessung (MA 41 / data.wien.gv.at)",
+        "rights": (
+            "Five citywide historical aerial orthophoto surveys of Vienna (1938, 1956, 1976, 1986, and 1992), openly "
+            "published via Stadt Wien WMTS under CC BY 4.0."
+        ),
+        "center": [48.208, 16.374],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 200. NSW Spatial Services (SIX Maps) — 1943 WWII Historic Aerial Survey of Sydney, Australia
+SYDNEY43_BASE = "https://maps.six.nsw.gov.au/arcgis/rest/services/sixmaps/sydney1943/MapServer/tile/16"
+_SYDNEY43_HUBS = [
+    (-33.8568, 151.2153, "Bennelong Point & Circular Quay, Sydney, NSW", 2),
+    (-33.8688, 151.2093, "Sydney CBD & Hyde Park, NSW", 2),
+    (-33.8523, 151.2108, "Sydney Harbour Bridge & Milsons Point, NSW", 2),
+    (-33.8736, 151.1986, "Darling Harbour & Pyrmont, Sydney, NSW", 2),
+    (-33.8390, 151.2070, "North Sydney & Crows Nest, NSW", 2),
+    (-33.8560, 151.1790, "Balmain & Cockatoo Island, Sydney, NSW", 2),
+    (-33.8840, 151.2270, "Paddington & Moore Park, Sydney, NSW", 2),
+    (-33.8915, 151.2767, "Bondi Beach & Waverley, Sydney, NSW", 2),
+    (-33.9200, 151.2560, "Coogee & Randwick, Sydney, NSW", 2),
+    (-33.7969, 151.2870, "Manly Cove & North Head, Sydney, NSW", 2),
+    (-33.8290, 151.2440, "Mosman & Taronga, Sydney, NSW", 2),
+    (-33.7960, 151.1830, "Chatswood & Willoughby, Sydney, NSW", 2),
+    (-33.8150, 151.1010, "Ryde & Gladesville, Sydney, NSW", 2),
+    (-33.8150, 151.0011, "Parramatta & Parramatta River, NSW", 2),
+    (-33.8470, 151.0630, "Homebush Bay & Concord, Sydney, NSW", 2),
+    (-33.8980, 151.1790, "Newtown & University of Sydney, NSW", 2),
+    (-33.9110, 151.1550, "Marrickville & Cooks River, Sydney, NSW", 2),
+    (-33.9400, 151.1770, "Mascot & Sydney Airport, NSW", 2),
+    (-33.9890, 151.2320, "La Perouse & Botany Bay, Sydney, NSW", 1),
+    (-33.9670, 151.1030, "Hurstville & Kogarah, Sydney, NSW", 2),
+    (-33.9180, 151.0350, "Bankstown & Punchbowl, Sydney, NSW", 2),
+    (-33.8770, 151.1250, "Ashfield & Burwood, Sydney, NSW", 2),
+    (-33.8730, 151.2410, "Double Bay & Woollahra, Sydney, NSW", 1),
+    (-33.8450, 151.2810, "Watsons Bay & South Head, Sydney, NSW", 1),
+]
+
+
+def build_sydney1943(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[200/207] Building NSW Spatial Services (SIX Maps) — 1943 WWII Historic Aerials of Sydney...", flush=True)
+    cache_file = (raw_cache / "sydney1943_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_SYDNEY43_HUBS, zoom=16, step=2, xy_order=False)
+        print(f"    [Sydney 1943] Built {len(cells):,} candidate z16 tile cells across Greater Sydney...", flush=True)
+        rows = []
+
+        def _chk_syd(c):
+            cid, lat, lng, place, rc = c
+            u = f"{SYDNEY43_BASE}/{rc}"
+            if _probe_export_nonblank(u, max_white=0.06, max_black=0.06, min_std=16.0, timeout=14, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+            return None
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for res in pool.map(_chk_syd, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Sydney 1943] Verified {len(rows):,}/{len(cells):,} non-blank 1943 tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"syd43_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 1943 WWII Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · 1943 WWII Sydney Aerial Survey · NSW Spatial Services SIX Maps (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1943", 1943, notes, 256, 256, r["rc"], "s43", None])
+
+    tile_url = f"{SYDNEY43_BASE}/{{v0}}"
+    url_rules = {
+        "s43": {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://maps.six.nsw.gov.au/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "sydney1943",
+        "title": "NSW Spatial Services (SIX Maps) — 1943 WWII Historic Aerial Survey of Sydney, Australia",
+        "shortTitle": "Sydney 1943 WWII Aerials (SIX Maps)",
+        "badge": "SYD43",
+        "city": "Sydney, NSW, Australia — Harbour Bridge, Circular Quay, Bennelong Point, CBD, Bondi, Manly, Balmain, Parramatta & Botany Bay",
+        "sourceUrl": "https://maps.six.nsw.gov.au/",
+        "publisher": "NSW Spatial Services — Department of Customer Service (SIX Maps)",
+        "rights": (
+            "Wartime 1943 high-resolution B&W aerial photomosaic of Sydney Harbour and Greater Sydney (showing Bennelong "
+            "Point prior to the Sydney Opera House, WWII docks, tramways, and coastline), openly published by NSW Spatial "
+            "Services under CC BY 4.0."
+        ),
+        "center": [-33.868, 151.209],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 201. Direção-Geral do Território (DGT) — 1995 Nationwide Historic Orthophotos of Portugal
+PORTUGAL95_WMS = "https://cartografia.dgterritorio.gov.pt/wms/ortos1995"
+_PORTUGAL95_HUBS = [
+    (38.7117, -9.1393, "Lisbon Baixa, Rossio & Tagus Waterfront, Portugal", 3),
+    (38.6960, -9.2060, "Lisbon Belém & Jerónimos, Portugal", 2),
+    (38.7680, -9.0950, "Lisbon Olivais & Expo '98 Site, Portugal", 2),
+    (41.1460, -8.6150, "Porto Ribeira & Dom Luís I Bridge, Portugal", 3),
+    (41.1820, -8.6910, "Matosinhos & Leixões Port, Porto, Portugal", 2),
+    (40.2090, -8.4295, "Coimbra University & Mondego River, Portugal", 2),
+    (37.0165, -7.9350, "Faro & Ria Formosa, Algarve, Portugal", 2),
+    (41.5503, -8.4201, "Braga Historic Center, Minho, Portugal", 2),
+    (41.4425, -8.2918, "Guimarães Historic Center, Minho, Portugal", 2),
+    (38.5714, -7.9135, "Évora Roman Temple & Alentejo, Portugal", 2),
+    (40.6405, -8.6538, "Aveiro Canals & Ria de Aveiro, Portugal", 2),
+    (38.7979, -9.3906, "Sintra & Pena Palace Valley, Portugal", 2),
+    (38.6970, -9.4215, "Cascais & Estoril Coast, Portugal", 2),
+    (38.5244, -8.8882, "Setúbal & Sado Estuary, Portugal", 2),
+    (41.6932, -8.8329, "Viana do Castelo & Lima River, Portugal", 2),
+    (40.6566, -7.9125, "Viseu, Beira Alta, Portugal", 1),
+    (39.2362, -8.6871, "Santarém & Tagus Valley, Portugal", 1),
+    (39.6036, -8.4148, "Tomar & Convent of Christ, Portugal", 1),
+    (40.1508, -8.8618, "Figueira da Foz Atlantic Coast, Portugal", 1),
+    (37.1366, -8.5377, "Portimão & Arade Estuary, Algarve, Portugal", 2),
+    (37.1028, -8.6730, "Lagos & Ponta da Piedade, Algarve, Portugal", 1),
+    (37.1264, -7.6486, "Tavira & Gilão River, Algarve, Portugal", 1),
+    (39.7436, -8.8071, "Leiria Castle & Lis River, Portugal", 1),
+    (41.8061, -6.7567, "Bragança Citadel, Trás-os-Montes, Portugal", 1),
+    (38.7580, -9.2300, "Amadora & Queluz Palace, Lisbon, Portugal", 1),
+    (38.6790, -9.1570, "Almada & Cristo Rei, Tagus South Bank, Portugal", 2),
+]
+
+
+def build_portugal1995(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[201/207] Building DGT Portugal — 1995 Nationwide Historic Orthophotos of Portugal...", flush=True)
+    cache_file = (raw_cache / "portugal1995_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_PORTUGAL95_HUBS, half_lat=0.0052, step_mult=2.25, wms_order=False)
+        print(f"    [Portugal 1995] Built {len(cells):,} candidate nationwide cells across Portugal...", flush=True)
+        rows = []
+
+        def _chk_pt(c):
+            cid, lat, lng, place, bb = c
+            u = (
+                f"{PORTUGAL95_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                f"&LAYERS=Ortos1995-FalsaCor&STYLES=&SRS=EPSG:4326&BBOX={bb}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg"
+            )
+            if _probe_export_nonblank(u, max_white=0.06, max_black=0.32, min_std=16.0, timeout=18, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for res in pool.map(_chk_pt, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Portugal 1995] Verified {len(rows):,}/{len(cells):,} nationwide orthophoto frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"pt95_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 1995 Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · 1995 Nationwide False-Color Aerial Survey · Direção-Geral do Território (DGT Portugal)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1995", 1995, notes, 384, 384, r["bb"], "p95", None])
+
+    url_rules = {
+        "p95": {
+            "thumb": f"{PORTUGAL95_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortos1995-FalsaCor&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{PORTUGAL95_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortos1995-FalsaCor&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=384&HEIGHT=384&FORMAT=image/jpeg",
+            "full": f"{PORTUGAL95_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortos1995-FalsaCor&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+            "page": "https://www.dgterritorio.gov.pt/dados-abertos",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "portugal1995",
+        "title": "Direção-Geral do Território (DGT) — 1995 Nationwide Historic Orthophotos of Portugal",
+        "shortTitle": "Portugal DGT 1995 Orthophotos",
+        "badge": "PT95",
+        "city": "Portugal — Lisbon, Porto, Coimbra, Faro, Braga, Guimarães, Évora, Aveiro, Sintra, Cascais, Setúbal, Viana do Castelo & Algarve",
+        "sourceUrl": "https://www.dgterritorio.gov.pt/dados-abertos",
+        "publisher": "Direção-Geral do Território (DGT) — Sistema Nacional de Informação Geográfica (SNIG Portugal)",
+        "rights": (
+            "First nationwide 1995 historical orthophoto coverage of mainland Portugal (Ortoimagens 1995), openly "
+            "published via DGT Portugal Open Data WMS (CC BY 4.0)."
+        ),
+        "center": [39.55, -8.35],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 202. City of Toronto Open Data — Historic Aerials of Toronto, Canada (1931–2003)
+TORONTO_BASE = "https://gis.toronto.ca/arcgis/rest/services/basemap"
+TORONTO_SURVEYS = [
+    ("to31", "cot_historic_aerial_1931", "1931", 1931, "1931 Interwar B&W Historic Aerial Survey (City of Toronto)"),
+    ("to39", "cot_historic_aerial_1939", "1939", 1939, "1939 Pre-WWII B&W Historic Aerial Survey (City of Toronto)"),
+    ("to54", "cot_historic_aerial_1954", "1954", 1954, "1954 Mid-Century B&W Historic Aerial Survey (City of Toronto)"),
+    ("to65", "cot_historic_aerial_1965", "1965", 1965, "1965 Centennial-Era B&W Historic Aerial Survey (City of Toronto)"),
+    ("to78", "cot_historic_aerial_1978", "1978", 1978, "1978 Post-CN Tower B&W Historic Aerial Survey (City of Toronto)"),
+    ("to99", "cot_ortho_1999_greyscale_15cm", "1999", 1999, "1999 High-Res 15cm Greyscale Orthophoto (City of Toronto)"),
+    ("to03", "cot_ortho_2003_greyscale_8cm", "2003", 2003, "2003 Ultra-High-Res 8cm Greyscale Orthophoto (City of Toronto)"),
+]
+_TORONTO_HUBS = [
+    (43.6532, -79.3832, "Downtown Toronto & City Hall, ON, Canada", 2),
+    (43.6426, -79.3871, "CN Tower, Union Station & Harbourfront, Toronto, ON", 2),
+    (43.6205, -79.3785, "Toronto Islands & Inner Harbour, ON, Canada", 1),
+    (43.6629, -79.3957, "University of Toronto & Yorkville, ON, Canada", 2),
+    (43.6503, -79.3596, "Distillery District & Port Lands, Toronto, ON", 2),
+    (43.6465, -79.4637, "High Park & Roncesvalles, Toronto, ON, Canada", 2),
+    (43.6690, -79.2980, "The Beaches & Ashbridges Bay, Toronto, ON", 2),
+    (43.6350, -79.4750, "Humber Bay & Mimico, Toronto, ON, Canada", 2),
+    (43.7068, -79.3983, "Midtown Yonge & Eglinton, Toronto, ON", 2),
+    (43.7615, -79.4111, "North York Centre, Toronto, ON, Canada", 1),
+    (43.6910, -79.3270, "East York & Danforth, Toronto, ON, Canada", 2),
+    (43.7110, -79.2360, "Scarborough Bluffs, Toronto, ON, Canada", 1),
+    (43.7430, -79.4660, "Downsview Airfield & Park, Toronto, ON", 1),
+    (43.6990, -79.5180, "Weston & Humber River, Toronto, ON, Canada", 1),
+]
+
+
+def build_torontoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[202/207] Building City of Toronto Open Data — Historic Aerials of Toronto (1931–2003)...", flush=True)
+    cache_file = (raw_cache / "torontoaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_TORONTO_HUBS, zoom=16, step=2, xy_order=False)
+        print(f"    [Toronto] Built {len(cells):,} candidate z16 tile cells across {len(TORONTO_SURVEYS)} historical years...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in TORONTO_SURVEYS:
+            def _chk_to(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                u = f"{TORONTO_BASE}/{_svc}/MapServer/tile/16/{rc}"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_to, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Toronto] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Open Government Licence – Toronto", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in TORONTO_SURVEYS:
+        tile_url = f"{TORONTO_BASE}/{svc}/MapServer/tile/16/{{v0}}"
+        url_rules[rkey] = {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://map.toronto.ca/torontomaps/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "torontoaerials",
+        "title": "City of Toronto Open Data — Historic Aerials of Toronto, Canada (1931–2003)",
+        "shortTitle": "Toronto Historic Aerials (1931–2003)",
+        "badge": "TOR",
+        "city": "Toronto, Ontario, Canada — Downtown, City Hall, Harbourfront, Toronto Islands, U of T, High Park, The Beaches, North York & Scarborough",
+        "sourceUrl": "https://map.toronto.ca/torontomaps/",
+        "publisher": "City of Toronto — Geospatial Competency Centre / Open Data",
+        "rights": (
+            "Seven historical aerial photography cycles of Toronto (1931, 1939, 1954, 1965, 1978, 1999 15cm, and 2003 "
+            "8cm), openly published via City of Toronto ArcGIS MapServer under the Open Government Licence – Toronto."
+        ),
+        "center": [43.662, -79.385],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 203. Autonomous Province of Bolzano – South Tyrol — Historic Alpine Orthophotos (1982–2003)
+SOUTHTYROL_WMS = "https://geoservices.buergernetz.bz.it/mapproxy/ows"
+SOUTHTYROL_SURVEYS = [
+    ("bz82", "p_bz-Orthoimagery:Aerial-1982-1985-BW", "1982–1985", 1983, "1982–1985 Alpine B&W Historic Orthophoto (South Tyrol)"),
+    ("bz89", "p_bz-Orthoimagery:Aerial-1989-1990-RGB", "1989–1990", 1989, "1989–1990 Alpine Color Orthophoto (South Tyrol)"),
+    ("bz92", "p_bz-Orthoimagery:Aerial-1992-1997-BW", "1992–1997", 1995, "1992–1997 Alpine B&W Orthophoto (South Tyrol)"),
+    ("bz99", "p_bz-Orthoimagery:Aerial-1999-RGB", "1999", 1999, "1999 Alpine Color Orthophoto (South Tyrol)"),
+    ("bz03", "p_bz-Orthoimagery:Aerial-2003-BW", "2003", 2003, "2003 Alpine B&W Orthophoto (South Tyrol)"),
+]
+_SOUTHTYROL_HUBS = [
+    (46.4983, 11.3548, "Bolzano / Bozen Historic Center, South Tyrol, Italy", 2),
+    (46.6713, 11.1594, "Merano / Meran Spa Town, South Tyrol, Italy", 2),
+    (46.7165, 11.6560, "Bressanone / Brixen, South Tyrol, Italy", 2),
+    (46.7975, 11.9367, "Brunico / Bruneck, Pustertal, South Tyrol, Italy", 2),
+    (46.8965, 11.4320, "Vipiteno / Sterzing, South Tyrol, Italy", 2),
+    (46.5752, 11.6719, "Ortisei / Val Gardena, Dolomites, Italy", 2),
+    (46.7330, 12.2795, "San Candido / Innichen, Dolomites, Italy", 1),
+    (46.7355, 12.2225, "Dobbiaco / Toblach, Dolomites, Italy", 1),
+    (46.6400, 11.5656, "Chiusa / Klausen, Eisacktal, South Tyrol, Italy", 1),
+    (46.3180, 11.2735, "Egna / Neumarkt, Adige Valley, South Tyrol, Italy", 1),
+    (46.4133, 11.2461, "Caldaro / Kaltern & Lake Caldaro, South Tyrol, Italy", 1),
+    (46.6283, 10.7731, "Silandro / Schlanders, Vinschgau, South Tyrol, Italy", 1),
+    (46.6875, 10.5469, "Malles & Glorenza, Vinschgau, South Tyrol, Italy", 1),
+    (47.0033, 11.5056, "Brenner Pass, South Tyrol, Italy", 1),
+    (46.5675, 11.5600, "Castelrotto & Alpe di Siusi, Dolomites, Italy", 1),
+    (46.5560, 11.9020, "Corvara & Alta Badia, Dolomites, Italy", 1),
+]
+
+
+def build_southtyrolaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[203/207] Building South Tyrol (Bolzano) — Historic Alpine Orthophotos (1982–2003)...", flush=True)
+    cache_file = (raw_cache / "southtyrolaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_SOUTHTYROL_HUBS, half_m=650.0, step_mult=2.25)
+        print(f"    [South Tyrol] Built {len(cells):,} candidate EPSG:3857 cells across {len(SOUTHTYROL_SURVEYS)} Alpine surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in SOUTHTYROL_SURVEYS:
+            lyr_q = urllib.parse.quote(lyr)
+
+            def _chk_bz(c, _lyrq=lyr_q, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{SOUTHTYROL_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyrq}&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_bz, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [South Tyrol] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Autonomous Province of Bolzano – South Tyrol (CC0 / Open Data)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 512, 512, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in SOUTHTYROL_SURVEYS:
+        lyr_q = urllib.parse.quote(lyr)
+        url_rules[rkey] = {
+            "thumb": f"{SOUTHTYROL_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr_q}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{SOUTHTYROL_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr_q}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg",
+            "full": f"{SOUTHTYROL_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr_q}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=800&HEIGHT=800&FORMAT=image/jpeg",
+            "page": "https://geokatalog.buergernetz.bz.it/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "southtyrolaerials",
+        "title": "Autonomous Province of Bolzano – South Tyrol — Historic Alpine Orthophotos (1982–2003)",
+        "shortTitle": "South Tyrol Alpine Aerials (1982–2003)",
+        "badge": "BZIT",
+        "city": "South Tyrol / Alto Adige, Italy — Bolzano, Merano, Bressanone, Brunico, Vipiteno, Val Gardena, Dolomites & Brenner Pass",
+        "sourceUrl": "https://geokatalog.buergernetz.bz.it/",
+        "publisher": "Autonomous Province of Bolzano – South Tyrol (Geoportal Südtirol / Alto Adige)",
+        "rights": (
+            "Five regional historical Alpine orthophoto surveys across South Tyrol and the Dolomites (1982–1985 BW, "
+            "1989–1990 RGB, 1992–1997 BW, 1999 RGB, and 2003 BW), openly published via South Tyrol Open Data WMS (CC0)."
+        ),
+        "center": [46.63, 11.42],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 204. Minnesota Geospatial Information Office (MnGeo) — Statewide Historic Aerials (1938–2004)
+MNGEO_WMS = "https://imageserver.gisdata.mn.gov/cgi-bin/wms"
+MNGEO_SURVEYS = [
+    ("mn38", "lyon1938", "1938", 1938, "1938 Lyon County B&W Historic Aerial Survey (MnGeo)"),
+    ("mn91", "doq", "1991–1992", 1991, "1991–1992 Statewide USGS B&W DOQ Survey (MnGeo)"),
+    ("mn97", "bw1997", "1997", 1997, "1997 Twin Cities 7-County B&W Orthophoto (MnGeo)"),
+    ("mn00", "bw2000", "2000", 2000, "2000 Twin Cities 7-County B&W Orthophoto (MnGeo)"),
+    ("mn03", "fsa", "2003", 2003, "2003 Statewide FSA Color Orthophoto (MnGeo)"),
+    ("mn04", "metro", "2004", 2004, "2004 Twin Cities Metro Color Orthophoto (MnGeo)"),
+]
+_MNGEO_HUBS = [
+    (44.9778, -93.2650, "Minneapolis Downtown & St. Anthony Falls, MN", 2),
+    (44.9480, -93.3100, "Minneapolis Chain of Lakes & Uptown, MN", 2),
+    (44.9537, -93.0900, "St. Paul State Capitol & Mississippi River, MN", 2),
+    (44.8848, -93.2223, "MSP Airport, Fort Snelling & Bloomington, MN", 2),
+    (45.0564, -92.8060, "Stillwater & St. Croix River, MN", 1),
+    (46.7867, -92.1005, "Duluth Harbor, Canal Park & Lake Superior, MN", 2),
+    (44.0121, -92.4802, "Rochester & Mayo Clinic, MN", 2),
+    (45.5579, -94.1632, "St. Cloud & Mississippi River, MN", 2),
+    (44.1636, -93.9994, "Mankato & Minnesota River, MN", 1),
+    (46.8738, -96.7678, "Moorhead & Red River Valley, MN", 1),
+    (44.4469, -95.7883, "Marshall, Lyon County, MN", 2),
+    (44.2333, -95.6197, "Tracy, Lyon County, MN", 1),
+    (47.4736, -94.8803, "Bemidji & Lake Bemidji, MN", 1),
+    (46.3580, -94.2008, "Brainerd Lakes, MN", 1),
+    (44.0499, -91.6393, "Winona & Mississippi Bluffs, MN", 1),
+    (44.5625, -92.5338, "Red Wing & Lake Pepin, MN", 1),
+    (44.4583, -93.1616, "Northfield & Cannon River, MN", 1),
+    (47.4272, -92.9377, "Hibbing & Mesabi Iron Range, MN", 1),
+    (47.9032, -91.8671, "Ely & Boundary Waters Gateway, MN", 1),
+    (47.7505, -90.3343, "Grand Marais & Lake Superior North Shore, MN", 1),
+    (48.6011, -93.4110, "International Falls & Rainy River, MN", 1),
+]
+
+
+def build_minnesotaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[204/207] Building Minnesota MnGeo — Statewide Historic Aerials (1938–2004)...", flush=True)
+    cache_file = (raw_cache / "minnesotaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_MNGEO_HUBS, half_lat=0.0056, step_mult=2.25, wms_order=False)
+        print(f"    [MnGeo] Built {len(cells):,} candidate Minnesota cells across {len(MNGEO_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in MNGEO_SURVEYS:
+            def _chk_mn(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{MNGEO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=16.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_mn, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [MnGeo] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Minnesota Geospatial Information Office (Public Domain)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in MNGEO_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{MNGEO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=320&HEIGHT=320&FORMAT=image/jpeg",
+            "preview": f"{MNGEO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{MNGEO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://www.mngeo.state.mn.us/chouse/wms/geo_image_server.html",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "minnesotaaerials",
+        "title": "Minnesota Geospatial Information Office (MnGeo) — Statewide Historic Aerials (1938–2004)",
+        "shortTitle": "Minnesota MnGeo Historic Aerials (1938–2004)",
+        "badge": "MNG",
+        "city": "Minnesota, USA — Minneapolis, St. Paul, Duluth, Rochester, St. Cloud, Mankato, Marshall (1938), Moorhead, Bemidji, Winona & North Shore",
+        "sourceUrl": "https://www.mngeo.state.mn.us/chouse/wms/geo_image_server.html",
+        "publisher": "Minnesota Geospatial Information Office (MnGeo)",
+        "rights": (
+            "Six historical aerial surveys across Minnesota spanning 1938 Lyon County B&W imagery, 1991–1992 statewide "
+            "USGS DOQ, 1997 and 2000 Twin Cities Metro B&W orthophotos, 2003 statewide FSA color, and 2004 Twin Cities "
+            "Metro color imagery (Public Domain)."
+        ),
+        "center": [45.25, -93.80],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 205. Virginia Geographic Information Network (VGIN) — 2002 Statewide VBMP Historic Orthophotos
+VIRGINIA02_BASE = "https://vginmaps.vdem.virginia.gov/arcgis/rest/services/VBMP_Imagery/VBMP2002_WGS/MapServer/tile/16"
+_VIRGINIA02_HUBS = [
+    (37.5407, -77.4360, "Richmond Capitol Square & James River, VA", 2),
+    (36.8508, -76.2859, "Norfolk Waterfront & Downtown, VA", 2),
+    (36.9465, -76.3035, "Naval Station Norfolk & Hampton Roads, VA", 2),
+    (36.8529, -75.9780, "Virginia Beach Oceanfront, VA", 2),
+    (38.8048, -77.0469, "Old Town Alexandria & Potomac River, VA", 2),
+    (38.8719, -77.0563, "Arlington National Cemetery & Pentagon, VA", 2),
+    (38.0336, -78.5080, "Charlottesville & University of Virginia, VA", 2),
+    (37.2710, -79.9414, "Roanoke & Blue Ridge Valley, VA", 2),
+    (37.2707, -76.7075, "Colonial Williamsburg, VA", 2),
+    (37.2110, -76.7780, "Historic Jamestowne & James River, VA", 1),
+    (37.2388, -76.5097, "Yorktown Battlefield & York River, VA", 1),
+    (38.3032, -77.4605, "Fredericksburg & Rappahannock River, VA", 2),
+    (37.4138, -79.1422, "Lynchburg & James River, VA", 2),
+    (36.9810, -76.4300, "Newport News Shipyard & Peninsula, VA", 2),
+    (37.0299, -76.3452, "Hampton & Fort Monroe, VA", 2),
+    (37.2279, -77.4019, "Petersburg Historic District, VA", 1),
+    (38.4496, -78.8689, "Harrisonburg & Shenandoah Valley, VA", 1),
+    (38.1496, -79.0717, "Staunton, Shenandoah Valley, VA", 1),
+    (39.1157, -77.5636, "Leesburg, Loudoun County, VA", 1),
+    (39.1857, -78.1633, "Winchester, Shenandoah Valley, VA", 1),
+    (37.2296, -80.4139, "Blacksburg & Virginia Tech, VA", 1),
+    (36.5860, -79.3950, "Danville & Dan River, VA", 1),
+    (36.5951, -82.1887, "Bristol, Southwest Virginia", 1),
+    (37.9332, -75.3788, "Chincoteague Island, Eastern Shore, VA", 1),
+]
+
+
+def build_virginia2002(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[205/207] Building Virginia VGIN — 2002 Statewide VBMP Historic Orthophotos...", flush=True)
+    cache_file = (raw_cache / "virginia2002_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_VIRGINIA02_HUBS, zoom=16, step=2, xy_order=False)
+        print(f"    [Virginia 2002] Built {len(cells):,} candidate z16 tile cells across Virginia...", flush=True)
+        rows = []
+
+        def _chk_va(c):
+            cid, lat, lng, place, rc = c
+            u = f"{VIRGINIA02_BASE}/{rc}"
+            if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=15.0, timeout=14, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+            return None
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for res in pool.map(_chk_va, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Virginia 2002] Verified {len(rows):,}/{len(cells):,} statewide tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"va02_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 2002 Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · 2002 Virginia Base Mapping Program (VBMP) Color Survey · VGIN (Public Domain)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "2002", 2002, notes, 256, 256, r["rc"], "v02", None])
+
+    tile_url = f"{VIRGINIA02_BASE}/{{v0}}"
+    url_rules = {
+        "v02": {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://vgin.vdem.virginia.gov/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "virginia2002",
+        "title": "Virginia Geographic Information Network (VGIN) — 2002 Statewide VBMP Historic Orthophotos",
+        "shortTitle": "Virginia VGIN 2002 Aerials",
+        "badge": "VA02",
+        "city": "Virginia, USA — Richmond, Norfolk, Virginia Beach, Alexandria, Arlington, Charlottesville, Roanoke, Williamsburg, Yorktown & Shenandoah Valley",
+        "sourceUrl": "https://vgin.vdem.virginia.gov/",
+        "publisher": "Virginia Geographic Information Network (VGIN) — VDEM",
+        "rights": (
+            "Inaugural 2002 statewide high-resolution color orthophoto survey of Virginia (Virginia Base Mapping Program — "
+            "VBMP 2002), openly published as public-domain state GIS imagery via VGIN ArcGIS MapServer."
+        ),
+        "center": [37.55, -78.10],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 206. Wikimedia Commons — Historic Vintage Postcards of the United Kingdom (1890s–1970s)
+_UK_PC_HUBS = [
+    (51.5074, -0.1278, "London, England, UK"),
+    (55.9533, -3.1883, "Edinburgh, Scotland, UK"),
+    (55.8642, -4.2518, "Glasgow, Scotland, UK"),
+    (53.4808, -2.2426, "Manchester, England, UK"),
+    (53.4084, -2.9916, "Liverpool & Merseyside, England, UK"),
+    (52.4862, -1.8904, "Birmingham & West Midlands, England, UK"),
+    (51.4545, -2.5879, "Bristol & Bath, England, UK"),
+    (51.7520, -1.2577, "Oxford & Oxfordshire, England, UK"),
+    (52.2053, 0.1218, "Cambridge & East Anglia, England, UK"),
+    (53.9591, -1.0815, "York & Yorkshire, England, UK"),
+    (50.8225, -0.1372, "Brighton & Sussex Coast, England, UK"),
+    (51.4816, -3.1791, "Cardiff & South Wales, UK"),
+    (54.5973, -5.9301, "Belfast & Northern Ireland, UK"),
+    (54.9783, -1.6178, "Newcastle upon Tyne & Northumberland, UK"),
+    (53.8008, -1.5491, "Leeds & West Yorkshire, England, UK"),
+    (53.3811, -1.4701, "Sheffield & Peak District, England, UK"),
+    (52.6309, 1.2974, "Norwich & Norfolk, England, UK"),
+    (50.3755, -4.1427, "Plymouth & Devon, England, UK"),
+    (50.1188, -5.5376, "Cornwall, England, UK"),
+    (50.7000, -1.3000, "Isle of Wight & Hampshire, England, UK"),
+    (54.4285, -2.9613, "Lake District & Cumbria, England, UK"),
+    (57.4778, -4.2247, "Inverness & Scottish Highlands, UK"),
+    (57.1497, -2.0943, "Aberdeen & Northeast Scotland, UK"),
+    (53.2268, -4.1292, "North Wales & Snowdonia, UK"),
+]
+
+
+def _ukpc_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _UK_PC_HUBS, 0.61, 0.95, "United Kingdom")
+
+
+def _ukpc_clean_title(raw_t: str, _desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "taken on")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(cropped\)\s*$", "", raw_t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_ukpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="206/207",
+        slug="ukpostcards",
+        title="Historic Vintage Postcards of the United Kingdom (1890s–1970s)",
+        short_title="Vintage Postcards of the UK (1890s–1970s)",
+        badge="UKPC",
+        city="United Kingdom — London, Edinburgh, Glasgow, Manchester, Liverpool, Oxford, Cambridge, York, Brighton, Cardiff, Belfast & Cornwall",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcards_of_the_United_Kingdom",
+        publisher="Wikimedia Commons British Historical Postcard Collections (Public Domain / CC)",
+        rights=(
+            "Public-domain and open-license historical picture postcards of British landmarks, high streets, piers, "
+            "railways, harbors, universities, and seaside towns across England, Scotland, Wales, and Northern Ireland "
+            "(1890s–1970s) via Wikimedia Commons."
+        ),
+        center=[53.40, -2.20],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcards of the United Kingdom" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_ukpc_place,
+        institution_label="Historic UK Postcards",
+        title_clean_fn=_ukpc_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(
+            r"Postcard|Raphael\s+Tuck|Valentine|Frith|Photochrom|Real\s+Photo|Judges|Salmon|Bamforth|Britain|England|Scotland|Wales|London|PD-",
+            re.I,
+        ),
+        extra_nonphoto_re=re.compile(
+            r"postcard\s+rack|postcard\s+stand|postcards?\s+for\s+sale|souvenir\s+shop|gift\s+shop|display\s+stand|geograph\.org\.uk|bengaluru|postcards?\s+in\s+20\d\d|self-published\s+work",
+            re.I,
+        ),
+        undated_label="c. 1900–1940",
+        reject_modern_exif=False,
+        min_year=1860,
+        max_year=1999,
+        pace_sec=0.22,
+        lat_lng_bounds=(49.0, 61.5, -8.6, 2.1),
+    )
+
+
+# 207. Bibliothèque nationale de France (BnF / Gallica & Agence Rol) — Historic Photography (1850s–1950s)
+_BNF_HUBS = _FRANCE_PC_HUBS + [
+    (51.5074, -0.1278, "London, United Kingdom"),
+    (41.9028, 12.4964, "Rome, Italy"),
+    (45.4371, 12.3326, "Venice, Italy"),
+    (40.4168, -3.7038, "Madrid, Spain"),
+    (50.8503, 4.3517, "Brussels, Belgium"),
+    (46.2044, 6.1432, "Geneva, Switzerland"),
+    (52.5200, 13.4050, "Berlin, Germany"),
+    (48.2082, 16.3738, "Vienna, Austria"),
+    (40.7128, -74.0060, "New York, USA"),
+    (36.7538, 3.0588, "Algiers, Algeria"),
+    (30.0444, 31.2357, "Cairo, Egypt"),
+    (31.7683, 35.2137, "Jerusalem"),
+    (41.0082, 28.9784, "Istanbul, Turkey"),
+]
+
+
+def _bnf_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _BNF_HUBS, 0.72, 1.30, "France & International (BnF Gallica)")
+
+
+_BNF_BAD_BLOB_RE = re.compile(
+    r"planche|archéologi|gravure|engraving|siège\s+de|\bfig\s*\.?\s*\d|\bp\.\s*\d|\btom(?:e)?\.?\s*[ivx\d]|"
+    r"\bpl\.?\s*[ivx\d]|silex|burins|grattoirs|chasséen|paléolith|néolith|piganeau|estampe|carte\b|"
+    r"plan\s+d|\bplan\s+mechra|pianta|carta\s+d|karte\b|stadtplan|montbaston|vue\s+à\s+vol|rue\s+d'autriche|"
+    r"dessin|litho|aquarelle|tableau|peinture|armoiries|blason|manuscrit|enluminure|sceau|"
+    r"monnaie|médaille|atlas|coupe\s+d|élévation|hagenau|bataille\s+de|portrait\s+gravé|woodcut|"
+    r"etching|map\b|drawing|sketch|painting|illustration|mémoires?\s+de|bulletin\s+de|\b1[0-7]\d\d\b|\b18[0-3]\d\b",
+    re.I,
+)
+
+
+def _bnf_clean_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    if _BNF_BAD_BLOB_RE.search(raw_t) or _BNF_BAD_BLOB_RE.search(desc):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "taken on", "gallica")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c) or _BNF_BAD_BLOB_RE.search(c):
+            return (None, "")
+    t = re.sub(r"\s*-\s*btv1b\w+.*$", "", raw_t, flags=re.I)
+    t = re.sub(r"\s*\(btv1b\w+\)\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s*-\s*Agence\s+(?:Rol|Meurisse|de\s+presse\s+Meurisse).*$", "", t, flags=re.I)
+    t = re.sub(r"\s*\(cropped\)\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_bnfgallica(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="207/207",
+        slug="bnfgallica",
+        title="Bibliothèque nationale de France (BnF / Gallica) — Historic Photography Archive (1850s–1950s)",
+        short_title="BnF Gallica Historic Photos (1850s–1950s)",
+        badge="BNF",
+        city="Paris, France & International — Paris Commune, Belle Époque, Agence Rol, Meurisse, Eugène Atget & Charles Marville",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_nationale_de_France",
+        publisher="Bibliothèque nationale de France (BnF / Gallica, via Wikimedia Commons)",
+        rights=(
+            "Public-domain 19th- and early-20th-century archival photographs and glass-plate press negatives "
+            "(1850s–1950s) from the Bibliothèque nationale de France (Gallica, Agence Rol, Agence Meurisse, "
+            "Eugène Atget, and Charles Marville) via Wikimedia Commons."
+        ),
+        center=[48.856, 2.352],
+        zoom=7,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from Bibliothèque nationale de France" nearcoord:20000km,0,0', 450),
+            ('filetype:bitmap deepcategory:"Agence Rol" nearcoord:20000km,0,0', 150),
+            ('filetype:bitmap insource:"gallica.bnf.fr" nearcoord:20000km,0,0', 600),
+            ('filetype:bitmap "Agence de presse Meurisse" nearcoord:20000km,0,0', 100),
+            ('filetype:bitmap deepcategory:"Eugène Atget" nearcoord:20000km,0,0', 100),
+            ('filetype:bitmap deepcategory:"Charles Marville" nearcoord:20000km,0,0', 100),
+        ],
+        place_fn=_bnf_place,
+        institution_label="BnF / Gallica",
+        title_clean_fn=_bnf_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(
+            r"BnF|Gallica|Bibliothèque\s+nationale|Agence\s+Rol|Meurisse|Mondial|Atget|Marville|btv1b|bpt6k|Photographie|PD-old",
+            re.I,
+        ),
+        extra_nonphoto_re=re.compile(
+            r"\b(?:estampe|gravure|lithograph|eau-forte|dessin|aquarelle|tableau|peinture|enluminure|manuscrit|"
+            r"carte\s+géo|carte\s+de|plan\s+de|map\s+of|atlas|affiche|ex-libris|monnaie|médaille|sceau|blason|"
+            r"armoiries|woodcut|etching|engraving|manuscript|coat\s+of\s+arms|salle\s+ovale|richelieu|cassini|"
+            r"bandeau\s+louis|scroll\s+of\s+paper|coastal\s+map|lallemand|drawing|sketch|painting|watercolour|"
+            r"watercolor|book\s+page|title\s+page|planche|piganeau|silex|burins|grattoirs|archéologi)\b",
+            re.I,
+        ),
+        undated_label="c. 1870–1935",
+        reject_modern_exif=True,
+        min_year=1840,
+        max_year=1999,
+        pace_sec=0.22,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -26031,6 +27168,16 @@ BUILDERS = {
     "nysgisaerials": build_nysgisaerials,
     "francepostcards": build_francepostcards,
     "belgiumpostcards": build_belgiumpostcards,
+    "gsijapanaerials": build_gsijapanaerials,
+    "viennaaerials": build_viennaaerials,
+    "sydney1943": build_sydney1943,
+    "portugal1995": build_portugal1995,
+    "torontoaerials": build_torontoaerials,
+    "southtyrolaerials": build_southtyrolaerials,
+    "minnesotaaerials": build_minnesotaaerials,
+    "virginia2002": build_virginia2002,
+    "ukpostcards": build_ukpostcards,
+    "bnfgallica": build_bnfgallica,
 }
 
 

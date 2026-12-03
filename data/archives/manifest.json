@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T04:43:45Z",
-  "totalGeolocated": 2124633,
-  "totalLocations": 1316783,
+  "generatedAt": "2026-12-03T05:53:40Z",
+  "totalGeolocated": 2132252,
+  "totalLocations": 1319904,
   "archives": [
     {
       "slug": "oldsf",
@@ -3548,6 +3548,186 @@
       "geolocatedCount": 808,
       "uniqueLocationCount": 732,
       "sizeBytes": 191590
+    },
+    {
+      "slug": "gsijapanaerials",
+      "file": "data/archives/gsijapanaerials.json",
+      "title": "Geospatial Information Authority of Japan (GSI) \u2014 Nationwide Historic Aerials (1945\u20131990)",
+      "shortTitle": "GSI Japan Historic Aerials (1945\u20131990)",
+      "badge": "GSI",
+      "city": "Japan \u2014 Tokyo, Kyoto, Osaka, Yokohama, Hiroshima, Kobe, Nagoya, Sapporo, Fukuoka, Sendai, Kanazawa, Nara, Nagasaki & Okinawa",
+      "sourceUrl": "https://maps.gsi.go.jp/",
+      "center": [
+        35.68,
+        137.5
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 1441,
+      "geolocatedCount": 1441,
+      "uniqueLocationCount": 375,
+      "sizeBytes": 437126
+    },
+    {
+      "slug": "viennaaerials",
+      "file": "data/archives/viennaaerials.json",
+      "title": "City of Vienna (Stadt Wien Open Data) \u2014 Historic Aerials of Vienna, Austria (1938\u20131992)",
+      "shortTitle": "Vienna Stadt Wien Aerials (1938\u20131992)",
+      "badge": "VIE",
+      "city": "Vienna, Austria \u2014 Innere Stadt, Stephansdom, Hofburg, Sch\u00f6nbrunn, Prater, Belvedere, Danube Island, D\u00f6bling & Floridsdorf",
+      "sourceUrl": "https://www.wien.gv.at/stadtplan/",
+      "center": [
+        48.208,
+        16.374
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 972,
+      "geolocatedCount": 972,
+      "uniqueLocationCount": 239,
+      "sizeBytes": 276361
+    },
+    {
+      "slug": "sydney1943",
+      "file": "data/archives/sydney1943.json",
+      "title": "NSW Spatial Services (SIX Maps) \u2014 1943 WWII Historic Aerial Survey of Sydney, Australia",
+      "shortTitle": "Sydney 1943 WWII Aerials (SIX Maps)",
+      "badge": "SYD43",
+      "city": "Sydney, NSW, Australia \u2014 Harbour Bridge, Circular Quay, Bennelong Point, CBD, Bondi, Manly, Balmain, Parramatta & Botany Bay",
+      "sourceUrl": "https://maps.six.nsw.gov.au/",
+      "center": [
+        -33.868,
+        151.209
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 453,
+      "geolocatedCount": 453,
+      "uniqueLocationCount": 453,
+      "sizeBytes": 124251
+    },
+    {
+      "slug": "portugal1995",
+      "file": "data/archives/portugal1995.json",
+      "title": "Dire\u00e7\u00e3o-Geral do Territ\u00f3rio (DGT) \u2014 1995 Nationwide Historic Orthophotos of Portugal",
+      "shortTitle": "Portugal DGT 1995 Orthophotos",
+      "badge": "PT95",
+      "city": "Portugal \u2014 Lisbon, Porto, Coimbra, Faro, Braga, Guimar\u00e3es, \u00c9vora, Aveiro, Sintra, Cascais, Set\u00fabal, Viana do Castelo & Algarve",
+      "sourceUrl": "https://www.dgterritorio.gov.pt/dados-abertos",
+      "center": [
+        39.55,
+        -8.35
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 441,
+      "geolocatedCount": 441,
+      "uniqueLocationCount": 441,
+      "sizeBytes": 138284
+    },
+    {
+      "slug": "torontoaerials",
+      "file": "data/archives/torontoaerials.json",
+      "title": "City of Toronto Open Data \u2014 Historic Aerials of Toronto, Canada (1931\u20132003)",
+      "shortTitle": "Toronto Historic Aerials (1931\u20132003)",
+      "badge": "TOR",
+      "city": "Toronto, Ontario, Canada \u2014 Downtown, City Hall, Harbourfront, Toronto Islands, U of T, High Park, The Beaches, North York & Scarborough",
+      "sourceUrl": "https://map.toronto.ca/torontomaps/",
+      "center": [
+        43.662,
+        -79.385
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 1295,
+      "geolocatedCount": 1295,
+      "uniqueLocationCount": 226,
+      "sizeBytes": 374824
+    },
+    {
+      "slug": "southtyrolaerials",
+      "file": "data/archives/southtyrolaerials.json",
+      "title": "Autonomous Province of Bolzano \u2013 South Tyrol \u2014 Historic Alpine Orthophotos (1982\u20132003)",
+      "shortTitle": "South Tyrol Alpine Aerials (1982\u20132003)",
+      "badge": "BZIT",
+      "city": "South Tyrol / Alto Adige, Italy \u2014 Bolzano, Merano, Bressanone, Brunico, Vipiteno, Val Gardena, Dolomites & Brenner Pass",
+      "sourceUrl": "https://geokatalog.buergernetz.bz.it/",
+      "center": [
+        46.63,
+        11.42
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 1133,
+      "geolocatedCount": 1133,
+      "uniqueLocationCount": 239,
+      "sizeBytes": 384197
+    },
+    {
+      "slug": "minnesotaaerials",
+      "file": "data/archives/minnesotaaerials.json",
+      "title": "Minnesota Geospatial Information Office (MnGeo) \u2014 Statewide Historic Aerials (1938\u20132004)",
+      "shortTitle": "Minnesota MnGeo Historic Aerials (1938\u20132004)",
+      "badge": "MNG",
+      "city": "Minnesota, USA \u2014 Minneapolis, St. Paul, Duluth, Rochester, St. Cloud, Mankato, Marshall (1938), Moorhead, Bemidji, Winona & North Shore",
+      "sourceUrl": "https://www.mngeo.state.mn.us/chouse/wms/geo_image_server.html",
+      "center": [
+        45.25,
+        -93.8
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 970,
+      "geolocatedCount": 970,
+      "uniqueLocationCount": 310,
+      "sizeBytes": 304260
+    },
+    {
+      "slug": "virginia2002",
+      "file": "data/archives/virginia2002.json",
+      "title": "Virginia Geographic Information Network (VGIN) \u2014 2002 Statewide VBMP Historic Orthophotos",
+      "shortTitle": "Virginia VGIN 2002 Aerials",
+      "badge": "VA02",
+      "city": "Virginia, USA \u2014 Richmond, Norfolk, Virginia Beach, Alexandria, Arlington, Charlottesville, Roanoke, Williamsburg, Yorktown & Shenandoah Valley",
+      "sourceUrl": "https://vgin.vdem.virginia.gov/",
+      "center": [
+        37.55,
+        -78.1
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 384,
+      "geolocatedCount": 384,
+      "uniqueLocationCount": 384,
+      "sizeBytes": 105233
+    },
+    {
+      "slug": "ukpostcards",
+      "file": "data/archives/ukpostcards.json",
+      "title": "Historic Vintage Postcards of the United Kingdom (1890s\u20131970s)",
+      "shortTitle": "Vintage Postcards of the UK (1890s\u20131970s)",
+      "badge": "UKPC",
+      "city": "United Kingdom \u2014 London, Edinburgh, Glasgow, Manchester, Liverpool, Oxford, Cambridge, York, Brighton, Cardiff, Belfast & Cornwall",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcards_of_the_United_Kingdom",
+      "center": [
+        53.4,
+        -2.2
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 472,
+      "geolocatedCount": 270,
+      "uniqueLocationCount": 239,
+      "sizeBytes": 69578
+    },
+    {
+      "slug": "bnfgallica",
+      "file": "data/archives/bnfgallica.json",
+      "title": "Biblioth\u00e8que nationale de France (BnF / Gallica) \u2014 Historic Photography Archive (1850s\u20131950s)",
+      "shortTitle": "BnF Gallica Historic Photos (1850s\u20131950s)",
+      "badge": "BNF",
+      "city": "Paris, France & International \u2014 Paris Commune, Belle \u00c9poque, Agence Rol, Meurisse, Eug\u00e8ne Atget & Charles Marville",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_nationale_de_France",
+      "center": [
+        48.856,
+        2.352
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 910,
+      "geolocatedCount": 260,
+      "uniqueLocationCount": 215,
+      "sizeBytes": 73520
     }
   ]
 }

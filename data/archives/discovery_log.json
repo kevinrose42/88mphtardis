@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T04:51:00Z",
+  "updatedAt": "2026-12-03T05:45:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2346,6 +2346,113 @@
       "url": "https://servicios.usig.buenosaires.gob.ar/",
       "status": "rejected",
       "reason": "Regione Veneto (rv:1954gai, 1929igm, 1943raf) visually caught as yellow vector footprint grid lines on white rather than raster aerial photography; Buenos Aires USIG (fotografias_aereas_1940/1978/2004_caba_3857) visually caught with baked-in yellow street-name map overlays and 1965 returned HTTP 500 (no unlabelled aerial layer in WMS); Queensland TimeSeries/AerialOrtho_AllUsers required ~19s per single tile under mosaicRule=lockRasterIds, making live interactive loading unacceptable; Basel-Stadt only exposed 1995 vector floor-area layers; Friuli-Venezia Giulia, Grand Lyon, Estonia Maa-amet, Brussels UrbIS, Flanders, Hesse, Rennes, Wellington & Atlanta DPCD had no pre-2005 historical orthophoto layers; Saxony, Hamburg, Schleswig-Holstein, Brandenburg, Croatia, Edmonton, Waterloo & Fulton GA returned 404; Styria 400; Calgary & Taranaki 403; Finna.fi API 403; Tyrol & Vaud timed out; Waikato, Nantes, Slovenia & Bordeaux had DNS/connection failures; Commons Postcards of Czechia/Poland/Hungary had 82–90% overlap with existing Central Europe archives and Postcards of the US had modern 2023 photography + Detroit Publishing LOC overlaps."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Geospatial Information Authority of Japan (GSI) — Nationwide Historic Aerials (1945–1990)",
+      "slug": "gsijapanaerials",
+      "url": "https://maps.gsi.go.jp/",
+      "status": "added",
+      "geolocatedCount": 1441,
+      "uniqueLocationCount": 375,
+      "notes": "First Japanese historical aerial archive: six nationwide aerial cycles (1945–1950 Post-WWII US Army B&W, 1961–1969 Showa B&W, and 1974–1978, 1979–1983, 1984–1986, 1988–1990 color) via native-HTTPS GSI XYZ tiles across Tokyo, Kyoto, Osaka, Yokohama, Hiroshima, Kobe, Nagoya, Sapporo, Fukuoka, Sendai, Kanazawa, Nara, Nagasaki & Okinawa. 24/24 Chromium images verified in 0.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "City of Toronto Open Data — Historic Aerials of Toronto, Canada (1931–2003)",
+      "slug": "torontoaerials",
+      "url": "https://map.toronto.ca/torontomaps/",
+      "status": "added",
+      "geolocatedCount": 1295,
+      "uniqueLocationCount": 226,
+      "notes": "Seven citywide historical aerial cycles of Toronto (1931, 1939, 1954, 1965, 1978, 1999 15cm, and 2003 8cm) via native-HTTPS City of Toronto ArcGIS MapServer under Open Government Licence – Toronto. 24/24 Chromium images verified in 0.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Autonomous Province of Bolzano – South Tyrol — Historic Alpine Orthophotos (1982–2003)",
+      "slug": "southtyrolaerials",
+      "url": "https://geokatalog.buergernetz.bz.it/",
+      "status": "added",
+      "geolocatedCount": 1133,
+      "uniqueLocationCount": 239,
+      "notes": "Five Alpine historical orthophoto surveys across South Tyrol & the Dolomites (1982–1985 BW, 1989–1990 RGB, 1992–1997 BW, 1999 RGB, and 2003 BW) via native-HTTPS EPSG:3857 South Tyrol Open Data WMS (CC0) covering Bolzano, Merano, Bressanone, Brunico, Vipiteno, Val Gardena & Brenner Pass. 24/24 Chromium images verified in 6.2s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "City of Vienna (Stadt Wien Open Data) — Historic Aerials of Vienna, Austria (1938–1992)",
+      "slug": "viennaaerials",
+      "url": "https://www.wien.gv.at/stadtplan/",
+      "status": "added",
+      "geolocatedCount": 972,
+      "uniqueLocationCount": 239,
+      "notes": "Five citywide historical aerial surveys of Vienna (1938 pre-WWII, 1956 postwar, 1976, 1986, and 1992) via native-HTTPS Stadt Wien WMTS (CC BY 4.0) covering Innere Stadt, Stephansdom, Hofburg, Schönbrunn, Prater, Belvedere, Donauinsel, Döbling & Floridsdorf. 24/24 Chromium images verified in 1.7s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Minnesota Geospatial Information Office (MnGeo) — Statewide Historic Aerials (1938–2004)",
+      "slug": "minnesotaaerials",
+      "url": "https://www.mngeo.state.mn.us/chouse/wms/geo_image_server.html",
+      "status": "added",
+      "geolocatedCount": 970,
+      "uniqueLocationCount": 310,
+      "notes": "Six historical aerial surveys across Minnesota (1938 Lyon County B&W, 1991–1992 statewide USGS DOQ, 1997 & 2000 Twin Cities Metro B&W, 2003 statewide FSA color, and 2004 Metro color) via native-HTTPS MnGeo WMS (Public Domain). 24/24 Chromium images verified in 0.7s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "NSW Spatial Services (SIX Maps) — 1943 WWII Historic Aerial Survey of Sydney, Australia",
+      "slug": "sydney1943",
+      "url": "https://maps.six.nsw.gov.au/",
+      "status": "added",
+      "geolocatedCount": 453,
+      "uniqueLocationCount": 453,
+      "notes": "Iconic 1943 wartime B&W aerial photomosaic of Sydney Harbour and Greater Sydney (showing Bennelong Point pre-Opera House, WWII naval ships, Harbour Bridge, Circular Quay, Bondi, Manly, Balmain, Parramatta & Botany Bay) via native-HTTPS NSW SIX Maps cached tiles (CC BY 4.0). 24/24 Chromium images verified in 11.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Direção-Geral do Território (DGT) — 1995 Nationwide Historic Orthophotos of Portugal",
+      "slug": "portugal1995",
+      "url": "https://www.dgterritorio.gov.pt/dados-abertos",
+      "status": "added",
+      "geolocatedCount": 441,
+      "uniqueLocationCount": 441,
+      "notes": "First Portuguese archive: 1995 nationwide false-color historical orthophoto coverage of mainland Portugal (using clean Ortos1995-FalsaCor layer without Enquadramento grid overlay, fast 384px preview) across Lisbon, Porto, Coimbra, Faro, Braga, Guimarães, Évora, Aveiro, Sintra, Cascais, Setúbal & Algarve via native-HTTPS DGT Portugal WMS (CC BY 4.0). 24/24 Chromium images verified in 3.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Virginia Geographic Information Network (VGIN) — 2002 Statewide VBMP Historic Orthophotos",
+      "slug": "virginia2002",
+      "url": "https://vgin.vdem.virginia.gov/",
+      "status": "added",
+      "geolocatedCount": 384,
+      "uniqueLocationCount": 384,
+      "notes": "Inaugural 2002 statewide high-resolution color orthophoto survey of Virginia (VBMP 2002) across Richmond, Norfolk, Virginia Beach, Alexandria, Arlington, Charlottesville, Roanoke, Colonial Williamsburg, Yorktown & Shenandoah Valley via native-HTTPS VGIN cached tiles (Public Domain). 24/24 Chromium images verified in 4.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Historic Vintage Postcards of the United Kingdom (1890s–1970s)",
+      "slug": "ukpostcards",
+      "url": "https://commons.wikimedia.org/wiki/Category:Postcards_of_the_United_Kingdom",
+      "status": "added",
+      "geolocatedCount": 270,
+      "uniqueLocationCount": 239,
+      "notes": "Public-domain and open-license historical picture postcards strictly bounded to the UK & British Isles (London, Edinburgh, Glasgow, Manchester, Liverpool, Oxford, Cambridge, York, Brighton, Cardiff, Belfast, Cornwall & Scotland, 1860–1980) via Wikimedia Commons with 0 overlap against all 129,436 prior Commons PIDs. 24/24 Chromium images verified in 3.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Bibliothèque nationale de France (BnF / Gallica) — Historic Photography Archive (1850s–1950s)",
+      "slug": "bnfgallica",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_nationale_de_France",
+      "status": "added",
+      "geolocatedCount": 260,
+      "uniqueLocationCount": 215,
+      "notes": "Public-domain 19th- and early-20th-century archival photographs and glass-plate press negatives (1853–1945) from BnF / Gallica, Agence Rol, Agence de presse Meurisse, Eugène Atget, and Charles Marville via Wikimedia Commons with strict engraving/drawing/map/archaeological-plate filtering and 0 overlap against all 129,436 prior Commons PIDs. 24/24 Chromium images verified in 2.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 27 Rejected Global GIS, Aerial & Commons Candidates (Belo Horizonte BHMap, Andalusia 2001/1956, Flanders OMW/OMZ, Vienna /daten/geo, Zurich, Maryland iMAP, Halton ON, Cuyahoga/Maricopa/Indiana/Durham/Geneva, Auckland/Montevideo/Alameda/Hamilton/Paris ODS, Lisbon/Valencia/Rotterdam/Stockholm/Halifax/Sacramento/Orange CA/Ohio OGRIP/Bernalillo, GRAFCAN/Madrid/Pima/JeffCo, Postcards of Sweden)",
+      "url": "https://bhmap.pbh.gov.br/",
+      "status": "rejected",
+      "reason": "Belo Horizonte BHMap earliest raster orthophoto starts in 2007 (1918–1977 layers are urban-footprint/grid vectors); Andalusia ortofoto_2001 visually caught with baked-in magenta flight-date text overlays ('04/2003') and orto_1956 returned non-image errors for Granada/Cordoba; Flanders OMZ starts in 2009 while OMW WMS timed out and WMTS returned HTTP 400; Vienna /daten/geo only exposed REALNUT land-use vectors (actual aerials were added via maps.wien.gv.at/wmts); Zurich returned 401; Maryland iMAP & Halton ON returned 503; Cuyahoga, Maricopa, Indiana IGIC, Durham & Geneva exposed no public pre-2005 aerial services; Auckland, Montevideo, Alameda, Hamilton OH, Indiana maps & Paris ODS timed out; Lisbon, Valencia, Rotterdam, Stockholm, Halifax, Sacramento, Orange CA, Ohio OGRIP & Bernalillo NM failed DNS; Portugal ortos1958/2004, GRAFCAN, Madrid, Pima AZ & JeffCo CO returned 404; Commons Postcards of Sweden contained heavy modern 2019 photography noise in subcategories."
     }
   ]
 }

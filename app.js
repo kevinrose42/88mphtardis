@@ -216,6 +216,16 @@
     nysgisaerials: { label: "New York State ITS GIS — Statewide Historic Orthophotos of New York (1994–2004)", center: { lat: 42.65, lng: -75.60 }, zoom: 7 },
     francepostcards: { label: "Historic Vintage Postcards of France (1880s–1970s)", center: { lat: 46.85, lng: 2.35 }, zoom: 6 },
     belgiumpostcards: { label: "Historic Vintage Postcards of Belgium (1890s–1970s)", center: { lat: 50.65, lng: 4.45 }, zoom: 8 },
+    gsijapanaerials: { label: "Geospatial Information Authority of Japan (GSI) — Nationwide Historic Aerials (1945–1990)", center: { lat: 35.68, lng: 137.50 }, zoom: 6 },
+    viennaaerials: { label: "City of Vienna (Stadt Wien Open Data) — Historic Aerials of Vienna, Austria (1938–1992)", center: { lat: 48.208, lng: 16.374 }, zoom: 12 },
+    sydney1943: { label: "NSW Spatial Services (SIX Maps) — 1943 WWII Historic Aerial Survey of Sydney, Australia", center: { lat: -33.868, lng: 151.209 }, zoom: 12 },
+    portugal1995: { label: "Direção-Geral do Território (DGT) — 1995 Nationwide Historic Orthophotos of Portugal", center: { lat: 39.55, lng: -8.35 }, zoom: 7 },
+    torontoaerials: { label: "City of Toronto Open Data — Historic Aerials of Toronto, Canada (1931–2003)", center: { lat: 43.662, lng: -79.385 }, zoom: 12 },
+    southtyrolaerials: { label: "Autonomous Province of Bolzano – South Tyrol — Historic Alpine Orthophotos (1982–2003)", center: { lat: 46.63, lng: 11.42 }, zoom: 9 },
+    minnesotaaerials: { label: "Minnesota Geospatial Information Office (MnGeo) — Statewide Historic Aerials (1938–2004)", center: { lat: 45.25, lng: -93.80 }, zoom: 7 },
+    virginia2002: { label: "Virginia Geographic Information Network (VGIN) — 2002 Statewide VBMP Historic Orthophotos", center: { lat: 37.55, lng: -78.10 }, zoom: 7 },
+    ukpostcards: { label: "Historic Vintage Postcards of the United Kingdom (1890s–1970s)", center: { lat: 53.40, lng: -2.20 }, zoom: 6 },
+    bnfgallica: { label: "Bibliothèque nationale de France (BnF / Gallica) — Historic Photography Archive (1850s–1950s)", center: { lat: 48.856, lng: 2.352 }, zoom: 7 },
   };
 
   const PIN_COLORS = {
@@ -417,6 +427,16 @@
     nysgisaerials: { background: "#1c389e", borderColor: "#11246b", glyphColor: "#fff" },
     francepostcards: { background: "#432ba3", borderColor: "#2c1b6e", glyphColor: "#fff" },
     belgiumpostcards: { background: "#a35317", borderColor: "#6e370d", glyphColor: "#fff" },
+    gsijapanaerials: { background: "#a81938", borderColor: "#700f24", glyphColor: "#fff" },
+    viennaaerials: { background: "#b01c26", borderColor: "#751118", glyphColor: "#fff" },
+    sydney1943: { background: "#146e99", borderColor: "#0c4966", glyphColor: "#fff" },
+    portugal1995: { background: "#178249", borderColor: "#0e5730", glyphColor: "#fff" },
+    torontoaerials: { background: "#1754a3", borderColor: "#0e376e", glyphColor: "#fff" },
+    southtyrolaerials: { background: "#188071", borderColor: "#0f574c", glyphColor: "#fff" },
+    minnesotaaerials: { background: "#1f47a3", borderColor: "#142f6e", glyphColor: "#fff" },
+    virginia2002: { background: "#5326a3", borderColor: "#37186e", glyphColor: "#fff" },
+    ukpostcards: { background: "#a31f5c", borderColor: "#6e133d", glyphColor: "#fff" },
+    bnfgallica: { background: "#996617", borderColor: "#66430d", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -649,7 +669,17 @@
           this._col === "vermontaerials" ||
           this._col === "nysgisaerials" ||
           this._col === "francepostcards" ||
-          this._col === "belgiumpostcards") &&
+          this._col === "belgiumpostcards" ||
+          this._col === "gsijapanaerials" ||
+          this._col === "viennaaerials" ||
+          this._col === "sydney1943" ||
+          this._col === "portugal1995" ||
+          this._col === "torontoaerials" ||
+          this._col === "southtyrolaerials" ||
+          this._col === "minnesotaaerials" ||
+          this._col === "virginia2002" ||
+          this._col === "ukpostcards" ||
+          this._col === "bnfgallica") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -891,6 +921,16 @@
       case "nysgisaerials": return "New York State ITS GIS";
       case "francepostcards": return "Wikimedia Commons Vintage Postcards";
       case "belgiumpostcards": return "Wikimedia Commons Vintage Postcards";
+      case "gsijapanaerials": return "GSI Japan Open Maps";
+      case "viennaaerials": return "City of Vienna Open Data";
+      case "sydney1943": return "NSW Spatial Services SIX Maps";
+      case "portugal1995": return "DGT Portugal Open Data";
+      case "torontoaerials": return "City of Toronto Open Data";
+      case "southtyrolaerials": return "South Tyrol Geoportal";
+      case "minnesotaaerials": return "Minnesota MnGeo WMS";
+      case "virginia2002": return "Virginia VGIN Open GIS";
+      case "ukpostcards": return "Wikimedia Commons Vintage Postcards";
+      case "bnfgallica": return "BnF / Gallica (Wikimedia Commons)";
       default: return "Library Record";
     }
   }
@@ -1815,7 +1855,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202i");
+      const resp = await fetch("data/archives/manifest.json?v=20261202j");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1834,7 +1874,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202i`);
+            const r = await fetch(`${entry.file}?v=20261202j`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);
