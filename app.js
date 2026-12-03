@@ -206,6 +206,16 @@
     saopaulo2004: { label: "GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto (MDC 2004)", center: { lat: -23.56, lng: -46.64 }, zoom: 11 },
     lombardy1954: { label: "Regione Lombardia (Geoportale) — Historic Orthophotos of Lombardy (1954–2003)", center: { lat: 45.55, lng: 9.65 }, zoom: 9 },
     italypostcards: { label: "Historic Vintage Postcards of Italy (1860s–1970s)", center: { lat: 43.00, lng: 12.20 }, zoom: 6 },
+    vorarlbergaerials: { label: "Land Vorarlberg (VoGIS) — Historic Aerials of Vorarlberg, Austria (1930s–2001)", center: { lat: 47.34, lng: 9.78 }, zoom: 10 },
+    nrwaerials: { label: "Geobasis NRW — Historic Aerial Orthophotos of North Rhine-Westphalia, Germany (1951–2003)", center: { lat: 51.35, lng: 7.18 }, zoom: 9 },
+    emiliaaerials: { label: "Regione Emilia-Romagna — Historic Aerials of Emilia-Romagna (1936–1992)", center: { lat: 44.52, lng: 11.45 }, zoom: 9 },
+    ottawaaerials: { label: "City of Ottawa (GeoOttawa) — Historic Aerials of Ottawa, Canada (1928–2002)", center: { lat: 45.415, lng: -75.695 }, zoom: 12 },
+    bogotaaerials: { label: "IDECA Catastro Bogotá — Historic Orthophotos of Bogotá, Colombia (1998–2004)", center: { lat: 4.635, lng: -74.095 }, zoom: 12 },
+    bavariaaerials: { label: "Bavaria Open Data (LDBV) — Historic Orthophotos of Bavaria, Germany (2003–2004)", center: { lat: 48.28, lng: 11.65 }, zoom: 8 },
+    vermontaerials: { label: "Vermont Center for Geographic Information (VCGI) — Statewide Historic B&W Orthophotos (1974–2000)", center: { lat: 44.05, lng: -72.72 }, zoom: 8 },
+    nysgisaerials: { label: "New York State ITS GIS — Statewide Historic Orthophotos of New York (1994–2004)", center: { lat: 42.65, lng: -75.60 }, zoom: 7 },
+    francepostcards: { label: "Historic Vintage Postcards of France (1880s–1970s)", center: { lat: 46.85, lng: 2.35 }, zoom: 6 },
+    belgiumpostcards: { label: "Historic Vintage Postcards of Belgium (1890s–1970s)", center: { lat: 50.65, lng: 4.45 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -397,6 +407,16 @@
     saopaulo2004: { background: "#147a42", borderColor: "#0c522b", glyphColor: "#fff" },
     lombardy1954: { background: "#1a7f5b", borderColor: "#10543c", glyphColor: "#fff" },
     italypostcards: { background: "#96215c", borderColor: "#63133c", glyphColor: "#fff" },
+    vorarlbergaerials: { background: "#a61c2b", borderColor: "#70111b", glyphColor: "#fff" },
+    nrwaerials: { background: "#175496", borderColor: "#0e3766", glyphColor: "#fff" },
+    emiliaaerials: { background: "#a33c17", borderColor: "#6e270d", glyphColor: "#fff" },
+    ottawaaerials: { background: "#a11b3b", borderColor: "#6b1026", glyphColor: "#fff" },
+    bogotaaerials: { background: "#9e7510", borderColor: "#6b4f08", glyphColor: "#fff" },
+    bavariaaerials: { background: "#13749c", borderColor: "#0b4e6b", glyphColor: "#fff" },
+    vermontaerials: { background: "#177839", borderColor: "#0e5225", glyphColor: "#fff" },
+    nysgisaerials: { background: "#1c389e", borderColor: "#11246b", glyphColor: "#fff" },
+    francepostcards: { background: "#432ba3", borderColor: "#2c1b6e", glyphColor: "#fff" },
+    belgiumpostcards: { background: "#a35317", borderColor: "#6e370d", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -619,7 +639,17 @@
           this._col === "ohiolakeerie" ||
           this._col === "saopaulo2004" ||
           this._col === "lombardy1954" ||
-          this._col === "italypostcards") &&
+          this._col === "italypostcards" ||
+          this._col === "vorarlbergaerials" ||
+          this._col === "nrwaerials" ||
+          this._col === "emiliaaerials" ||
+          this._col === "ottawaaerials" ||
+          this._col === "bogotaaerials" ||
+          this._col === "bavariaaerials" ||
+          this._col === "vermontaerials" ||
+          this._col === "nysgisaerials" ||
+          this._col === "francepostcards" ||
+          this._col === "belgiumpostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -851,6 +881,16 @@
       case "saopaulo2004": return "GeoSampa (São Paulo)";
       case "lombardy1954": return "Regione Lombardia (Geoportale)";
       case "italypostcards": return "Wikimedia Commons Vintage Postcards";
+      case "vorarlbergaerials": return "Land Vorarlberg VoGIS";
+      case "nrwaerials": return "Geobasis NRW OpenGeodata";
+      case "emiliaaerials": return "Regione Emilia-Romagna Geoportale";
+      case "ottawaaerials": return "City of Ottawa (GeoOttawa)";
+      case "bogotaaerials": return "IDECA Catastro Bogotá";
+      case "bavariaaerials": return "Bavaria Open Data (LDBV)";
+      case "vermontaerials": return "Vermont VCGI Open Geodata";
+      case "nysgisaerials": return "New York State ITS GIS";
+      case "francepostcards": return "Wikimedia Commons Vintage Postcards";
+      case "belgiumpostcards": return "Wikimedia Commons Vintage Postcards";
       default: return "Library Record";
     }
   }
@@ -1775,7 +1815,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202h");
+      const resp = await fetch("data/archives/manifest.json?v=20261202i");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1794,7 +1834,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202h`);
+            const r = await fetch(`${entry.file}?v=20261202i`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

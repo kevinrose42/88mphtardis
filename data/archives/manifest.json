@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T03:28:20Z",
-  "totalGeolocated": 2116305,
-  "totalLocations": 1312978,
+  "generatedAt": "2026-12-03T04:43:45Z",
+  "totalGeolocated": 2124633,
+  "totalLocations": 1316783,
   "archives": [
     {
       "slug": "oldsf",
@@ -3368,6 +3368,186 @@
       "geolocatedCount": 435,
       "uniqueLocationCount": 409,
       "sizeBytes": 103090
+    },
+    {
+      "slug": "vorarlbergaerials",
+      "file": "data/archives/vorarlbergaerials.json",
+      "title": "Land Vorarlberg (VoGIS) \u2014 Historic Aerials of Vorarlberg, Austria (1930s\u20132001)",
+      "shortTitle": "Vorarlberg VoGIS Aerials (1930s\u20132001)",
+      "badge": "VOGI",
+      "city": "Vorarlberg, Austria \u2014 Bregenz, Dornbirn, Feldkirch, Bludenz, Lake Constance, Rhine Valley, Bregenzerwald & Montafon",
+      "sourceUrl": "https://atlas.vorarlberg.at/",
+      "center": [
+        47.34,
+        9.78
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1983,
+      "geolocatedCount": 1983,
+      "uniqueLocationCount": 336,
+      "sizeBytes": 577756
+    },
+    {
+      "slug": "nrwaerials",
+      "file": "data/archives/nrwaerials.json",
+      "title": "Geobasis NRW \u2014 Historic Aerial Orthophotos of North Rhine-Westphalia, Germany (1951\u20132003)",
+      "shortTitle": "Geobasis NRW Historic Aerials (1951\u20132003)",
+      "badge": "NRW",
+      "city": "North Rhine-Westphalia, Germany \u2014 Cologne, D\u00fcsseldorf, Dortmund, Essen, Duisburg, Bonn, M\u00fcnster, Aachen, Wuppertal & Bielefeld",
+      "sourceUrl": "https://www.opengeodata.nrw.de/",
+      "center": [
+        51.35,
+        7.18
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 946,
+      "geolocatedCount": 946,
+      "uniqueLocationCount": 371,
+      "sizeBytes": 299234
+    },
+    {
+      "slug": "emiliaaerials",
+      "file": "data/archives/emiliaaerials.json",
+      "title": "Regione Emilia-Romagna \u2014 Historic Aerials of Emilia-Romagna (1936\u20131992)",
+      "shortTitle": "Emilia-Romagna Historic Aerials (1936\u20131992)",
+      "badge": "RER",
+      "city": "Emilia-Romagna, Italy \u2014 Bologna, Parma, Modena, Reggio Emilia, Ferrara, Ravenna, Rimini, Piacenza & Adriatic Coast",
+      "sourceUrl": "https://geoportale.regione.emilia-romagna.it/",
+      "center": [
+        44.52,
+        11.45
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 655,
+      "geolocatedCount": 655,
+      "uniqueLocationCount": 295,
+      "sizeBytes": 218303
+    },
+    {
+      "slug": "ottawaaerials",
+      "file": "data/archives/ottawaaerials.json",
+      "title": "City of Ottawa (GeoOttawa) \u2014 Historic Aerials of Ottawa, Canada (1928\u20132002)",
+      "shortTitle": "Ottawa GeoOttawa Aerials (1928\u20132002)",
+      "badge": "OTT",
+      "city": "Ottawa, Ontario, Canada \u2014 Parliament Hill, ByWard Market, Rideau Canal, Glebe, Westboro, Rockcliffe Park, Nepean & Orl\u00e9ans",
+      "sourceUrl": "https://maps.ottawa.ca/geoottawa/",
+      "center": [
+        45.415,
+        -75.695
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 1230,
+      "geolocatedCount": 1230,
+      "uniqueLocationCount": 269,
+      "sizeBytes": 376599
+    },
+    {
+      "slug": "bogotaaerials",
+      "file": "data/archives/bogotaaerials.json",
+      "title": "IDECA Catastro Bogot\u00e1 \u2014 Historic Orthophotos of Bogot\u00e1, Colombia (1998\u20132004)",
+      "shortTitle": "Bogot\u00e1 IDECA Historic Aerials (1998\u20132004)",
+      "badge": "BOG",
+      "city": "Bogot\u00e1, Colombia \u2014 La Candelaria, Plaza de Bol\u00edvar, Chapinero, Teusaquillo, Usaqu\u00e9n, Suba, El Dorado & Kennedy",
+      "sourceUrl": "https://mapas.bogota.gov.co/",
+      "center": [
+        4.635,
+        -74.095
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 360,
+      "geolocatedCount": 360,
+      "uniqueLocationCount": 235,
+      "sizeBytes": 120349
+    },
+    {
+      "slug": "bavariaaerials",
+      "file": "data/archives/bavariaaerials.json",
+      "title": "Bavaria Open Data (LDBV) \u2014 Historic Orthophotos of Bavaria, Germany (2003\u20132004)",
+      "shortTitle": "Bavaria Open Data Aerials (2003\u20132004)",
+      "badge": "BYOD",
+      "city": "Bavaria, Germany \u2014 Munich, Augsburg, Regensburg, Passau, Ingolstadt, Landshut, Lake Starnberg, Chiemsee, Lindau & Bavarian Alps",
+      "sourceUrl": "https://geodaten.bayern.de/opengeodata/",
+      "center": [
+        48.28,
+        11.65
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 440,
+      "geolocatedCount": 440,
+      "uniqueLocationCount": 436,
+      "sizeBytes": 148823
+    },
+    {
+      "slug": "vermontaerials",
+      "file": "data/archives/vermontaerials.json",
+      "title": "Vermont Center for Geographic Information (VCGI) \u2014 Statewide Historic B&W Orthophotos (1974\u20132000)",
+      "shortTitle": "Vermont VCGI Historic Aerials (1974\u20132000)",
+      "badge": "VCGI",
+      "city": "Vermont, USA \u2014 Burlington, Montpelier, Rutland, Brattleboro, Bennington, Stowe, Middlebury, St. Albans & Lake Champlain",
+      "sourceUrl": "https://geodata.vermont.gov/",
+      "center": [
+        44.05,
+        -72.72
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 714,
+      "geolocatedCount": 714,
+      "uniqueLocationCount": 362,
+      "sizeBytes": 233159
+    },
+    {
+      "slug": "nysgisaerials",
+      "file": "data/archives/nysgisaerials.json",
+      "title": "New York State ITS GIS \u2014 Statewide Historic Orthophotos of New York (1994\u20132004)",
+      "shortTitle": "New York State Historic Aerials (1994\u20132004)",
+      "badge": "NYS",
+      "city": "New York State, USA \u2014 Buffalo, Niagara Falls, Rochester, Syracuse, Albany, Ithaca, Hudson Valley, Adirondacks, NYC & Long Island",
+      "sourceUrl": "https://gis.ny.gov/",
+      "center": [
+        42.65,
+        -75.6
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 744,
+      "geolocatedCount": 744,
+      "uniqueLocationCount": 348,
+      "sizeBytes": 226639
+    },
+    {
+      "slug": "francepostcards",
+      "file": "data/archives/francepostcards.json",
+      "title": "Historic Vintage Postcards of France (1880s\u20131970s)",
+      "shortTitle": "Vintage Postcards of France (1880s\u20131970s)",
+      "badge": "FRPC",
+      "city": "France \u2014 Paris, Lyon, Marseille, Bordeaux, Nice, Normandy, Brittany, Alsace, Loire Valley, Provence & French Alps",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcards_of_France",
+      "center": [
+        46.85,
+        2.35
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 1079,
+      "geolocatedCount": 448,
+      "uniqueLocationCount": 421,
+      "sizeBytes": 128372
+    },
+    {
+      "slug": "belgiumpostcards",
+      "file": "data/archives/belgiumpostcards.json",
+      "title": "Historic Vintage Postcards of Belgium (1890s\u20131970s)",
+      "shortTitle": "Vintage Postcards of Belgium (1890s\u20131970s)",
+      "badge": "BEPC",
+      "city": "Belgium \u2014 Brussels, Antwerp, Bruges, Ghent, Li\u00e8ge, Charleroi, Namur, Leuven, Ostend, Ypres, Spa & Dinant",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcards_of_Belgium",
+      "center": [
+        50.65,
+        4.45
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 901,
+      "geolocatedCount": 808,
+      "uniqueLocationCount": 732,
+      "sizeBytes": 191590
     }
   ]
 }

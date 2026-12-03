@@ -24734,6 +24734,1105 @@ def build_italypostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# Turn 26 (188–197): Global Historic Aerials (Austria, Germany NRW, Italy
+# Emilia-Romagna, Canada Ottawa, Colombia Bogotá, Australia Queensland,
+# USA Vermont & New York State) + Vintage Postcards of France & Belgium
+# ---------------------------------------------------------------------------
+
+# 188. Land Vorarlberg (VoGIS) — Historic Aerials of Vorarlberg, Austria (1930s–2001)
+VOGIS_WMS = "https://vogis.cnv.at/mapserver/mapserv?map=i_luftbilder_r_wms.map"
+VOGIS_SURVEYS = [
+    ("vo3x", "sw193x_25cm", "1930s", 1935, "1930s Historical B&W Orthophoto Survey (25cm)"),
+    ("vo5x", "sw195x_25cm", "1950s", 1955, "1950s Post-War B&W Orthophoto Survey (25cm)"),
+    ("vo6x", "sw196x_25cm", "1960s", 1965, "1960s Regional B&W Orthophoto Survey (25cm)"),
+    ("vo7x", "sw197x_25cm", "1970s", 1975, "1970s Regional B&W Orthophoto Survey (25cm)"),
+    ("vo8x", "pe198x_20cm", "1980s", 1985, "1980s Regional Color Orthophoto Survey (20cm)"),
+    ("vo9x", "pe199x_25cm", "1990s", 1995, "1990s Regional Color Orthophoto Survey (25cm)"),
+    ("vo01", "pef2001_25cm", "2001", 2001, "2001 Regional Color Orthophoto Survey (25cm)"),
+]
+_VOGIS_HUBS = [
+    (47.5031, 9.7471, "Bregenz & Lake Constance Harbor, Vorarlberg, Austria", 3),
+    (47.4125, 9.7417, "Dornbirn, Vorarlberg, Austria", 3),
+    (47.2380, 9.5980, "Feldkirch & Schattenburg, Vorarlberg, Austria", 2),
+    (47.1536, 9.8214, "Bludenz & Alpine Valleys, Vorarlberg, Austria", 2),
+    (47.4264, 9.6589, "Lustenau & Rhine Valley, Vorarlberg, Austria", 2),
+    (47.3636, 9.6875, "Hohenems, Vorarlberg, Austria", 2),
+    (47.4892, 9.6900, "Hard & Lake Constance Delta, Vorarlberg, Austria", 2),
+    (47.2692, 9.6442, "Rankweil, Vorarlberg, Austria", 2),
+    (47.3347, 9.6431, "Götzis, Vorarlberg, Austria", 2),
+    (47.4720, 9.7460, "Wolfurt & Lauterach, Vorarlberg, Austria", 1),
+    (47.0806, 9.9192, "Schruns & Montafon Valley, Vorarlberg, Austria", 2),
+    (47.2100, 10.1419, "Lech am Arlberg, Vorarlberg, Austria", 2),
+    (47.3853, 9.9014, "Bezau & Bregenzerwald, Vorarlberg, Austria", 2),
+    (47.4586, 9.9589, "Hittisau, Vorarlberg, Austria", 1),
+    (47.3586, 10.1844, "Riezlern & Kleinwalsertal, Vorarlberg, Austria", 1),
+    (47.1856, 9.7042, "Nenzing & Walgau, Vorarlberg, Austria", 1),
+]
+
+
+def build_vorarlbergaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[188/197] Building Land Vorarlberg (VoGIS) — Historic Aerials of Vorarlberg, Austria (1930s–2001)...", flush=True)
+    cache_file = (raw_cache / "vorarlbergaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_VOGIS_HUBS, half_lat=0.0046, step_mult=2.25, wms_order=False)
+        print(f"    [VoGIS] Built {len(cells):,} candidate Vorarlberg cells across {len(VOGIS_SURVEYS)} decades...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in VOGIS_SURVEYS:
+            def _chk_vo(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{VOGIS_WMS}&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.06, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_vo, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [VoGIS] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Land Vorarlberg VoGIS Open Data (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in VOGIS_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{VOGIS_WMS}&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=320&HEIGHT=320&FORMAT=image/jpeg",
+            "preview": f"{VOGIS_WMS}&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{VOGIS_WMS}&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://atlas.vorarlberg.at/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "vorarlbergaerials",
+        "title": "Land Vorarlberg (VoGIS) — Historic Aerials of Vorarlberg, Austria (1930s–2001)",
+        "shortTitle": "Vorarlberg VoGIS Aerials (1930s–2001)",
+        "badge": "VOGI",
+        "city": "Vorarlberg, Austria — Bregenz, Dornbirn, Feldkirch, Bludenz, Lake Constance, Rhine Valley, Bregenzerwald & Montafon",
+        "sourceUrl": "https://atlas.vorarlberg.at/",
+        "publisher": "Land Vorarlberg — Landesamt für Vermessung und Geoinformation (VoGIS)",
+        "rights": (
+            "Seven consecutive decades of historical aerial orthophotos across Vorarlberg, Austria (1930s, 1950s, 1960s, "
+            "1970s, 1980s, 1990s, and 2001), openly published via VoGIS WMS under CC BY 4.0."
+        ),
+        "center": [47.34, 9.78],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 189. Geobasis NRW — Historic Aerial Orthophotos of North Rhine-Westphalia, Germany (1951–2003)
+NRW_WMS = "https://www.wms.nrw.de/geobasis/wms_nw_hist_dop"
+NRW_SURVEYS = [
+    ("nw51", "nw_hist_dop_1951", "1951", 1951, "1951 Post-War B&W Historic Orthophoto (Geobasis NRW)"),
+    ("nw52", "nw_hist_dop_1952", "1952", 1952, "1952 Ruhr & Rhineland B&W Historic Orthophoto (Geobasis NRW)"),
+    ("nw57", "nw_hist_dop_1957", "1957", 1957, "1957 Rhineland B&W Historic Orthophoto (Geobasis NRW)"),
+    ("nw69", "nw_hist_dop_1969", "1969", 1969, "1969 B&W Historic Orthophoto (Geobasis NRW)"),
+    ("nw75", "nw_hist_dop_1975", "1975", 1975, "1975 Cologne & Rhineland B&W Historic Orthophoto (Geobasis NRW)"),
+    ("nw88", "nw_hist_dop_1988", "1988", 1988, "1988 B&W Historic Orthophoto (Geobasis NRW)"),
+    ("nw95", "nw_hist_dop_1995", "1995", 1995, "1995 Historic Orthophoto (Geobasis NRW)"),
+    ("nw98", "nw_hist_dop_1998", "1998", 1998, "1998 Rhineland Historic Orthophoto (Geobasis NRW)"),
+    ("nw02", "nw_hist_dop_2002", "2002", 2002, "2002 Ruhr & Lower Rhine Color Orthophoto (Geobasis NRW)"),
+    ("nw03", "nw_hist_dop_2003", "2003", 2003, "2003 Rhineland Color Orthophoto (Geobasis NRW)"),
+]
+_NRW_HUBS = [
+    (50.9413, 6.9583, "Cologne Cathedral & Rhine, NRW, Germany", 3),
+    (50.9352, 6.9120, "Cologne Ehrenfeld & Lindenthal, NRW, Germany", 1),
+    (51.2254, 6.7763, "Düsseldorf Altstadt & Rhine, NRW, Germany", 3),
+    (51.2170, 6.7520, "Düsseldorf MedienHafen & Oberkassel, NRW, Germany", 1),
+    (51.5136, 7.4653, "Dortmund City & Westfalenpark, NRW, Germany", 2),
+    (51.4556, 7.0116, "Essen City & Zollverein, NRW, Germany", 2),
+    (51.4344, 6.7623, "Duisburg Inner Harbor & Rhine-Ruhr, NRW, Germany", 2),
+    (51.4818, 7.2162, "Bochum, Ruhr Valley, NRW, Germany", 2),
+    (51.2562, 7.1508, "Wuppertal & Schwebebahn, NRW, Germany", 2),
+    (50.7353, 7.0998, "Bonn Historic Center & Rhine, NRW, Germany", 2),
+    (51.9607, 7.6261, "Münster Prinzipalmarkt, NRW, Germany", 2),
+    (50.7753, 6.0839, "Aachen Cathedral & Old Town, NRW, Germany", 2),
+    (52.0211, 8.5325, "Bielefeld & Sparrenburg, NRW, Germany", 2),
+    (51.5177, 7.0857, "Gelsenkirchen, Ruhr Valley, NRW, Germany", 1),
+    (51.3388, 6.5853, "Krefeld, Lower Rhine, NRW, Germany", 1),
+    (51.4963, 6.8638, "Oberhausen, Ruhr Valley, NRW, Germany", 1),
+    (51.1805, 6.4428, "Mönchengladbach, NRW, Germany", 1),
+    (51.3671, 7.4633, "Hagen, NRW, Germany", 1),
+    (51.0459, 7.0192, "Leverkusen, Rhineland, NRW, Germany", 1),
+    (51.1652, 7.0671, "Solingen, Bergisches Land, NRW, Germany", 1),
+    (51.7189, 8.7575, "Paderborn, NRW, Germany", 1),
+]
+
+
+def build_nrwaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[189/197] Building Geobasis NRW — Historic Aerial Orthophotos of North Rhine-Westphalia (1951–2003)...", flush=True)
+    cache_file = (raw_cache / "nrwaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_NRW_HUBS, half_lat=0.0054, step_mult=2.25, wms_order=False)
+        print(f"    [NRW] Built {len(cells):,} candidate NRW cells across {len(NRW_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in NRW_SURVEYS:
+            def _chk_nrw(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{NRW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.03, max_black=0.03, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_nrw, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [NRW] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Bezirksregierung Köln / Geobasis NRW (dl-de/zero-2-0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in NRW_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{NRW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=320&HEIGHT=320&FORMAT=image/jpeg",
+            "preview": f"{NRW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{NRW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://www.opengeodata.nrw.de/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nrwaerials",
+        "title": "Geobasis NRW — Historic Aerial Orthophotos of North Rhine-Westphalia, Germany (1951–2003)",
+        "shortTitle": "Geobasis NRW Historic Aerials (1951–2003)",
+        "badge": "NRW",
+        "city": "North Rhine-Westphalia, Germany — Cologne, Düsseldorf, Dortmund, Essen, Duisburg, Bonn, Münster, Aachen, Wuppertal & Bielefeld",
+        "sourceUrl": "https://www.opengeodata.nrw.de/",
+        "publisher": "Bezirksregierung Köln — Geobasis NRW (OpenGeodata.NRW)",
+        "rights": (
+            "Ten multi-decade historical aerial orthophoto surveys across North Rhine-Westphalia (1951–2003), "
+            "openly released under Data Licence Germany – Zero – Version 2.0 (dl-de/zero-2-0) via Geobasis NRW WMS."
+        ),
+        "center": [51.35, 7.18],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 190. Regione Emilia-Romagna — Historic Aerials of Emilia-Romagna, Italy (1936–1992)
+EMILIA_BASE = "https://servizigis.regione.emilia-romagna.it/arcgis/rest/services/public"
+EMILIA_SURVEYS = [
+    ("er36", "Volo_IGM_1936", "1936", 1936, "1936 Interwar IGM B&W Historic Aerial Survey"),
+    ("er43", "VoloCostaRAF", "1943–1945", 1943, "1943–1945 WWII Royal Air Force Adriatic Coast B&W Aerial Survey"),
+    ("er54", "VoloGAI1954", "1954", 1954, "1954 Volo GAI (Gruppo Aereo Italiano) Regional B&W Aerial Survey"),
+    ("er76", "RER_1976_78", "1976–1978", 1977, "1976–1978 Regione Emilia-Romagna Color Orthophoto Survey"),
+    ("er82", "VoloCosta1982", "1982", 1982, "1982 Adriatic Coast Color Aerial Survey"),
+    ("er92", "VoloCosta1992", "1992", 1992, "1992 Adriatic Coast Color Aerial Survey"),
+]
+_EMILIA_HUBS = [
+    (44.4949, 11.3426, "Bologna Piazza Maggiore & Two Towers, Emilia-Romagna, Italy", 3),
+    (44.5080, 11.3450, "Bologna Stazione & Navile, Emilia-Romagna, Italy", 1),
+    (44.8015, 10.3279, "Parma Historic Center & Palazzo della Pilotta, Italy", 2),
+    (44.6471, 10.9252, "Modena & Ghirlandina, Emilia-Romagna, Italy", 2),
+    (44.6989, 10.6297, "Reggio Emilia, Emilia-Romagna, Italy", 2),
+    (44.8381, 11.6198, "Ferrara Castello Estense, Emilia-Romagna, Italy", 2),
+    (44.4184, 12.2035, "Ravenna Historic Center & Canal Port, Italy", 2),
+    (44.4795, 12.2830, "Marina di Ravenna & Adriatic Coast, Italy", 1),
+    (44.0600, 12.5680, "Rimini Historic Center & Adriatic Coast, Italy", 2),
+    (45.0526, 9.6930, "Piacenza & Po River Crossing, Italy", 2),
+    (44.2227, 12.0407, "Forlì, Emilia-Romagna, Italy", 1),
+    (44.1396, 12.2464, "Cesena, Emilia-Romagna, Italy", 1),
+    (44.3559, 11.7141, "Imola, Emilia-Romagna, Italy", 1),
+    (44.2856, 11.8832, "Faenza, Emilia-Romagna, Italy", 1),
+    (44.7842, 10.8836, "Carpi, Emilia-Romagna, Italy", 1),
+    (44.0005, 12.6560, "Riccione Adriatic Coast, Emilia-Romagna, Italy", 1),
+    (43.9636, 12.7420, "Cattolica Adriatic Coast, Emilia-Romagna, Italy", 1),
+    (44.2605, 12.3485, "Cervia & Milano Marittima, Emilia-Romagna, Italy", 1),
+    (44.1994, 12.4044, "Cesenatico Canal Harbor, Emilia-Romagna, Italy", 1),
+    (44.6945, 12.1830, "Comacchio Lagoon & Po Delta, Italy", 1),
+]
+
+
+def build_emiliaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[190/197] Building Regione Emilia-Romagna — Historic Aerials of Emilia-Romagna (1936–1992)...", flush=True)
+    cache_file = (raw_cache / "emiliaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_EMILIA_HUBS, half_lat=0.0055, step_mult=2.25, wms_order=False)
+        print(f"    [Emilia-Romagna] Built {len(cells):,} candidate cells across {len(EMILIA_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in EMILIA_SURVEYS:
+            srv = f"{EMILIA_BASE}/{svc}/ImageServer"
+
+            def _chk_er(c, _srv=srv, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = f"{_srv}/exportImage?bbox={bb}&bboxSR=4326&imageSR=4326&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.02, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_er, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Emilia-Romagna] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Regione Emilia-Romagna Geoportale (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in EMILIA_SURVEYS:
+        srv = f"{EMILIA_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=1100,1100&format=jpg&f=image",
+            "page": "https://geoportale.regione.emilia-romagna.it/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "emiliaaerials",
+        "title": "Regione Emilia-Romagna — Historic Aerials of Emilia-Romagna (1936–1992)",
+        "shortTitle": "Emilia-Romagna Historic Aerials (1936–1992)",
+        "badge": "RER",
+        "city": "Emilia-Romagna, Italy — Bologna, Parma, Modena, Reggio Emilia, Ferrara, Ravenna, Rimini, Piacenza & Adriatic Coast",
+        "sourceUrl": "https://geoportale.regione.emilia-romagna.it/",
+        "publisher": "Regione Emilia-Romagna — Servizio Geologico, Sismico e dei Suoli / Geoportale",
+        "rights": (
+            "Six historical aerial surveys of Emilia-Romagna including 1936 IGM, 1943–1945 WWII RAF Adriatic Coast, "
+            "1954 Volo GAI, 1976–1978 regional color orthophotos, and 1982/1992 coastal flights (CC BY 4.0)."
+        ),
+        "center": [44.52, 11.45],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 191. City of Ottawa (GeoOttawa) — Historic Aerials of Ottawa, Canada (1928–2002)
+OTTAWA_BASE = "https://maps.ottawa.ca/arcgis/rest/services"
+OTTAWA_SURVEYS = [
+    ("ot28", "Basemap_Imagery_1928", "1928", 1928, "1928 Interwar B&W Aerial Survey (City of Ottawa)"),
+    ("ot58", "Basemap_Imagery_1958", "1958", 1958, "1958 Mid-Century B&W Aerial Survey (City of Ottawa)"),
+    ("ot65", "Basemap_Imagery_1965", "1965", 1965, "1965 Centennial-Era B&W Aerial Survey (City of Ottawa)"),
+    ("ot76", "Basemap_Imagery_1976", "1976", 1976, "1976 Historic Color Aerial Survey (City of Ottawa)"),
+    ("ot91", "Basemap_Imagery_1991", "1991", 1991, "1991 B&W Aerial Orthophoto Survey (City of Ottawa)"),
+    ("ot99", "Basemap_Imagery_1999", "1999", 1999, "1999 Historic Color Orthophoto Survey (City of Ottawa)"),
+    ("ot02", "Basemap_Imagery_2002", "2002", 2002, "2002 High-Resolution Color Orthophoto Survey (City of Ottawa)"),
+]
+_OTTAWA_HUBS = [
+    (45.4236, -75.7009, "Parliament Hill & Downtown Ottawa, ON, Canada", 3),
+    (45.4290, -75.6900, "ByWard Market & Lowertown, Ottawa, ON, Canada", 2),
+    (45.4025, -75.6895, "Glebe & Rideau Canal, Ottawa, ON, Canada", 2),
+    (45.3940, -75.7510, "Westboro & Ottawa River, Ottawa, ON, Canada", 2),
+    (45.4480, -75.6760, "Rockcliffe Park & New Edinburgh, Ottawa, ON, Canada", 2),
+    (45.4230, -75.6780, "Sandy Hill & University of Ottawa, ON, Canada", 1),
+    (45.4040, -75.7290, "Hintonburg & Tunney's Pasture, Ottawa, ON, Canada", 2),
+    (45.3830, -75.6670, "Alta Vista & Billings Bridge, Ottawa, ON, Canada", 2),
+    (45.3670, -75.6960, "Mooney's Bay & Hog's Back, Ottawa, ON, Canada", 2),
+    (45.3650, -75.7980, "Britannia Bay & Nepean, Ottawa, ON, Canada", 2),
+    (45.3230, -75.8990, "Kanata, Ottawa, ON, Canada", 1),
+    (45.4765, -75.5120, "Orléans, Ottawa, ON, Canada", 1),
+    (45.4420, -75.6100, "Gloucester & Beacon Hill, Ottawa, ON, Canada", 2),
+    (45.3225, -75.6692, "Ottawa International Airport & Uplands, ON, Canada", 1),
+]
+
+
+def _ottawa_tile_cells() -> list[tuple[str, float, float, str, str]]:
+    """Generate unique Level-7 GeoOttawa cached tile centers (row/col) around Ottawa hubs."""
+    ox, oy = -20037508.342787, 20037508.342787
+    tile_span = 2.388657133974685 * 256.0  # Level 7 (~611.5m per 256px tile)
+    seen_rc = set()
+    cells = []
+    for h_idx, (hlat, hlng, place, rad) in enumerate(_OTTAWA_HUBS):
+        px = hlng * 20037508.342789244 / 180.0
+        py = math.log(math.tan((90.0 + hlat) * math.pi / 360.0)) * 20037508.342789244 / math.pi
+        c0 = int((px - ox) / tile_span)
+        r0 = int((oy - py) / tile_span)
+        for dr in range(-rad, rad + 1):
+            for dc in range(-rad, rad + 1):
+                if rad >= 3 and (dr * dr + dc * dc) > (rad * rad + 2):
+                    continue
+                rr, cc = r0 + dr, c0 + dc
+                if (rr, cc) in seen_rc:
+                    continue
+                seen_rc.add((rr, cc))
+                cx = ox + (cc + 0.5) * tile_span
+                cy = oy - (rr + 0.5) * tile_span
+                lng = round(cx * 180.0 / 20037508.342789244, 5)
+                lat = round(math.degrees(2.0 * math.atan(math.exp(cy * math.pi / 20037508.342789244)) - math.pi / 2.0), 5)
+                cells.append((f"r{rr}_c{cc}", lat, lng, place, f"{rr}/{cc}"))
+    return cells
+
+
+def build_ottawaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[191/197] Building City of Ottawa (GeoOttawa) — Historic Aerials of Ottawa, Canada (1928–2002)...", flush=True)
+    cache_file = (raw_cache / "ottawaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _ottawa_tile_cells()
+        print(f"    [Ottawa] Built {len(cells):,} candidate Level-7 tile cells across {len(OTTAWA_SURVEYS)} historical years...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in OTTAWA_SURVEYS:
+            def _chk_ot(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                u = f"{OTTAWA_BASE}/{_svc}/MapServer/tile/7/{rc}"
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=16.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_ot, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Ottawa] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Open Government Licence – City of Ottawa (GeoOttawa)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in OTTAWA_SURVEYS:
+        tile_url = f"{OTTAWA_BASE}/{svc}/MapServer/tile/7/{{v0}}"
+        url_rules[rkey] = {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://maps.ottawa.ca/geoottawa/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ottawaaerials",
+        "title": "City of Ottawa (GeoOttawa) — Historic Aerials of Ottawa, Canada (1928–2002)",
+        "shortTitle": "Ottawa GeoOttawa Aerials (1928–2002)",
+        "badge": "OTT",
+        "city": "Ottawa, Ontario, Canada — Parliament Hill, ByWard Market, Rideau Canal, Glebe, Westboro, Rockcliffe Park, Nepean & Orléans",
+        "sourceUrl": "https://maps.ottawa.ca/geoottawa/",
+        "publisher": "City of Ottawa — GeoOttawa Open Data",
+        "rights": (
+            "Seven historical aerial photography cycles of Canada's national capital (1928, 1958, 1965, 1976, 1991, 1999, "
+            "and 2002), openly published via City of Ottawa GeoOttawa MapServer under the Open Government Licence – City of Ottawa."
+        ),
+        "center": [45.415, -75.695],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 192. IDECA Catastro Bogotá — Historic Orthophotos of Bogotá, Colombia (1998–2004)
+BOGOTA_BASE = "https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services/imagenes"
+BOGOTA_SURVEYS = [
+    ("bg98", "Ortho1998", "1998", 1998, "1998 Citywide B&W Historic Orthophoto (IDECA Bogotá)"),
+    ("bg04", "Ortho2004", "2004", 2004, "2004 Citywide Color Historic Orthophoto (IDECA Bogotá)"),
+]
+_BOGOTA_HUBS = [
+    (4.5981, -74.0760, "La Candelaria & Plaza de Bolívar, Bogotá, Colombia", 3),
+    (4.6097, -74.0690, "Santa Fe & Centro Internacional, Bogotá, Colombia", 2),
+    (4.6486, -74.0630, "Chapinero & Zona G, Bogotá, Colombia", 3),
+    (4.6360, -74.0760, "Teusaquillo & Parkway, Bogotá, Colombia", 2),
+    (4.6580, -74.0935, "Parque Simón Bolívar & Salitre, Bogotá, Colombia", 2),
+    (4.6950, -74.0320, "Usaquén & Unicentro, Bogotá, Colombia", 2),
+    (4.6690, -74.0730, "Barrios Unidos, Bogotá, Colombia", 2),
+    (4.7410, -74.0840, "Suba, Bogotá, Colombia", 2),
+    (4.7016, -74.1469, "El Dorado Airport & Engativá, Bogotá, Colombia", 2),
+    (4.6780, -74.1410, "Fontibón, Bogotá, Colombia", 2),
+    (4.6280, -74.1490, "Kennedy & Ciudad Techo, Bogotá, Colombia", 2),
+    (4.6160, -74.1110, "Puente Aranda, Bogotá, Colombia", 2),
+    (4.5880, -74.1010, "Restrepo & Antonio Nariño, Bogotá, Colombia", 2),
+    (4.6070, -74.0880, "Los Mártires & Estación de la Sabana, Bogotá, Colombia", 1),
+    (4.5650, -74.1140, "Rafael Uribe Uribe, Bogotá, Colombia", 1),
+    (4.5670, -74.0820, "San Cristóbal, Bogotá, Colombia", 1),
+    (4.5740, -74.1350, "Tunjuelito & Parque El Tunal, Bogotá, Colombia", 1),
+    (4.6180, -74.1850, "Bosa, Bogotá, Colombia", 1),
+]
+
+
+def build_bogotaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[192/197] Building IDECA Catastro Bogotá — Historic Orthophotos of Bogotá, Colombia (1998–2004)...", flush=True)
+    cache_file = (raw_cache / "bogotaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_BOGOTA_HUBS, half_lat=0.0052, step_mult=2.20, wms_order=False)
+        print(f"    [Bogotá] Built {len(cells):,} candidate Bogotá cells across {len(BOGOTA_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in BOGOTA_SURVEYS:
+            srv = f"{BOGOTA_BASE}/{svc}/MapServer"
+
+            def _chk_bg(c, _srv=srv, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = f"{_srv}/export?bbox={bb}&bboxSR=4326&imageSR=4326&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.05, min_std=16.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_bg, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Bogotá] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Infraestructura de Datos Espaciales de Bogotá (IDECA)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in BOGOTA_SURVEYS:
+        srv = f"{BOGOTA_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=1100,1100&format=jpg&f=image",
+            "page": "https://mapas.bogota.gov.co/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bogotaaerials",
+        "title": "IDECA Catastro Bogotá — Historic Orthophotos of Bogotá, Colombia (1998–2004)",
+        "shortTitle": "Bogotá IDECA Historic Aerials (1998–2004)",
+        "badge": "BOG",
+        "city": "Bogotá, Colombia — La Candelaria, Plaza de Bolívar, Chapinero, Teusaquillo, Usaquén, Suba, El Dorado & Kennedy",
+        "sourceUrl": "https://mapas.bogota.gov.co/",
+        "publisher": "Unidad Administrativa Especial de Catastro Distrital (UAECD) / IDECA Bogotá",
+        "rights": (
+            "Citywide 1998 B&W and 2004 color historical orthophoto surveys of Bogotá D.C., Colombia, openly published "
+            "by Catastro Bogotá / IDECA (Infraestructura de Datos Espaciales para el Distrito Capital)."
+        ),
+        "center": [4.635, -74.095],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 193. Bayerische Vermessungsverwaltung (Bavaria Open Data) — Historic Orthophotos of Bavaria (2003–2004)
+BAVARIA_WMS = "https://geoservices.bayern.de/od/wms/histdop/v1/histdop"
+BAVARIA_SURVEYS = [
+    ("by03", "by_dop_2003_h", "2003", 2003, "2003 Bavarian Historic Orthophoto Survey (BY Open Data)"),
+    ("by04", "by_dop_2004_h", "2004", 2004, "2004 Bavarian Historic Orthophoto Survey (BY Open Data)"),
+]
+_BAVARIA_HUBS = [
+    (48.1372, 11.5755, "Munich Marienplatz & Residenz, Bavaria, Germany", 3),
+    (48.1583, 11.5033, "Munich Nymphenburg & Olympiapark, Bavaria, Germany", 2),
+    (48.1200, 11.6150, "Munich Haidhausen & Isar Valley, Bavaria, Germany", 2),
+    (48.3705, 10.8978, "Augsburg Historic Center & Fuggerei, Bavaria, Germany", 3),
+    (49.0195, 12.0956, "Regensburg Old Town & Stone Bridge, Bavaria, Germany", 3),
+    (48.5748, 13.4609, "Passau Three Rivers Confluence, Bavaria, Germany", 2),
+    (48.7665, 11.4258, "Ingolstadt & Danube, Bavaria, Germany", 2),
+    (48.5372, 12.1522, "Landshut & Trausnitz Castle, Bavaria, Germany", 2),
+    (48.4028, 11.7489, "Freising & Domberg, Bavaria, Germany", 2),
+    (48.2599, 11.4342, "Dachau, Upper Bavaria, Germany", 1),
+    (47.9972, 11.3404, "Starnberg & Lake Starnberg, Bavaria, Germany", 2),
+    (47.8561, 12.1289, "Rosenheim & Inn Valley, Bavaria, Germany", 2),
+    (47.4917, 11.0955, "Garmisch-Partenkirchen & Bavarian Alps, Germany", 2),
+    (47.7267, 10.3168, "Kempten (Allgäu), Bavaria, Germany", 2),
+    (47.5461, 9.6843, "Lindau Island & Lake Constance, Bavaria, Germany", 2),
+    (47.8571, 12.3611, "Prien am Chiemsee & Herrenchiemsee, Bavaria, Germany", 2),
+    (47.6302, 13.0017, "Berchtesgaden & Königssee Alps, Bavaria, Germany", 1),
+    (48.8813, 12.5739, "Straubing & Danube Plain, Bavaria, Germany", 2),
+    (48.8364, 12.9612, "Deggendorf & Bavarian Forest, Germany", 1),
+    (47.8683, 12.6431, "Traunstein, Chiemgau, Bavaria, Germany", 1),
+    (47.5696, 10.7004, "Füssen & Neuschwanstein Valley, Bavaria, Germany", 2),
+    (48.0480, 10.8710, "Landsberg am Lech, Bavaria, Germany", 1),
+]
+
+
+def build_bavariaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[193/197] Building Bavaria Open Data (LDBV) — Historic Orthophotos of Bavaria (2003–2004)...", flush=True)
+    cache_file = (raw_cache / "bavariaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_BAVARIA_HUBS, half_lat=0.0052, step_mult=2.25, wms_order=False)
+        print(f"    [Bavaria] Built {len(cells):,} candidate Bavaria cells across {len(BAVARIA_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in BAVARIA_SURVEYS:
+            def _chk_by(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{BAVARIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_by, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Bavaria] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Bayerische Vermessungsverwaltung (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 512, 512, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in BAVARIA_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{BAVARIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{BAVARIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg",
+            "full": f"{BAVARIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:4326&BBOX={{v0}}&WIDTH=800&HEIGHT=800&FORMAT=image/jpeg",
+            "page": "https://geodaten.bayern.de/opengeodata/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bavariaaerials",
+        "title": "Bavaria Open Data (LDBV) — Historic Orthophotos of Bavaria, Germany (2003–2004)",
+        "shortTitle": "Bavaria Open Data Aerials (2003–2004)",
+        "badge": "BYOD",
+        "city": "Bavaria, Germany — Munich, Augsburg, Regensburg, Passau, Ingolstadt, Landshut, Lake Starnberg, Chiemsee, Lindau & Bavarian Alps",
+        "sourceUrl": "https://geodaten.bayern.de/opengeodata/",
+        "publisher": "Bayerische Vermessungsverwaltung (Landesamt für Digitalisierung, Breitband und Vermessung — LDBV)",
+        "rights": (
+            "Historical 2003 and 2004 high-resolution digital orthophoto surveys of Bavaria, Germany, openly published "
+            "by Bayerische Vermessungsverwaltung via OpenGeodata WMS under CC BY 4.0."
+        ),
+        "center": [48.28, 11.65],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 194. Vermont Center for Geographic Information (VCGI) — Statewide Historic B&W Orthophotos (1974–2000)
+VCGI_BASE = "https://maps.vcgi.vermont.gov/arcgis/rest/services/EGC_services"
+VCGI_SURVEYS = [
+    ("vt74", "IMG_VCGI_BW1974_1992_SP_NOCACHE", "1974–1992", 1983, "1974–1992 Statewide B&W Historic Orthophoto Survey (VCGI)"),
+    ("vt94", "IMG_VCGI_BW1994_2000_SP_NOCACHE", "1994–2000", 1997, "1994–2000 Statewide B&W Historic Orthophoto Survey (VCGI)"),
+]
+_VCGI_HUBS = [
+    (44.4759, -73.2121, "Burlington & Lake Champlain Waterfront, VT", 3),
+    (44.4669, -73.1709, "South Burlington & Airport, VT", 2),
+    (44.4914, -73.1857, "Winooski & Colchester, VT", 1),
+    (44.2601, -72.5754, "Montpelier State House & Winooski River, VT", 2),
+    (44.1970, -72.5020, "Barre & Granite Quarries, VT", 2),
+    (43.6106, -72.9726, "Rutland, VT", 2),
+    (42.8509, -72.5579, "Brattleboro & Connecticut River, VT", 2),
+    (42.8781, -73.1968, "Bennington & Monument, VT", 2),
+    (44.4654, -72.6874, "Stowe & Mount Mansfield Valley, VT", 2),
+    (44.0153, -73.1673, "Middlebury & Otter Creek, VT", 2),
+    (44.8109, -73.0832, "St. Albans, VT", 2),
+    (43.6242, -72.5184, "Woodstock, VT", 1),
+    (44.4192, -72.0151, "St. Johnsbury, Northeast Kingdom, VT", 2),
+    (44.9364, -72.2051, "Newport & Lake Memphremagog, VT", 1),
+    (43.6489, -72.3193, "White River Junction & Hartford, VT", 1),
+    (43.1637, -73.0723, "Manchester, VT", 1),
+    (44.3806, -73.2276, "Shelburne & Shelburne Farms, VT", 1),
+    (44.1678, -73.2529, "Vergennes, VT", 1),
+    (44.3378, -72.7562, "Waterbury, VT", 1),
+    (43.1334, -72.4437, "Bellows Falls, VT", 1),
+    (43.9248, -72.6657, "Randolph, VT", 1),
+    (44.6462, -73.3037, "South Hero & Lake Champlain Islands, VT", 1),
+]
+
+
+def build_vermontaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[194/197] Building Vermont VCGI — Statewide Historic B&W Orthophotos (1974–2000)...", flush=True)
+    cache_file = (raw_cache / "vermontaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_VCGI_HUBS, half_lat=0.0055, step_mult=2.25, wms_order=False)
+        print(f"    [Vermont] Built {len(cells):,} candidate Vermont cells across {len(VCGI_SURVEYS)} statewide surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in VCGI_SURVEYS:
+            srv = f"{VCGI_BASE}/{svc}/ImageServer"
+
+            def _chk_vt(c, _srv=srv, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = f"{_srv}/exportImage?bbox={bb}&bboxSR=4326&imageSR=4326&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=15.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_vt, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Vermont] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Vermont Center for Geographic Information (Public Domain)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in VCGI_SURVEYS:
+        srv = f"{VCGI_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=1100,1100&format=jpg&f=image",
+            "page": "https://geodata.vermont.gov/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "vermontaerials",
+        "title": "Vermont Center for Geographic Information (VCGI) — Statewide Historic B&W Orthophotos (1974–2000)",
+        "shortTitle": "Vermont VCGI Historic Aerials (1974–2000)",
+        "badge": "VCGI",
+        "city": "Vermont, USA — Burlington, Montpelier, Rutland, Brattleboro, Bennington, Stowe, Middlebury, St. Albans & Lake Champlain",
+        "sourceUrl": "https://geodata.vermont.gov/",
+        "publisher": "Vermont Center for Geographic Information (VCGI) — Vermont Agency of Digital Services",
+        "rights": (
+            "Two statewide historical B&W orthophoto series across Vermont (1974–1992 and 1994–2000), openly published "
+            "as public-domain state GIS imagery via VCGI ImageServer."
+        ),
+        "center": [44.05, -72.72],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 195. New York State ITS GIS — Statewide Historic Orthophotos of New York (1994–2004)
+NYS_BASE = "https://orthos.its.ny.gov/arcgis/rest/services/wms"
+NYS_SURVEYS = [
+    ("ny94", "napp", "1994–1999", 1996, "1994–1999 USGS NAPP Statewide Color-Infrared Aerial Survey"),
+    ("ny00", "2000", "2000", 2000, "2000 NYS Digital Orthoimagery Program Survey"),
+    ("ny01", "2001", "2001", 2001, "2001 NYS Digital Orthoimagery Program Survey"),
+    ("ny02", "2002", "2002", 2002, "2002 NYS Digital Orthoimagery Program Survey"),
+    ("ny03", "2003", "2003", 2003, "2003 NYS Digital Orthoimagery Program Survey"),
+    ("ny04", "2004", "2004", 2004, "2004 NYS Digital Orthoimagery Program Survey"),
+]
+_NYS_HUBS = [
+    (42.8864, -78.8784, "Buffalo & Erie Basin, NY", 2),
+    (43.0828, -79.0742, "Niagara Falls & Gorge, NY", 2),
+    (43.1566, -77.6088, "Rochester & Genesee River, NY", 2),
+    (43.0481, -76.1474, "Syracuse & Onondaga Lake, NY", 2),
+    (42.6526, -73.7562, "Albany & Hudson River, NY", 2),
+    (42.7284, -73.6918, "Troy, NY", 1),
+    (42.8142, -73.9396, "Schenectady, NY", 1),
+    (43.0831, -73.7846, "Saratoga Springs, NY", 1),
+    (42.4440, -76.5019, "Ithaca & Cayuga Lake, NY", 2),
+    (42.0987, -75.9180, "Binghamton, NY", 1),
+    (43.1009, -75.2327, "Utica & Mohawk Valley, NY", 1),
+    (43.9748, -75.9108, "Watertown, NY", 1),
+    (44.2795, -73.9799, "Lake Placid & Adirondacks, NY", 1),
+    (43.4262, -73.7123, "Lake George & Glens Falls, NY", 1),
+    (41.7004, -73.9210, "Poughkeepsie & Hudson Valley, NY", 1),
+    (41.9270, -73.9974, "Kingston, NY", 1),
+    (41.3915, -73.9560, "West Point & Hudson Highlands, NY", 1),
+    (41.0340, -73.7629, "White Plains, Westchester, NY", 1),
+    (40.9312, -73.8987, "Yonkers, NY", 1),
+    (40.7128, -74.0060, "Lower Manhattan & New York Harbor, NY", 2),
+    (40.6782, -73.9442, "Brooklyn, NY", 1),
+    (40.7580, -73.8458, "Flushing Meadows & Queens, NY", 1),
+    (40.7062, -73.6187, "Hempstead & Nassau County, Long Island, NY", 2),
+    (40.9170, -72.6620, "Riverhead & Long Island North Fork, NY", 1),
+    (41.0359, -71.9545, "Montauk Point, Long Island, NY", 1),
+    (42.7006, -74.9243, "Cooperstown & Otsego Lake, NY", 1),
+]
+
+
+def build_nysgisaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[195/197] Building New York State ITS GIS — Statewide Historic Orthophotos (1994–2004)...", flush=True)
+    cache_file = (raw_cache / "nysgisaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_NYS_HUBS, half_lat=0.0056, step_mult=2.25, wms_order=False)
+        print(f"    [NYS GIS] Built {len(cells):,} candidate New York cells across {len(NYS_SURVEYS)} statewide surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in NYS_SURVEYS:
+            srv = f"{NYS_BASE}/{svc}/MapServer"
+
+            def _chk_ny(c, _srv=srv, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = f"{_srv}/export?bbox={bb}&bboxSR=4326&imageSR=4326&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=15.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_ny, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [NYS GIS] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · New York State ITS GIS Program Office (Public Domain)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in NYS_SURVEYS:
+        srv = f"{NYS_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=4326&size=1100,1100&format=jpg&f=image",
+            "page": "https://gis.ny.gov/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nysgisaerials",
+        "title": "New York State ITS GIS — Statewide Historic Orthophotos of New York (1994–2004)",
+        "shortTitle": "New York State Historic Aerials (1994–2004)",
+        "badge": "NYS",
+        "city": "New York State, USA — Buffalo, Niagara Falls, Rochester, Syracuse, Albany, Ithaca, Hudson Valley, Adirondacks, NYC & Long Island",
+        "sourceUrl": "https://gis.ny.gov/",
+        "publisher": "New York State Office of Information Technology Services — GIS Program Office",
+        "rights": (
+            "Statewide 1994–1999 USGS NAPP Color-Infrared imagery and 2000–2004 NYS Digital Orthoimagery Program "
+            "regional surveys across New York State (Public Domain)."
+        ),
+        "center": [42.65, -75.60],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 196. Wikimedia Commons — Historic Vintage Postcards of France (1880s–1970s)
+_FRANCE_PC_HUBS = [
+    (48.8566, 2.3522, "Paris & Île-de-France, France"),
+    (45.7640, 4.8357, "Lyon & Rhône-Alpes, France"),
+    (43.2965, 5.3698, "Marseille & Provence, France"),
+    (43.6047, 1.4442, "Toulouse & Occitanie, France"),
+    (43.7102, 7.2620, "Nice & Côte d'Azur, France"),
+    (44.8378, -0.5792, "Bordeaux & Aquitaine, France"),
+    (47.2184, -1.5536, "Nantes & Loire Valley, France"),
+    (48.5734, 7.7521, "Strasbourg & Alsace, France"),
+    (50.6292, 3.0573, "Lille & Nord-Pas-de-Calais, France"),
+    (48.1173, -1.6778, "Rennes & Brittany, France"),
+    (49.4432, 1.0999, "Rouen & Normandy, France"),
+    (49.1829, -0.3707, "Caen & Lower Normandy, France"),
+    (48.3904, -4.4861, "Brest & Finistère, France"),
+    (47.3220, 5.0415, "Dijon & Burgundy, France"),
+    (49.2583, 4.0317, "Reims & Champagne, France"),
+    (48.6921, 6.1844, "Nancy & Lorraine, France"),
+    (45.1885, 5.7245, "Grenoble & French Alps, France"),
+    (45.7772, 3.0870, "Clermont-Ferrand & Auvergne, France"),
+    (43.6108, 3.8767, "Montpellier & Languedoc, France"),
+    (43.4832, -1.5586, "Biarritz & Basque Country, France"),
+    (47.3941, 0.6848, "Tours & Indre-et-Loire, France"),
+    (45.8336, 1.2611, "Limoges & Nouvelle-Aquitaine, France"),
+    (46.1603, -1.1511, "La Rochelle & Charente, France"),
+    (42.6987, 2.8954, "Perpignan & Pyrenees, France"),
+    (41.9267, 8.7369, "Ajaccio & Corsica, France"),
+]
+
+
+def _francepc_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _FRANCE_PC_HUBS, 0.68, 1.25, "France")
+
+
+def _francepc_clean_title(raw_t: str, _desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "taken on")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(cropped\)\s*$", "", raw_t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_francepostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="196/197",
+        slug="francepostcards",
+        title="Historic Vintage Postcards of France (1880s–1970s)",
+        short_title="Vintage Postcards of France (1880s–1970s)",
+        badge="FRPC",
+        city="France — Paris, Lyon, Marseille, Bordeaux, Nice, Normandy, Brittany, Alsace, Loire Valley, Provence & French Alps",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcards_of_France",
+        publisher="Wikimedia Commons French Historical Postcard Collections (Public Domain / CC)",
+        rights=(
+            "Public-domain and open-license historical picture postcards of French cities, villages, railways, harbors, "
+            "châteaux, boulevards, and coastal resorts (1880s–1970s) via Wikimedia Commons."
+        ),
+        center=[46.85, 2.35],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcards of France" nearcoord:20000km,0,0', 1100),
+        ],
+        place_fn=_francepc_place,
+        institution_label="Historic French Postcards",
+        title_clean_fn=_francepc_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(
+            r"Postcard|Carte\s+postale|CPA|Phototypie|Neurdein|ND\s*Phot|Lévy|Combier|Yvon|Éditeur|Cliché|PD-old",
+            re.I,
+        ),
+        extra_nonphoto_re=re.compile(
+            r"cartes?\s+postales?\s+20\d\d|présentoir|tourniquet|boutique|souvenir|postcard\s+rack|postcard\s+stand|vitrine|self-published\s+work|own\s+work.*20(?:0[5-9]|[12]\d)",
+            re.I,
+        ),
+        undated_label="c. 1900–1940",
+        reject_modern_exif=True,
+        min_year=1860,
+        max_year=1999,
+        pace_sec=0.22,
+    )
+
+
+# 197. Wikimedia Commons — Historic Vintage Postcards of Belgium (1890s–1970s)
+_BELGIUM_PC_HUBS = [
+    (50.8503, 4.3517, "Brussels, Belgium"),
+    (51.2194, 4.4025, "Antwerp, Flanders, Belgium"),
+    (51.2093, 3.2247, "Bruges, West Flanders, Belgium"),
+    (51.0543, 3.7174, "Ghent, East Flanders, Belgium"),
+    (50.6326, 5.5797, "Liège, Wallonia, Belgium"),
+    (50.4108, 4.4446, "Charleroi, Hainaut, Belgium"),
+    (50.4674, 4.8719, "Namur & Meuse Valley, Belgium"),
+    (50.8798, 4.7005, "Leuven, Flemish Brabant, Belgium"),
+    (51.0259, 4.4776, "Mechelen, Antwerp, Belgium"),
+    (51.2154, 2.9287, "Ostend & Belgian Coast, Belgium"),
+    (50.4542, 3.9567, "Mons, Hainaut, Belgium"),
+    (50.8279, 3.2649, "Kortrijk, West Flanders, Belgium"),
+    (50.8511, 2.8857, "Ypres & Westhoek, Belgium"),
+    (50.4926, 5.8648, "Spa & Ardennes, Belgium"),
+    (50.6056, 3.3883, "Tournai, Hainaut, Belgium"),
+    (50.2608, 4.9122, "Dinant & Meuse Valley, Belgium"),
+    (50.9307, 5.3325, "Hasselt & Limburg, Belgium"),
+    (49.6833, 5.8167, "Arlon & Luxembourg Province, Belgium"),
+]
+
+
+def _belgiumpc_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _BELGIUM_PC_HUBS, 0.63, 0.55, "Belgium")
+
+
+def _belgiumpc_clean_title(raw_t: str, _desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "taken on")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(cropped\)\s*$", "", raw_t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_belgiumpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="197/197",
+        slug="belgiumpostcards",
+        title="Historic Vintage Postcards of Belgium (1890s–1970s)",
+        short_title="Vintage Postcards of Belgium (1890s–1970s)",
+        badge="BEPC",
+        city="Belgium — Brussels, Antwerp, Bruges, Ghent, Liège, Charleroi, Namur, Leuven, Ostend, Ypres, Spa & Dinant",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcards_of_Belgium",
+        publisher="Wikimedia Commons Belgian Historical Postcard Collections (Public Domain / CC)",
+        rights=(
+            "Public-domain and open-license historical picture postcards of Belgian grand-places, canals, tramways, "
+            "abbeys, railway stations, coastal promenades, and towns (1890s–1970s) via Wikimedia Commons."
+        ),
+        center=[50.65, 4.45],
+        zoom=8,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcards of Belgium" nearcoord:20000km,0,0', 950),
+        ],
+        place_fn=_belgiumpc_place,
+        institution_label="Historic Belgian Postcards",
+        title_clean_fn=_belgiumpc_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(
+            r"Postcard|Carte\s+postale|Prentbriefkaart|Briefkaart|Ansichtskarte|Postkaart|CPA|Nels|Thill|Beke|Neurdein|Belgique|België|Belgium|PD-",
+            re.I,
+        ),
+        extra_nonphoto_re=re.compile(
+            r"cartes?\s+postales?\s+20\d\d|présentoir|tourniquet|boutique|souvenir|postcard\s+rack|postcard\s+stand|vitrine",
+            re.I,
+        ),
+        undated_label="c. 1900–1940",
+        reject_modern_exif=True,
+        min_year=1860,
+        max_year=1999,
+        pace_sec=0.22,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -24922,6 +26021,16 @@ BUILDERS = {
     "saopaulo2004": build_saopaulo2004,
     "lombardy1954": build_lombardy1954,
     "italypostcards": build_italypostcards,
+    "vorarlbergaerials": build_vorarlbergaerials,
+    "nrwaerials": build_nrwaerials,
+    "emiliaaerials": build_emiliaaerials,
+    "ottawaaerials": build_ottawaaerials,
+    "bogotaaerials": build_bogotaaerials,
+    "bavariaaerials": build_bavariaaerials,
+    "vermontaerials": build_vermontaerials,
+    "nysgisaerials": build_nysgisaerials,
+    "francepostcards": build_francepostcards,
+    "belgiumpostcards": build_belgiumpostcards,
 }
 
 

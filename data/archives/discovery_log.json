@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T03:31:17Z",
+  "updatedAt": "2026-12-03T04:51:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2239,6 +2239,113 @@
       "url": "https://commons.wikimedia.org/",
       "status": "rejected",
       "reason": "HK LandsD Old Photos of Hong Kong only offered bulk multi-hundred-MB zip downloads without per-photo URLs; Évry-Courcouronnes ph_anc (304 rows) lacked geo_point_2d coordinates; Wikimedia Photochroms (683) had 586 duplicates in loccommons + 97 post-2004; Postcards of Poland (740) overlapped 521 items with brucksohn leaving 202 (<250); National Archives of Norway, Tyne & Wear, Åsen Museum & NYPL had heavy post-2004 leakage and/or top1=36–50%; National Library of Australia exceeded the <=15% clustering gate (top1=21.7%); ETH Zurich University Archives contained LBS R1/IN items potentially overlapping smapshot."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Land Vorarlberg (VoGIS) — Historic Aerials of Vorarlberg, Austria (1930s–2001)",
+      "slug": "vorarlbergaerials",
+      "url": "https://atlas.vorarlberg.at/",
+      "status": "added",
+      "geolocatedCount": 1983,
+      "uniqueLocationCount": 336,
+      "notes": "First Austrian historic aerial archive: 7 consecutive decades (1930s, 1950s, 1960s, 1970s, 1980s, 1990s & 2001) across Bregenz, Dornbirn, Feldkirch, Bludenz, Lake Constance, Rhine Valley, Bregenzerwald & Montafon via native-HTTPS VoGIS WMS (CC BY 4.0). 24/24 Chromium images verified in 13.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "City of Ottawa (GeoOttawa) — Historic Aerials of Ottawa, Canada (1928–2002)",
+      "slug": "ottawaaerials",
+      "url": "https://maps.ottawa.ca/geoottawa/",
+      "status": "added",
+      "geolocatedCount": 1230,
+      "uniqueLocationCount": 269,
+      "notes": "First Ottawa capital aerial archive: 7 historical photography cycles (1928, 1958, 1965, 1976, 1991, 1999 & 2002) across Parliament Hill, ByWard Market, Rideau Canal, Glebe, Westboro, Rockcliffe Park, Nepean & Orléans via native-HTTPS GeoOttawa Level-7 cached tiles (Open Government Licence – City of Ottawa). 24/24 Chromium images verified in 0.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Geobasis NRW — Historic Aerial Orthophotos of North Rhine-Westphalia, Germany (1951–2003)",
+      "slug": "nrwaerials",
+      "url": "https://www.opengeodata.nrw.de/",
+      "status": "added",
+      "geolocatedCount": 946,
+      "uniqueLocationCount": 371,
+      "notes": "Ten multi-decade historical orthophoto surveys (1951–2003) across Cologne, Düsseldorf, Dortmund, Essen, Duisburg, Bonn, Münster, Aachen, Wuppertal, Bochum & Bielefeld via native-HTTPS Geobasis NRW WMS (dl-de/zero-2-0). 24/24 Chromium images verified in 3.4s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Historic Vintage Postcards of Belgium (1890s–1970s)",
+      "slug": "belgiumpostcards",
+      "url": "https://commons.wikimedia.org/wiki/Category:Postcards_of_Belgium",
+      "status": "added",
+      "geolocatedCount": 808,
+      "uniqueLocationCount": 732,
+      "notes": "Public-domain & open-license historical picture postcards of Brussels, Antwerp, Bruges, Ghent, Liège, Charleroi, Namur, Leuven, Ostend, Ypres, Spa & Dinant (1863–1955) via Wikimedia Commons with 0 overlap against all 128,180 prior Commons PIDs. 24/24 Chromium images verified in 0.4s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "New York State ITS GIS — Statewide Historic Orthophotos of New York (1994–2004)",
+      "slug": "nysgisaerials",
+      "url": "https://gis.ny.gov/",
+      "status": "added",
+      "geolocatedCount": 744,
+      "uniqueLocationCount": 348,
+      "notes": "Six statewide historical orthoimagery surveys (1994–1999 USGS NAPP Color-Infrared + 2000–2004 NYS Digital Orthoimagery Program) covering Buffalo, Niagara Falls, Rochester, Syracuse, Albany, Ithaca, Hudson Valley, Adirondacks, NYC & Long Island (Public Domain). 24/24 Chromium images verified in 2.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Vermont Center for Geographic Information (VCGI) — Statewide Historic B&W Orthophotos (1974–2000)",
+      "slug": "vermontaerials",
+      "url": "https://geodata.vermont.gov/",
+      "status": "added",
+      "geolocatedCount": 714,
+      "uniqueLocationCount": 362,
+      "notes": "First Vermont archive: two statewide B&W historical orthophoto surveys (1974–1992 and 1994–2000) across Burlington, Montpelier, Rutland, Brattleboro, Bennington, Stowe, Middlebury, St. Albans & Lake Champlain via native-HTTPS VCGI ImageServer (Public Domain). 24/24 Chromium images verified in 3.7s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Regione Emilia-Romagna — Historic Aerials of Emilia-Romagna (1936–1992)",
+      "slug": "emiliaaerials",
+      "url": "https://geoportale.regione.emilia-romagna.it/",
+      "status": "added",
+      "geolocatedCount": 655,
+      "uniqueLocationCount": 295,
+      "notes": "Six historical aerial surveys of Emilia-Romagna including 1936 IGM, 1943–1945 WWII RAF Adriatic Coast, 1954 Volo GAI, 1976–1978 regional color orthophotos, and 1982/1992 coastal flights across Bologna, Parma, Modena, Reggio Emilia, Ferrara, Ravenna, Rimini & Piacenza via native-HTTPS Geoportale ImageServer (CC BY 4.0). 24/24 Chromium images verified in 4.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Historic Vintage Postcards of France (1880s–1970s)",
+      "slug": "francepostcards",
+      "url": "https://commons.wikimedia.org/wiki/Category:Postcards_of_France",
+      "status": "added",
+      "geolocatedCount": 448,
+      "uniqueLocationCount": 421,
+      "notes": "Public-domain & open-license historical picture postcards across Paris, Lyon, Marseille, Bordeaux, Nice, Normandy, Brittany, Alsace, Loire Valley, Provence & French Alps (1884–1984) via Wikimedia Commons with strict modern-photo/postcard-rack filtering and 0 overlap against all 128,180 prior Commons PIDs. 24/24 Chromium images verified in 0.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Bavaria Open Data (LDBV) — Historic Orthophotos of Bavaria, Germany (2003–2004)",
+      "slug": "bavariaaerials",
+      "url": "https://geodaten.bayern.de/opengeodata/",
+      "status": "added",
+      "geolocatedCount": 440,
+      "uniqueLocationCount": 436,
+      "notes": "Historical 2003 and 2004 high-resolution digital orthophoto surveys across Munich, Augsburg, Regensburg, Passau, Ingolstadt, Landshut, Lake Starnberg, Chiemsee, Lindau & Bavarian Alps via native-HTTPS Bayerische Vermessungsverwaltung OpenGeodata WMS (CC BY 4.0, fast-path 512px preview). 24/24 Chromium images verified in 9.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "IDECA Catastro Bogotá — Historic Orthophotos of Bogotá, Colombia (1998–2004)",
+      "slug": "bogotaaerials",
+      "url": "https://mapas.bogota.gov.co/",
+      "status": "added",
+      "geolocatedCount": 360,
+      "uniqueLocationCount": 235,
+      "notes": "First Colombian archive & third South American archive: citywide 1998 B&W and 2004 color historical orthophoto surveys across La Candelaria, Plaza de Bolívar, Chapinero, Teusaquillo, Usaquén, Suba, El Dorado Airport & Kennedy via native-HTTPS IDECA Bogotá MapServer. 24/24 Chromium images verified in 3.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 26 Rejected Global GIS, Aerial & Commons Candidates (Regione Veneto rv:1954gai, Buenos Aires USIG, Queensland TimeSeries/AerialOrtho_AllUsers, Basel-Stadt, Friuli-Venezia Giulia, Grand Lyon, Estonia Maa-amet, Brussels UrbIS, Flanders OMWRGBMRVL, Hesse/Rennes/Wellington, Saxony/Hamburg/SH/Brandenburg/Styria/Tyrol/Vaud/Calgary/Edmonton/Bordeaux/Waikato/Taranaki, Finna.fi, Postcards of CZ/PL/HU/US)",
+      "url": "https://servicios.usig.buenosaires.gob.ar/",
+      "status": "rejected",
+      "reason": "Regione Veneto (rv:1954gai, 1929igm, 1943raf) visually caught as yellow vector footprint grid lines on white rather than raster aerial photography; Buenos Aires USIG (fotografias_aereas_1940/1978/2004_caba_3857) visually caught with baked-in yellow street-name map overlays and 1965 returned HTTP 500 (no unlabelled aerial layer in WMS); Queensland TimeSeries/AerialOrtho_AllUsers required ~19s per single tile under mosaicRule=lockRasterIds, making live interactive loading unacceptable; Basel-Stadt only exposed 1995 vector floor-area layers; Friuli-Venezia Giulia, Grand Lyon, Estonia Maa-amet, Brussels UrbIS, Flanders, Hesse, Rennes, Wellington & Atlanta DPCD had no pre-2005 historical orthophoto layers; Saxony, Hamburg, Schleswig-Holstein, Brandenburg, Croatia, Edmonton, Waterloo & Fulton GA returned 404; Styria 400; Calgary & Taranaki 403; Finna.fi API 403; Tyrol & Vaud timed out; Waikato, Nantes, Slovenia & Bordeaux had DNS/connection failures; Commons Postcards of Czechia/Poland/Hungary had 82–90% overlap with existing Central Europe archives and Postcards of the US had modern 2023 photography + Detroit Publishing LOC overlaps."
     }
   ]
 }
