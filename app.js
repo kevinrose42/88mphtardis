@@ -196,6 +196,16 @@
     boulderco: { label: "Boulder County GIS — Boulder & Front Range Historic Aerials (1977–2000)", center: { lat: 40.08, lng: -105.28 }, zoom: 10 },
     hillsb38: { label: "Hillsborough County GIS — 1938 Tampa Bay Historic Aerials", center: { lat: 27.94, lng: -82.36 }, zoom: 10 },
     powerhouseau: { label: "Powerhouse Museum (MAAS) — Historic Sydney & NSW Photography (1870s–1940s)", center: { lat: -33.868, lng: 151.209 }, zoom: 12 },
+    warsawaerials: { label: "City of Warsaw GIS — Historic Aerials of Warsaw (1935–2001)", center: { lat: 52.23, lng: 21.01 }, zoom: 12 },
+    helsinkiaerials: { label: "City of Helsinki Open Data — Historic Orthophotos of Helsinki (1932–2004)", center: { lat: 60.19, lng: 24.96 }, zoom: 11 },
+    berlin1928: { label: "Geoportal Berlin — 1928 Weimar & 1953 Postwar Divided Berlin Aerials", center: { lat: 52.52, lng: 13.40 }, zoom: 11 },
+    czechia1950s: { label: "CENIA Czechia — 1950s Nationwide Historical Orthophoto (1952–1954)", center: { lat: 49.80, lng: 15.47 }, zoom: 7 },
+    tuscany1954: { label: "Regione Toscana (Geoscopio) — Historic Orthophotos of Tuscany (1954–1996)", center: { lat: 43.55, lng: 11.15 }, zoom: 8 },
+    luxembourg67: { label: "Géoportail Luxembourg (ACT) — Nationwide Historic Orthophotos (1967–2004)", center: { lat: 49.75, lng: 6.13 }, zoom: 10 },
+    ohiolakeerie: { label: "Ohio DNR Office of Coastal Management — Lake Erie Historic Aerials (1937–1980)", center: { lat: 41.60, lng: -82.05 }, zoom: 9 },
+    saopaulo2004: { label: "GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto (MDC 2004)", center: { lat: -23.56, lng: -46.64 }, zoom: 11 },
+    italypcn: { label: "Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)", center: { lat: 42.50, lng: 12.50 }, zoom: 6 },
+    italypostcards: { label: "Historic Vintage Postcards of Italy (1860s–1970s)", center: { lat: 43.00, lng: 12.20 }, zoom: 6 },
   };
 
   const PIN_COLORS = {
@@ -377,6 +387,16 @@
     boulderco: { background: "#a14916", borderColor: "#6e300d", glyphColor: "#fff" },
     hillsb38: { background: "#117987", borderColor: "#0a515c", glyphColor: "#fff" },
     powerhouseau: { background: "#5a249e", borderColor: "#3b1669", glyphColor: "#fff" },
+    warsawaerials: { background: "#a81932", borderColor: "#730e20", glyphColor: "#fff" },
+    helsinkiaerials: { background: "#13609e", borderColor: "#0c406b", glyphColor: "#fff" },
+    berlin1928: { background: "#995715", borderColor: "#66390c", glyphColor: "#fff" },
+    czechia1950s: { background: "#1c3ca6", borderColor: "#12276e", glyphColor: "#fff" },
+    tuscany1954: { background: "#a63a1c", borderColor: "#702510", glyphColor: "#fff" },
+    luxembourg67: { background: "#127191", borderColor: "#0a4c63", glyphColor: "#fff" },
+    ohiolakeerie: { background: "#147a73", borderColor: "#0c524d", glyphColor: "#fff" },
+    saopaulo2004: { background: "#147a42", borderColor: "#0c522b", glyphColor: "#fff" },
+    italypcn: { background: "#1a7f5b", borderColor: "#10543c", glyphColor: "#fff" },
+    italypostcards: { background: "#96215c", borderColor: "#63133c", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -589,7 +609,17 @@
           this._col === "pasdapa" ||
           this._col === "boulderco" ||
           this._col === "hillsb38" ||
-          this._col === "powerhouseau") &&
+          this._col === "powerhouseau" ||
+          this._col === "warsawaerials" ||
+          this._col === "helsinkiaerials" ||
+          this._col === "berlin1928" ||
+          this._col === "czechia1950s" ||
+          this._col === "tuscany1954" ||
+          this._col === "luxembourg67" ||
+          this._col === "ohiolakeerie" ||
+          this._col === "saopaulo2004" ||
+          this._col === "italypcn" ||
+          this._col === "italypostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -811,6 +841,16 @@
       case "boulderco": return "Boulder County Open GIS";
       case "hillsb38": return "Hillsborough County Open GIS";
       case "powerhouseau": return "Powerhouse Museum (MAAS) / Commons";
+      case "warsawaerials": return "City of Warsaw GIS";
+      case "helsinkiaerials": return "City of Helsinki Open Data";
+      case "berlin1928": return "Geoportal Berlin";
+      case "czechia1950s": return "CENIA Czechia Open GIS";
+      case "tuscany1954": return "Regione Toscana (Geoscopio)";
+      case "luxembourg67": return "Géoportail Luxembourg (ACT)";
+      case "ohiolakeerie": return "Ohio DNR Coastal Management";
+      case "saopaulo2004": return "GeoSampa (São Paulo)";
+      case "italypcn": return "Geoportale Nazionale (Italy)";
+      case "italypostcards": return "Wikimedia Commons Vintage Postcards";
       default: return "Library Record";
     }
   }
@@ -1735,7 +1775,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202f");
+      const resp = await fetch("data/archives/manifest.json?v=20261202g");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1754,7 +1794,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202f`);
+            const r = await fetch(`${entry.file}?v=20261202g`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

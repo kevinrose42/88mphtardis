@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T01:40:47Z",
+  "updatedAt": "2026-12-03T03:05:44Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2125,6 +2125,120 @@
       "url": "https://commons.wikimedia.org/",
       "status": "rejected",
       "reason": "Tampa Bay HCPLC CONTENTdm flaked/reset on 7/9 image loads; Images du Nord ULaval had only 189/385 geolocated rows (<250, 50.9% collapsed); Académie de Nîmes image host was gated by an Anubis proof-of-work challenge (stopped per policy); Umeå Sweden (top1=60.1%), Arkiv i Nordland (74%), Valence-Romans (17.1%) & NLS (22%) exceeded the <=15% coordinate clustering gate; Sèvres duplicated hautsdeseine & Dijon duplicated existing Dijon archive; Wiki Movement Brazil IMS overlapped 50/50 with imaginerio; São Paulo DPH, Xavier Badia, Figueiró dos Vinhos, Carmichael Library & IWM contained contemporary 2007–2019 photographs; Santa Casa Bahia & Torre do Tombo were 17th/18th-century manuscripts; Thonon (230) & Arlington (198) had <250 items."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "City of Helsinki Open Data — Historic Orthophotos of Helsinki (1932–2004)",
+      "slug": "helsinkiaerials",
+      "url": "https://kartta.hel.fi/",
+      "status": "added",
+      "geolocatedCount": 865,
+      "uniqueLocationCount": 170,
+      "notes": "First Finnish historic aerial mosaic archive: 6 multi-decade orthophoto surveys (1932 interwar, 1943 WWII, 1950 pre-Olympic, 1964 mid-century, 1988 & 2004 color) via kartta.hel.fi WMS (CC BY 4.0). 24/24 Chromium images verified in 3.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Ohio DNR Office of Coastal Management — Lake Erie Historic Aerials (1937–1980)",
+      "slug": "ohiolakeerie",
+      "url": "https://ohiodnr.gov/discover-and-learn/safety-conservation/about-ODNR/coastal-management",
+      "status": "added",
+      "geolocatedCount": 785,
+      "uniqueLocationCount": 785,
+      "notes": "First Ohio statewide coastal aerial archive: 10 pure unannotated B&W Lake Erie surveys (1937, 1938, 1939, 1949, 1954, 1956, 1957, 1968, 1973 & 1980; annotated 1990 erosion transect sheets visually caught & excluded) via Ohio DNR ImageServer catalog & full-bleed exportImage. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Regione Toscana (Geoscopio) — Historic Orthophotos of Tuscany (1954–1996)",
+      "slug": "tuscany1954",
+      "url": "https://www502.regione.toscana.it/geoscopio/ortofoto.html",
+      "status": "added",
+      "geolocatedCount": 753,
+      "uniqueLocationCount": 249,
+      "notes": "Four historical regional orthophoto surveys of Tuscany (1954 Volo GAI, 1978, 1988 & 1996) covering Florence, Pisa, Siena, Lucca, Livorno, Arezzo, San Gimignano, Carrara & Elba via Regione Toscana Geoscopio WMS (CC BY 4.0). 24/24 Chromium images verified (640x640 preview)."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "City of Warsaw GIS — Historic Aerials of Warsaw (1935–2001)",
+      "slug": "warsawaerials",
+      "url": "https://mapa.um.warszawa.pl/",
+      "status": "added",
+      "geolocatedCount": 686,
+      "uniqueLocationCount": 138,
+      "notes": "First Poland historic aerial archive: 6 multi-era surveys (1935 pre-WWII Fotoplan, 1945 post-Uprising WWII ruins orthophoto, 1951 postwar rebuilding, 1972, 1987 & 2001 color) via mapa.um.warszawa.pl WMS 1.1.1 (EPSG:3857). 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Geoportal Berlin — 1928 Weimar & 1953 Postwar Divided Berlin Aerials",
+      "slug": "berlin1928",
+      "url": "https://gdi.berlin.de/",
+      "status": "added",
+      "geolocatedCount": 527,
+      "uniqueLocationCount": 265,
+      "notes": "Two iconic Berlin aerial surveys: 1928 Weimar Berlin 1:4,000 intact pre-WWII photomosaic (incl. Berliner Schloss & Tempelhof BERLIN marking) and 1953 postwar divided Berlin 1:22,000 mosaic via Geoportal Berlin WMS in native EPSG:25833 (dl-de/zero-2-0). 24/24 Chromium images verified in 3.7s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "CENIA Czechia — 1950s Nationwide Historical Orthophoto (1952–1954)",
+      "slug": "czechia1950s",
+      "url": "https://kontaminace.cenia.cz/",
+      "status": "added",
+      "geolocatedCount": 453,
+      "uniqueLocationCount": 453,
+      "notes": "First Czechia nationwide aerial archive: 1952–1954 first nationwide B&W historical orthophoto covering Prague, Brno, Ostrava, Plzeň, Olomouc, Český Krumlov, Karlovy Vary & Karlštejn via CENIA WMS 1.1.1 with pure-Python EPSG:5514 S-JTSK Krovak projection. 24/24 Chromium images verified in 2.9s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Historic Vintage Postcards of Italy (1860s–1970s)",
+      "slug": "italypostcards",
+      "url": "https://commons.wikimedia.org/wiki/Category:Old_postcards_of_Italy",
+      "status": "added",
+      "geolocatedCount": 435,
+      "uniqueLocationCount": 409,
+      "notes": "435 pre-2005 street-level vintage Italian postcards (1843–1997) across 409 locations in Rome, Milan, Venice, Naples, Bologna, Bergamo, Ancona & Italian towns via Wikimedia Commons with 0% overlap against all 127,745 prior Commons PIDs (top1=0.9%). 24/24 Chromium images verified in 3.9s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Géoportail Luxembourg (ACT) — Nationwide Historic Orthophotos (1967–2004)",
+      "slug": "luxembourg67",
+      "url": "https://map.geoportail.lu/",
+      "status": "added",
+      "geolocatedCount": 387,
+      "uniqueLocationCount": 158,
+      "notes": "First Luxembourg national aerial archive: 3 nationwide orthophoto surveys (1967 B&W, 2001 color & 2004 color) covering Luxembourg City, Esch-sur-Alzette, Vianden, Echternach & Moselle Valley via ACT Géoportail WMS (CC0 / Open Data). 24/24 Chromium images verified in 6.8s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)",
+      "slug": "italypcn",
+      "url": "https://www.mase.gov.it/",
+      "status": "added",
+      "geolocatedCount": 309,
+      "uniqueLocationCount": 258,
+      "notes": "Three nationwide historical orthophoto surveys of Italy (1988–1989 B&W, 1994–1998 B&W & 2000 color) covering Rome, Vatican, Venice, Milan, Turin, Genoa, Bologna, Naples, Pompeii, Palermo, Catania & Cagliari via Ministero dell'Ambiente Geoportale Nazionale WMS (CC BY-SA 3.0 IT). 24/24 Chromium images verified in 6.8s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto (MDC 2004)",
+      "slug": "saopaulo2004",
+      "url": "https://geosampa.prefeitura.sp.gov.br/",
+      "status": "added",
+      "geolocatedCount": 259,
+      "uniqueLocationCount": 259,
+      "notes": "First São Paulo & second South American archive: 2004 Mapa Digital da Cidade (MDC) true-color high-resolution orthophotography across 259 locations in Centro, Av. Paulista, Ibirapuera, Pinheiros, Ipiranga & Interlagos via GeoSampa WMS (Vasp_Cruzeiro 1950s cadastral map visually caught & excluded). 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 25 Rejected Global GIS & WMS Candidates (GeoSampa Vasp_Cruzeiro, Ohio DNR Mosaic1990_IS, Berlin 1959–1999 WMS, Vienna WMS, Sardinia WMS, Norway NIB WMS, Poland ArchORTO, Auckland Raster, Warsaw wms.um.warszawa.pl, MassGIS, Vancouver, ACTmapi, Missouri MSDIS, Utah Raster, Maricopa/Pima/WVGISTC)",
+      "url": "https://geosampa.prefeitura.sp.gov.br/",
+      "status": "rejected",
+      "reason": "GeoSampa Vasp_Cruzeiro visually caught as a sepia 1950s cadastral/topographic plan map rather than aerial photography (used Orto_MDC 2004 aerial instead); Ohio DNR Mosaic1990_IS visually caught with drawn coastal-erosion transect annotations & stamps (excluded to keep 1937–1980 pure aerials); Berlin 1959–1999 luftbild_* WMS layers contained only point-center vector layers without raster mosaics; Vienna, Sardinia, Norway NIB & Poland ArchORTO had 0 historical raster layers in WMS capabilities; Auckland, Warsaw serwis, MassGIS (502), Vancouver (404), ACTmapi/MSDIS (DNS), and Utah Raster were unreachable/invalid; Maricopa, Pima & WVGISTC had no public pre-2005 historical aerial services (WVGISTC starts at 2007 NAIP)."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 25 Rejected Open-Data & Wikimedia Commons Candidates (HK LandsD Old Photos, Évry-Courcouronnes ph_anc, Photochroms, Postcards of Poland, National Archives of Norway, Tyne & Wear Archives, Åsen Museum, NYPL Commons, National Library of Australia, ETH Zurich Archives)",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "HK LandsD Old Photos of Hong Kong only offered bulk multi-hundred-MB zip downloads without per-photo URLs; Évry-Courcouronnes ph_anc (304 rows) lacked geo_point_2d coordinates; Wikimedia Photochroms (683) had 586 duplicates in loccommons + 97 post-2004; Postcards of Poland (740) overlapped 521 items with brucksohn leaving 202 (<250); National Archives of Norway, Tyne & Wear, Åsen Museum & NYPL had heavy post-2004 leakage and/or top1=36–50%; National Library of Australia exceeded the <=15% clustering gate (top1=21.7%); ETH Zurich University Archives contained LBS R1/IN items potentially overlapping smapshot."
     }
   ]
 }

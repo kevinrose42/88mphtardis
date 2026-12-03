@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T01:32:26Z",
-  "totalGeolocated": 2110027,
-  "totalLocations": 1309796,
+  "generatedAt": "2026-12-03T03:02:41Z",
+  "totalGeolocated": 2115486,
+  "totalLocations": 1312940,
   "archives": [
     {
       "slug": "oldsf",
@@ -3188,6 +3188,186 @@
       "geolocatedCount": 462,
       "uniqueLocationCount": 364,
       "sizeBytes": 117828
+    },
+    {
+      "slug": "warsawaerials",
+      "file": "data/archives/warsawaerials.json",
+      "title": "City of Warsaw GIS \u2014 Historic Aerials of Warsaw (1935\u20132001)",
+      "shortTitle": "Warsaw Historic Aerials (1935\u20132001)",
+      "badge": "WAW",
+      "city": "Warsaw, Poland \u2014 Old Town, Royal Castle, \u015ar\u00f3dmie\u015bcie, Muran\u00f3w, Praga, Mokot\u00f3w, \u017boliborz & Wilan\u00f3w",
+      "sourceUrl": "https://mapa.um.warszawa.pl/",
+      "center": [
+        52.235,
+        21.012
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 686,
+      "geolocatedCount": 686,
+      "uniqueLocationCount": 138,
+      "sizeBytes": 200676
+    },
+    {
+      "slug": "helsinkiaerials",
+      "file": "data/archives/helsinkiaerials.json",
+      "title": "City of Helsinki Open Data \u2014 Historic Orthophotos of Helsinki (1932\u20132004)",
+      "shortTitle": "Helsinki Historic Aerials (1932\u20132004)",
+      "badge": "HELA",
+      "city": "Helsinki, Finland \u2014 Central Station, Senate Square, T\u00f6\u00f6l\u00f6, Kallio, Suomenlinna, Kruununhaka & Malmi",
+      "sourceUrl": "https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat",
+      "center": [
+        60.185,
+        24.96
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 865,
+      "geolocatedCount": 865,
+      "uniqueLocationCount": 170,
+      "sizeBytes": 249842
+    },
+    {
+      "slug": "berlin1928",
+      "file": "data/archives/berlin1928.json",
+      "title": "Geoportal Berlin \u2014 1928 Weimar & 1953 Postwar Divided Berlin Aerials",
+      "shortTitle": "Berlin 1928 & 1953 Historic Aerials",
+      "badge": "BER",
+      "city": "Berlin, Germany \u2014 Mitte, Museum Island, Brandenburg Gate, Potsdamer Platz, Charlottenburg, Kreuzberg, Tempelhof & Spandau",
+      "sourceUrl": "https://gdi.berlin.de/",
+      "center": [
+        52.515,
+        13.39
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 527,
+      "geolocatedCount": 527,
+      "uniqueLocationCount": 265,
+      "sizeBytes": 158571
+    },
+    {
+      "slug": "czechia1950s",
+      "file": "data/archives/czechia1950s.json",
+      "title": "CENIA Czechia \u2014 1950s Nationwide Historical Orthophoto of Czechia (1952\u20131954)",
+      "shortTitle": "Czechia 1950s Nationwide Aerials",
+      "badge": "CZ50",
+      "city": "Nationwide Czech Republic \u2014 Prague, Brno, Ostrava, Plze\u0148, \u010cesk\u00fd Krumlov, Karlovy Vary, Olomouc & Liberec",
+      "sourceUrl": "https://geoportal.gov.cz/",
+      "center": [
+        49.75,
+        15.45
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 453,
+      "geolocatedCount": 453,
+      "uniqueLocationCount": 453,
+      "sizeBytes": 146148
+    },
+    {
+      "slug": "tuscany1954",
+      "file": "data/archives/tuscany1954.json",
+      "title": "Regione Toscana (Geoscopio) \u2014 Historic Orthophotos of Tuscany (1954\u20131996)",
+      "shortTitle": "Tuscany Historic Aerials (1954\u20131996)",
+      "badge": "TOSC",
+      "city": "Tuscany, Italy \u2014 Florence, Pisa, Siena, Lucca, Livorno, Arezzo, San Gimignano, Carrara & Elba",
+      "sourceUrl": "https://www502.regione.toscana.it/geoscopio/ortofoto.html",
+      "center": [
+        43.55,
+        11.15
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 753,
+      "geolocatedCount": 753,
+      "uniqueLocationCount": 249,
+      "sizeBytes": 203792
+    },
+    {
+      "slug": "luxembourg67",
+      "file": "data/archives/luxembourg67.json",
+      "title": "G\u00e9oportail Luxembourg (ACT) \u2014 Nationwide Historic Orthophotos (1967\u20132004)",
+      "shortTitle": "Luxembourg Historic Aerials (1967\u20132004)",
+      "badge": "LUX",
+      "city": "Luxembourg \u2014 Luxembourg City, Esch-sur-Alzette, Echternach, Vianden, Clervaux, Ettelbruck & Moselle Valley",
+      "sourceUrl": "https://map.geoportail.lu/",
+      "center": [
+        49.76,
+        6.13
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 387,
+      "geolocatedCount": 387,
+      "uniqueLocationCount": 158,
+      "sizeBytes": 115727
+    },
+    {
+      "slug": "ohiolakeerie",
+      "file": "data/archives/ohiolakeerie.json",
+      "title": "Ohio DNR Office of Coastal Management \u2014 Lake Erie Historic Aerials (1937\u20131980)",
+      "shortTitle": "Ohio Lake Erie Historic Aerials (1937\u20131980)",
+      "badge": "OH",
+      "city": "Lake Erie Coast, OH \u2014 Cleveland, Toledo, Sandusky, Cedar Point, Lorain, Put-in-Bay, Fairport Harbor & Ashtabula",
+      "sourceUrl": "https://ohiodnr.gov/discover-and-learn/safety-conservation/about-ODNR/coastal-management",
+      "center": [
+        41.6,
+        -82.05
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 785,
+      "geolocatedCount": 785,
+      "uniqueLocationCount": 785,
+      "sizeBytes": 238014
+    },
+    {
+      "slug": "saopaulo2004",
+      "file": "data/archives/saopaulo2004.json",
+      "title": "GeoSampa Prefeitura de S\u00e3o Paulo \u2014 2004 Historic Orthophoto of S\u00e3o Paulo",
+      "shortTitle": "S\u00e3o Paulo 2004 Historic Aerials",
+      "badge": "SP04",
+      "city": "S\u00e3o Paulo, Brazil \u2014 Centro Hist\u00f3rico, Av. Paulista, Ibirapuera, Pinheiros, Mooca, Ipiranga & Interlagos",
+      "sourceUrl": "https://geosampa.prefeitura.sp.gov.br/",
+      "center": [
+        -23.56,
+        -46.64
+      ],
+      "zoom": 11,
+      "totalCatalogPhotos": 259,
+      "geolocatedCount": 259,
+      "uniqueLocationCount": 259,
+      "sizeBytes": 83929
+    },
+    {
+      "slug": "italypcn",
+      "file": "data/archives/italypcn.json",
+      "title": "Geoportale Nazionale (Italy) \u2014 Nationwide Historic Orthophotos (1988\u20132000)",
+      "shortTitle": "Italy Nationwide Historic Aerials (1988\u20132000)",
+      "badge": "IT88",
+      "city": "Nationwide Italy \u2014 Rome, Vatican, Venice, Milan, Turin, Genoa, Bologna, Verona, Naples, Pompeii, Sicily & Sardinia",
+      "sourceUrl": "https://www.mase.gov.it/",
+      "center": [
+        42.5,
+        12.5
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 309,
+      "geolocatedCount": 309,
+      "uniqueLocationCount": 258,
+      "sizeBytes": 107690
+    },
+    {
+      "slug": "italypostcards",
+      "file": "data/archives/italypostcards.json",
+      "title": "Historic Vintage Postcards of Italy (1860s\u20131970s)",
+      "shortTitle": "Vintage Postcards of Italy (1860s\u20131970s)",
+      "badge": "ITPC",
+      "city": "Italy \u2014 Rome, Milan, Venice, Florence, Naples, Turin, Genoa, Bologna, Piedmont, Veneto, Lombardy & Sicily",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcards_of_Italy",
+      "center": [
+        43.5,
+        12.1
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 520,
+      "geolocatedCount": 435,
+      "uniqueLocationCount": 409,
+      "sizeBytes": 103090
     }
   ]
 }

@@ -23501,6 +23501,1248 @@ def build_powerhouseau(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# Turn 25 (178–187): Warsaw, Helsinki, Berlin 1928/1953, Czechia 1950s, Tuscany 1954,
+# Luxembourg 1967, Ohio Lake Erie, São Paulo 2004, Italy Nationwide PCN & Vintage Italy Postcards
+# ---------------------------------------------------------------------------
+
+def _wgs84_to_webmercator_bbox(lat: float, lng: float, half_m: float) -> str:
+    """Return an EPSG:3857 square bbox string (xmin,ymin,xmax,ymax) covering +/- half_m ground meters."""
+    mx = lng * 20037508.34 / 180.0
+    my = math.log(math.tan((90.0 + lat) * math.pi / 360.0)) * 20037508.34 / math.pi
+    hm = half_m / max(math.cos(math.radians(lat)), 0.15)
+    return f"{mx - hm:.1f},{my - hm:.1f},{mx + hm:.1f},{my + hm:.1f}"
+
+
+def _wgs84_to_utm_bbox(lat_deg: float, lon_deg: float, half_m: float, zone: int = 33) -> str:
+    """Return an EPSG:258xx (ETRS89 / UTM) square bbox string (xmin,ymin,xmax,ymax)."""
+    a = 6378137.0
+    f = 1.0 / 298.257223563
+    e2 = 2.0 * f - f * f
+    ep2 = e2 / (1.0 - e2)
+    k0 = 0.9996
+    lat = math.radians(lat_deg)
+    lon = math.radians(lon_deg)
+    lon0 = math.radians((zone - 1) * 6 - 180 + 3)
+    n_rad = a / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
+    t_val = math.tan(lat) ** 2
+    c_val = ep2 * math.cos(lat) ** 2
+    a_val = math.cos(lat) * (lon - lon0)
+    m_arc = a * (
+        (1.0 - e2 / 4.0 - 3.0 * e2 ** 2 / 64.0 - 5.0 * e2 ** 3 / 256.0) * lat
+        - (3.0 * e2 / 8.0 + 3.0 * e2 ** 2 / 32.0 + 45.0 * e2 ** 3 / 1024.0) * math.sin(2.0 * lat)
+        + (15.0 * e2 ** 2 / 256.0 + 45.0 * e2 ** 3 / 1024.0) * math.sin(4.0 * lat)
+        - (35.0 * e2 ** 3 / 3072.0) * math.sin(6.0 * lat)
+    )
+    east = (
+        k0 * n_rad * (a_val + (1.0 - t_val + c_val) * a_val ** 3 / 6.0 + (5.0 - 18.0 * t_val + t_val ** 2 + 72.0 * c_val - 58.0 * ep2) * a_val ** 5 / 120.0)
+        + 500000.0
+    )
+    north = k0 * (
+        m_arc
+        + n_rad * math.tan(lat) * (
+            a_val ** 2 / 2.0
+            + (5.0 - t_val + 9.0 * c_val + 4.0 * c_val ** 2) * a_val ** 4 / 24.0
+            + (61.0 - 58.0 * t_val + t_val ** 2 + 600.0 * c_val - 330.0 * ep2) * a_val ** 6 / 720.0
+        )
+    )
+    return f"{east - half_m:.1f},{north - half_m:.1f},{east + half_m:.1f},{north + half_m:.1f}"
+
+
+def _wgs84_to_epsg5514_bbox(lat_deg: float, lon_deg: float, half_m: float) -> str:
+    """Return an S-JTSK / Krovak East North (EPSG:5514) square bbox string for Czechia WMS."""
+    a_w, f_w = 6378137.0, 1.0 / 298.257223563
+    e2_w = 2.0 * f_w - f_w * f_w
+    phi, lam = math.radians(lat_deg), math.radians(lon_deg)
+    n_w = a_w / math.sqrt(1.0 - e2_w * math.sin(phi) ** 2)
+    x_w = n_w * math.cos(phi) * math.cos(lam)
+    y_w = n_w * math.cos(phi) * math.sin(lam)
+    z_w = n_w * (1.0 - e2_w) * math.sin(phi)
+    dx, dy, dz = -570.8, -85.7, -462.8
+    rx, ry, rz = math.radians(-4.998 / 3600.0), math.radians(-1.587 / 3600.0), math.radians(-5.261 / 3600.0)
+    sc = 1.0 - 3.56e-6
+    xb = dx + sc * (x_w + rz * y_w - ry * z_w)
+    yb = dy + sc * (-rz * x_w + y_w + rx * z_w)
+    zb = dz + sc * (ry * x_w - rx * y_w + z_w)
+    a, f = 6377397.15508, 1.0 / 299.152812853
+    e2 = 2.0 * f - f * f
+    e = math.sqrt(e2)
+    p = math.hypot(xb, yb)
+    lam_b = math.atan2(yb, xb)
+    phi_b = math.atan2(zb, p * (1.0 - e2))
+    for _ in range(8):
+        nb = a / math.sqrt(1.0 - e2 * math.sin(phi_b) ** 2)
+        phi_b = math.atan2(zb + e2 * nb * math.sin(phi_b), p)
+    phi0 = math.radians(49.5)
+    alpha = math.sqrt(1.0 + (e2 / (1.0 - e2)) * math.cos(phi0) ** 4)
+    u0 = math.asin(math.sin(phi0) / alpha)
+    k = math.tan(u0 / 2.0 + math.pi / 4.0) / (
+        math.tan(phi0 / 2.0 + math.pi / 4.0) ** alpha
+        * ((1.0 - e * math.sin(phi0)) / (1.0 + e * math.sin(phi0))) ** (alpha * e / 2.0)
+    )
+    u = 2.0 * (
+        math.atan(
+            k * math.tan(phi_b / 2.0 + math.pi / 4.0) ** alpha
+            * ((1.0 - e * math.sin(phi_b)) / (1.0 + e * math.sin(phi_b))) ** (alpha * e / 2.0)
+        )
+        - math.pi / 4.0
+    )
+    lam_ferro = lam_b + math.radians(17.0 + 40.0 / 60.0)
+    dv = alpha * (math.radians(42.5) - lam_ferro)
+    uq = math.radians(59.0 + 42.0 / 60.0 + 42.69689 / 3600.0)
+    s_lat = math.asin(math.sin(uq) * math.sin(u) + math.cos(uq) * math.cos(u) * math.cos(dv))
+    d_lon = math.asin(math.cos(u) * math.sin(dv) / math.cos(s_lat))
+    s0 = math.radians(78.5)
+    n_k = math.sin(s0)
+    r_k = a * math.sqrt(1.0 - e2) / (1.0 - e2 * math.sin(phi0) ** 2)
+    rho0 = 0.9999 * r_k / math.tan(s0)
+    rho = rho0 * (math.tan(s0 / 2.0 + math.pi / 4.0) / math.tan(s_lat / 2.0 + math.pi / 4.0)) ** n_k
+    eps = n_k * d_lon
+    east_en = -(rho * math.sin(eps))
+    north_en = -(rho * math.cos(eps))
+    return f"{east_en - half_m:.1f},{north_en - half_m:.1f},{east_en + half_m:.1f},{north_en + half_m:.1f}"
+
+
+# 178. City of Warsaw GIS — Historic Aerials of Warsaw (1935–2001)
+WARSAW_WMS = "https://mapa.um.warszawa.pl/mapviewer/wms"
+WARSAW_SURVEYS = [
+    ("w35", "FOTOPLAN_1935", "1935", 1935, "1935 Pre-WWII Interwar Photomap (Fotoplan 1935)"),
+    ("w45", "ORTOFOTO_1945", "1945", 1945, "1945 Post-Uprising WWII Ruins Aerial Mosaic"),
+    ("w51", "ZDJECIA_1951", "1951", 1951, "1951 Postwar Reconstruction Aerial Survey"),
+    ("w72", "ZDJECIA_1972", "1972", 1972, "1972 Rebuilt Old Town & Modernist Warsaw Survey"),
+    ("w87", "FOTOSZKIC_1987", "1987", 1987, "1987 Late-20th-Century Warsaw Photomap"),
+    ("w01", "ORTOFOTO_2001", "2001", 2001, "2001 Turn-of-Century Color Orthophoto"),
+]
+_WARSAW_HUBS = [
+    (52.2480, 21.0142, "Old Town & Royal Castle, Warsaw, Poland", 2),
+    (52.2319, 21.0067, "Śródmieście & Palace of Culture, Warsaw, Poland", 2),
+    (52.2500, 20.9935, "Muranów, Warsaw, Poland", 2),
+    (52.2550, 21.0365, "Praga-Północ, Warsaw, Poland", 2),
+    (52.2375, 21.0285, "Powiśle & Vistula Riverfront, Warsaw, Poland", 2),
+    (52.2150, 21.0350, "Łazienki & Belweder, Warsaw, Poland", 2),
+    (52.1945, 21.0250, "Mokotów, Warsaw, Poland", 2),
+    (52.2680, 20.9850, "Żoliborz & Citadel, Warsaw, Poland", 2),
+    (52.2360, 20.9680, "Wola, Warsaw, Poland", 2),
+    (52.2145, 20.9780, "Ochota, Warsaw, Poland", 2),
+    (52.2330, 21.0570, "Saska Kępa & Grochów, Warsaw, Poland", 2),
+    (52.1650, 21.0900, "Wilanów Palace & Park, Warsaw, Poland", 1),
+    (52.2480, 20.9150, "Bemowo, Warsaw, Poland", 1),
+    (52.1550, 21.0350, "Ursynów, Warsaw, Poland", 1),
+]
+
+
+def build_warsawaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[178/187] Building City of Warsaw GIS — Historic Aerials of Warsaw (1935–2001)...", flush=True)
+    cache_file = (raw_cache / "warsawaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_cells = _build_hub_cells(_WARSAW_HUBS, half_lat=0.0052, step_mult=2.20, wms_order=True)
+        cells = [(cid, lat, lng, place, _wgs84_to_webmercator_bbox(lat, lng, 560.0)) for cid, lat, lng, place, _ in raw_cells]
+        print(f"    [Warsaw] Built {len(cells):,} candidate Warsaw cells across {len(WARSAW_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in WARSAW_SURVEYS:
+            def _chk_waw(c, _lyr=lyr, _rkey=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{WARSAW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&DATASOURCE=dane_wawa"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.015, max_black=0.015, min_std=15.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rkey, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_waw, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Warsaw] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · City of Warsaw GIS (mapa.um.warszawa.pl Open Data)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in WARSAW_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{WARSAW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&DATASOURCE=dane_wawa&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+            "preview": f"{WARSAW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&DATASOURCE=dane_wawa&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{WARSAW_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&DATASOURCE=dane_wawa&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://mapa.um.warszawa.pl/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "warsawaerials",
+        "title": "City of Warsaw GIS — Historic Aerials of Warsaw (1935–2001)",
+        "shortTitle": "Warsaw Historic Aerials (1935–2001)",
+        "badge": "WAW",
+        "city": "Warsaw, Poland — Old Town, Royal Castle, Śródmieście, Muranów, Praga, Mokotów, Żoliborz & Wilanów",
+        "sourceUrl": "https://mapa.um.warszawa.pl/",
+        "publisher": "City of Warsaw — Office of Geodesy and Cadastre (Biuro Geodezji i Katastru m.st. Warszawy)",
+        "rights": (
+            "Six landmark historical aerial orthophoto surveys of Warsaw spanning 1935 (interwar), 1945 (post-WWII ruins), "
+            "1951 (early reconstruction), 1972, 1987, and 2001, openly published via City of Warsaw GIS WMS."
+        ),
+        "center": [52.235, 21.012],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 179. City of Helsinki Open Data — Historic Orthophotos of Helsinki (1932–2004)
+HELSINKI_WMS = "https://kartta.hel.fi/ws/geoserver/avoindata/wms"
+HELSINKI_SURVEYS = [
+    ("h32", "avoindata:Ortoilmakuva_1932", "1932", 1932, "1932 Interwar B&W Orthophoto"),
+    ("h43", "avoindata:Ortoilmakuva_1943", "1943", 1943, "1943 Wartime B&W Orthophoto"),
+    ("h50", "avoindata:Ortoilmakuva_1950", "1950", 1950, "1950 Pre-Olympic B&W Orthophoto"),
+    ("h64", "avoindata:Ortoilmakuva_1964", "1964", 1964, "1964 Mid-Century B&W Orthophoto"),
+    ("h76", "avoindata:Ortoilmakuva_1976", "1976", 1976, "1976 B&W Orthophoto"),
+    ("h88", "avoindata:Ortoilmakuva_1988", "1988", 1988, "1988 Historic Orthophoto"),
+    ("h04", "avoindata:Ortoilmakuva_2004_50cm", "2004", 2004, "2004 50cm Color Orthophoto"),
+]
+_HELSINKI_HUBS = [
+    (60.1699, 24.9384, "Helsinki Central & Senate Square, Finland", 2),
+    (60.1680, 24.9620, "Kruununhaka & Katajanokka, Helsinki, Finland", 2),
+    (60.1585, 24.9400, "Punavuori & Ullanlinna, Helsinki, Finland", 1),
+    (60.1795, 24.9220, "Töölö & Olympic Stadium, Helsinki, Finland", 2),
+    (60.1845, 24.9535, "Kallio & Hakaniemi, Helsinki, Finland", 2),
+    (60.1455, 24.9880, "Suomenlinna Sea Fortress, Helsinki, Finland", 1),
+    (60.1580, 24.8780, "Lauttasaari, Helsinki, Finland", 1),
+    (60.1970, 24.8780, "Munkkiniemi & Meilahti, Helsinki, Finland", 2),
+    (60.2050, 24.9430, "Pasila & Käpylä, Helsinki, Finland", 2),
+    (60.1930, 25.0320, "Herttoniemi & Kulosaari, Helsinki, Finland", 2),
+    (60.2520, 25.0430, "Malmi Airport, Helsinki, Finland", 2),
+    (60.2120, 25.1400, "Vuosaari, Helsinki, Finland", 2),
+    (60.2120, 25.0800, "Itäkeskus & Roihuvuori, Helsinki, Finland", 1),
+    (60.2420, 24.8800, "Kannelmäki & Haaga, Helsinki, Finland", 1),
+]
+
+
+def build_helsinkiaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[179/187] Building City of Helsinki Open Data — Historic Orthophotos (1932–2004)...", flush=True)
+    cache_file = (raw_cache / "helsinkiaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_HELSINKI_HUBS, half_lat=0.0045, step_mult=2.25, wms_order=True)
+        print(f"    [Helsinki] Built {len(cells):,} candidate Helsinki cells across {len(HELSINKI_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in HELSINKI_SURVEYS:
+            def _chk_hel(c, _lyr=lyr, _rkey=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{HELSINKI_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={urllib.parse.quote(_lyr)}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.015, max_black=0.015, min_std=17.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rkey, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_hel, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Helsinki] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · City of Helsinki Urban Environment Division (CC BY 4.0)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in HELSINKI_SURVEYS:
+        el = urllib.parse.quote(lyr)
+        url_rules[rkey] = {
+            "thumb": f"{HELSINKI_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={el}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+            "preview": f"{HELSINKI_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={el}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{HELSINKI_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={el}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "helsinkiaerials",
+        "title": "City of Helsinki Open Data — Historic Orthophotos of Helsinki (1932–2004)",
+        "shortTitle": "Helsinki Historic Aerials (1932–2004)",
+        "badge": "HELA",
+        "city": "Helsinki, Finland — Central Station, Senate Square, Töölö, Kallio, Suomenlinna, Kruununhaka & Malmi",
+        "sourceUrl": "https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat",
+        "publisher": "City of Helsinki Urban Environment Division (kartta.hel.fi — CC BY 4.0)",
+        "rights": (
+            "Seven multi-decade historical orthophoto surveys of Helsinki (1932, 1943 wartime, 1950, 1964, 1976, 1988, "
+            "and 2004), openly published by the City of Helsinki under Creative Commons Attribution 4.0 (CC BY 4.0)."
+        ),
+        "center": [60.185, 24.960],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 180. Geoportal Berlin — 1928 Weimar & 1953 Postwar Divided Berlin Historic Aerials
+BERLIN_SURVEYS = [
+    ("b28", "https://gdi.berlin.de/services/wms/luftbild_1928_04", "c_luftbilder_1928_04_raster", "1928", 1928, "1928 Weimar Berlin 1:4,000 B&W Aerial Mosaic"),
+    ("b53", "https://gdi.berlin.de/services/wms/luftbild_1953_22", "c_luftbilder_1953_22_raster", "1953", 1953, "1953 Postwar Divided Berlin 1:22,000 B&W Aerial Mosaic"),
+]
+_BERLIN_HUBS = [
+    (52.5186, 13.3988, "Mitte, Museum Island & Royal Palace, Berlin, Germany", 2),
+    (52.5163, 13.3777, "Brandenburg Gate & Tiergarten, Berlin, Germany", 2),
+    (52.5096, 13.3760, "Potsdamer Platz, Berlin, Germany", 2),
+    (52.5219, 13.4132, "Alexanderplatz, Berlin, Germany", 2),
+    (52.5209, 13.2957, "Charlottenburg Palace, Berlin, Germany", 2),
+    (52.5048, 13.3325, "Kurfürstendamm & Zoo, Berlin, Germany", 2),
+    (52.4990, 13.4035, "Kreuzberg, Berlin, Germany", 2),
+    (52.5390, 13.4240, "Prenzlauer Berg, Berlin, Germany", 2),
+    (52.5155, 13.4540, "Friedrichshain, Berlin, Germany", 2),
+    (52.4730, 13.4015, "Tempelhof Airport, Berlin, Germany", 2),
+    (52.4810, 13.4350, "Neukölln, Berlin, Germany", 2),
+    (52.4840, 13.3490, "Schöneberg, Berlin, Germany", 2),
+    (52.5490, 13.3640, "Wedding, Berlin, Germany", 2),
+    (52.5260, 13.3420, "Moabit, Berlin, Germany", 2),
+    (52.5380, 13.2000, "Spandau & Citadel, Berlin, Germany", 2),
+    (52.5830, 13.2850, "Tegel, Berlin, Germany", 1),
+    (52.5690, 13.4020, "Pankow, Berlin, Germany", 2),
+    (52.5150, 13.4990, "Lichtenberg, Berlin, Germany", 2),
+    (52.4880, 13.4700, "Treptow & Spree Park, Berlin, Germany", 2),
+    (52.4450, 13.5750, "Köpenick, Berlin, Germany", 2),
+    (52.4560, 13.3220, "Steglitz, Berlin, Germany", 2),
+    (52.4580, 13.2850, "Dahlem, Berlin, Germany", 1),
+    (52.4350, 13.1780, "Wannsee & Havel, Berlin, Germany", 1),
+]
+
+
+def build_berlin1928(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[180/187] Building Geoportal Berlin — 1928 Weimar & 1953 Postwar Divided Berlin Aerials...", flush=True)
+    cache_file = (raw_cache / "berlin1928_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_cells = _build_hub_cells(_BERLIN_HUBS, half_lat=0.0055, step_mult=2.25, wms_order=True)
+        cells = [(cid, lat, lng, place, _wgs84_to_utm_bbox(lat, lng, 500.0, zone=33)) for cid, lat, lng, place, _ in raw_cells]
+        print(f"    [Berlin] Built {len(cells):,} candidate Berlin cells across 1928 & 1953...", flush=True)
+        rows = []
+        for rkey, base_u, lyr, yr_lbl, yr_int, desc in BERLIN_SURVEYS:
+            def _chk_ber(c, _base=base_u, _lyr=lyr, _rkey=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{_base}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&CRS=EPSG:25833&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/png"
+                )
+                if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rkey, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_ber, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Berlin] {yr_lbl}: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Geoportal Berlin / Senatsverwaltung (dl-de/zero-2-0)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, base_u, lyr, _yrl, _yri, _desc in BERLIN_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{base_u}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:25833&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/png",
+            "preview": f"{base_u}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:25833&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/png",
+            "full": f"{base_u}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:25833&BBOX={{v0}}&WIDTH=960&HEIGHT=960&FORMAT=image/png",
+            "page": "https://gdi.berlin.de/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "berlin1928",
+        "title": "Geoportal Berlin — 1928 Weimar & 1953 Postwar Divided Berlin Aerials",
+        "shortTitle": "Berlin 1928 & 1953 Historic Aerials",
+        "badge": "BER",
+        "city": "Berlin, Germany — Mitte, Museum Island, Brandenburg Gate, Potsdamer Platz, Charlottenburg, Kreuzberg, Tempelhof & Spandau",
+        "sourceUrl": "https://gdi.berlin.de/",
+        "publisher": "Geoportal Berlin — Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen",
+        "rights": (
+            "Historic 1928 Weimar-era (1:4,000, pre-WWII) and 1953 postwar divided Berlin (1:22,000) vertical aerial "
+            "photomosaics, openly published via Geoportal Berlin WMS (Datenlizenz Deutschland — Zero 2.0)."
+        ),
+        "center": [52.515, 13.390],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 181. CENIA Czechia — 1950s Nationwide Historical Orthophoto of the Czech Republic (1952–1954)
+CENIA_WMS = "https://gis.cenia.cz/mapcache/ortofotomapa_historicka/wms"
+_CZECHIA_HUBS = [
+    (50.0875, 14.4213, "Prague Old Town & Charles Bridge, Czechia", 3),
+    (50.0650, 14.4180, "Prague Vyšehrad & Smíchov, Czechia", 2),
+    (50.0950, 14.4600, "Prague Karlín & Žižkov, Czechia", 2),
+    (49.1951, 16.6068, "Brno, South Moravia, Czechia", 3),
+    (49.8346, 18.2820, "Ostrava, Moravia-Silesia, Czechia", 2),
+    (49.7475, 13.3776, "Plzeň, West Bohemia, Czechia", 2),
+    (48.8109, 14.3152, "Český Krumlov, South Bohemia, Czechia", 1),
+    (50.2327, 12.8712, "Karlovy Vary, West Bohemia, Czechia", 2),
+    (49.5938, 17.2509, "Olomouc, Moravia, Czechia", 2),
+    (50.7663, 15.0543, "Liberec, North Bohemia, Czechia", 2),
+    (48.9745, 14.4743, "České Budějovice, South Bohemia, Czechia", 2),
+    (50.2092, 15.8328, "Hradec Králové, East Bohemia, Czechia", 2),
+    (50.0343, 15.7812, "Pardubice, East Bohemia, Czechia", 2),
+    (49.9484, 15.2682, "Kutná Hora, Central Bohemia, Czechia", 1),
+    (49.1842, 15.4528, "Telč, Vysočina, Czechia", 1),
+    (49.2244, 17.6628, "Zlín, Moravia, Czechia", 2),
+    (50.6607, 14.0323, "Ústí nad Labem, North Bohemia, Czechia", 2),
+    (49.3961, 15.5912, "Jihlava, Vysočina, Czechia", 1),
+    (48.8555, 16.0488, "Znojmo, South Moravia, Czechia", 1),
+    (49.2979, 17.3931, "Kroměříž, Moravia, Czechia", 1),
+    (49.4144, 14.6578, "Tábor, South Bohemia, Czechia", 1),
+    (49.9646, 12.7012, "Mariánské Lázně, West Bohemia, Czechia", 1),
+    (49.9395, 14.1881, "Karlštejn Castle, Central Bohemia, Czechia", 1),
+    (49.8701, 16.3125, "Litomyšl, East Bohemia, Czechia", 1),
+    (49.2149, 15.8817, "Třebíč, Vysočina, Czechia", 1),
+    (48.8000, 16.8030, "Lednice–Valtice, South Moravia, Czechia", 1),
+]
+
+
+def build_czechia1950s(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[181/187] Building CENIA Czechia — 1950s Nationwide Historical Orthophoto (1952–1954)...", flush=True)
+    cache_file = (raw_cache / "czechia1950s_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_cells = _build_hub_cells(_CZECHIA_HUBS, half_lat=0.0062, step_mult=2.25, wms_order=True)
+        cells = [(cid, lat, lng, place, _wgs84_to_epsg5514_bbox(lat, lng, 650.0)) for cid, lat, lng, place, _ in raw_cells]
+        print(f"    [Czechia 1950s] Probing {len(cells):,} nationwide Czech cells...", flush=True)
+
+        def _chk_cz(c):
+            cid, lat, lng, place, bb = c
+            u = (
+                f"{CENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=orto&STYLES="
+                f"&SRS=EPSG:5514&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+            )
+            if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=14.0, timeout=16, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for res in pool.map(_chk_cz, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Czechia 1950s] {len(rows):,}/{len(cells):,} verified 1950s frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"cz50_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 1950s Historical Aerial Survey", max_len=145)
+        notes = clean_str(f"{r['pl']} · 1952–1954 First Nationwide Czech B&W Aerial Survey (VGHMÚř Dobruška / CENIA, CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1952–1954", 1953, notes, 720, 720, r["bb"], "cz50", None])
+
+    url_rules = {
+        "cz50": {
+            "thumb": f"{CENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=orto&STYLES=&SRS=EPSG:5514&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+            "preview": f"{CENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=orto&STYLES=&SRS=EPSG:5514&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{CENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=orto&STYLES=&SRS=EPSG:5514&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://geoportal.gov.cz/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "czechia1950s",
+        "title": "CENIA Czechia — 1950s Nationwide Historical Orthophoto of Czechia (1952–1954)",
+        "shortTitle": "Czechia 1950s Nationwide Aerials",
+        "badge": "CZ50",
+        "city": "Nationwide Czech Republic — Prague, Brno, Ostrava, Plzeň, Český Krumlov, Karlovy Vary, Olomouc & Liberec",
+        "sourceUrl": "https://geoportal.gov.cz/",
+        "publisher": "CENIA (Czech Environmental Information Agency) & VGHMÚř Dobruška (CC BY 4.0)",
+        "rights": (
+            "First nationwide black-and-white historical aerial orthophotomap of the Czech Republic (primarily 1952–1954), "
+            "produced from VGHMÚř Dobruška military aerial film by CENIA / GEODIS Brno under CC BY 4.0."
+        ),
+        "center": [49.75, 15.45],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 182. Regione Toscana (Geoscopio) — Historic Orthophotos of Tuscany (1954–1996)
+TUSCANY_WMS = "https://www502.regione.toscana.it/wmsraster/com.rt.wms.RTmap/wms?map=wmsofc"
+TUSCANY_SURVEYS = [
+    ("ts54", "rt_ofc.10k54", "1954", 1954, "1954 Volo GAI (Gruppo Aereo Italiano) B&W Orthophoto"),
+    ("ts78", "rt_ofc.10k78", "1978", 1978, "1978 Volo Rossi Brescia B&W Orthophoto"),
+    ("ts88", "rt_ofc.10k88", "1988", 1988, "1988 Volo CGR Parma B&W Orthophoto"),
+    ("ts96", "rt_ofc.10k96", "1996", 1996, "1996 AGEA / CGR B&W Orthophoto"),
+]
+_TUSCANY_HUBS = [
+    (43.7696, 11.2558, "Florence Historic Center, Tuscany, Italy", 2),
+    (43.8065, 11.2935, "Fiesole & Arno Valley, Tuscany, Italy", 1),
+    (43.7228, 10.4017, "Pisa & Piazza dei Miracoli, Tuscany, Italy", 2),
+    (43.3188, 11.3308, "Siena, Tuscany, Italy", 2),
+    (43.8429, 10.5027, "Lucca, Tuscany, Italy", 2),
+    (43.5485, 10.3106, "Livorno, Tuscany, Italy", 2),
+    (43.4633, 11.8796, "Arezzo, Tuscany, Italy", 2),
+    (43.8777, 11.1022, "Prato, Tuscany, Italy", 1),
+    (43.9303, 10.9079, "Pistoia, Tuscany, Italy", 1),
+    (43.4677, 11.0432, "San Gimignano, Tuscany, Italy", 1),
+    (43.4018, 10.8613, "Volterra, Tuscany, Italy", 1),
+    (43.2751, 11.9852, "Cortona, Tuscany, Italy", 1),
+    (43.0936, 11.7872, "Montepulciano & Val d'Orcia, Tuscany, Italy", 1),
+    (43.8685, 10.2512, "Viareggio & Versilia, Tuscany, Italy", 1),
+    (44.0792, 10.0977, "Carrara Marble Quarries, Tuscany, Italy", 1),
+    (42.7635, 11.1124, "Grosseto & Maremma, Tuscany, Italy", 1),
+    (42.9235, 10.5270, "Piombino, Tuscany, Italy", 1),
+    (42.8142, 10.3270, "Portoferraio, Elba Island, Tuscany, Italy", 1),
+]
+
+
+def build_tuscany1954(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[182/187] Building Regione Toscana (Geoscopio) — Historic Orthophotos of Tuscany (1954–1996)...", flush=True)
+    cache_file = (raw_cache / "tuscany1954_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_TUSCANY_HUBS, half_lat=0.0056, step_mult=2.25, wms_order=True)
+        print(f"    [Tuscany] Built {len(cells):,} candidate Tuscany cells across {len(TUSCANY_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in TUSCANY_SURVEYS:
+            def _chk_ts(c, _lyr=lyr, _rkey=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{TUSCANY_WMS}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=15.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rkey, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_ts, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Tuscany] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Regione Toscana Geoscopio (CC BY 4.0)", max_len=180)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 640, 640, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in TUSCANY_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{TUSCANY_WMS}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+            "preview": f"{TUSCANY_WMS}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+            "full": f"{TUSCANY_WMS}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=1024&HEIGHT=1024&FORMAT=image/jpeg",
+            "page": "https://www502.regione.toscana.it/geoscopio/ortofoto.html",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "tuscany1954",
+        "title": "Regione Toscana (Geoscopio) — Historic Orthophotos of Tuscany (1954–1996)",
+        "shortTitle": "Tuscany Historic Aerials (1954–1996)",
+        "badge": "TOSC",
+        "city": "Tuscany, Italy — Florence, Pisa, Siena, Lucca, Livorno, Arezzo, San Gimignano, Carrara & Elba",
+        "sourceUrl": "https://www502.regione.toscana.it/geoscopio/ortofoto.html",
+        "publisher": "Regione Toscana — Sistema Informativo Territoriale e Ambientale (Geoscopio)",
+        "rights": (
+            "Four regional historical orthophoto surveys of Tuscany (1954 Volo GAI, 1978, 1988, and 1996), "
+            "openly published by Regione Toscana via Geoscopio WMS (CC BY 4.0)."
+        ),
+        "center": [43.55, 11.15],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 183. Géoportail Luxembourg (ACT) — Nationwide Historic Orthophotos (1967–2004)
+LUX_WMS = "https://wms.geoportail.lu/public_map_layers/service"
+LUX_SURVEYS = [
+    ("lu67", "2787", "1967", 1967, "1967 Nationwide B&W Orthophoto"),
+    ("lu01", "225", "2001", 2001, "2001 Nationwide Color Orthophoto"),
+    ("lu04", "224", "2004", 2004, "2004 Nationwide Color Orthophoto"),
+]
+_LUX_HUBS = [
+    (49.6116, 6.1319, "Luxembourg City Historic Center, Luxembourg", 2),
+    (49.6250, 6.1600, "Kirchberg & Clausen, Luxembourg", 1),
+    (49.4958, 5.9806, "Esch-sur-Alzette, Luxembourg", 2),
+    (49.5242, 5.8914, "Differdange, Luxembourg", 1),
+    (49.4795, 6.0865, "Dudelange, Luxembourg", 1),
+    (49.8475, 6.1042, "Ettelbruck, Luxembourg", 2),
+    (49.8678, 6.1597, "Diekirch, Luxembourg", 1),
+    (49.8114, 6.4217, "Echternach, Luxembourg", 2),
+    (49.9350, 6.2089, "Vianden Castle & Valley, Luxembourg", 1),
+    (50.0547, 6.0314, "Clervaux, Luxembourg", 1),
+    (49.9689, 5.9319, "Wiltz, Luxembourg", 1),
+    (49.6808, 6.4419, "Grevenmacher & Moselle, Luxembourg", 1),
+    (49.5450, 6.3669, "Remich & Moselle Valley, Luxembourg", 1),
+    (49.7489, 6.1061, "Mersch, Luxembourg", 1),
+]
+
+
+def build_luxembourg67(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[183/187] Building Géoportail Luxembourg (ACT) — Nationwide Historic Orthophotos (1967–2004)...", flush=True)
+    cache_file = (raw_cache / "luxembourg67_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_LUX_HUBS, half_lat=0.0055, step_mult=2.25, wms_order=True)
+        print(f"    [Luxembourg] Built {len(cells):,} candidate Luxembourg cells across 3 surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in LUX_SURVEYS:
+            def _chk_lu(c, _lyr=lyr, _rkey=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{LUX_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=15.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rkey, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_lu, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Luxembourg] {yr_lbl} (layer {lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Administration du Cadastre et de la Topographie (Géoportail Luxembourg, CC0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in LUX_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{LUX_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+            "preview": f"{LUX_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{LUX_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://map.geoportail.lu/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "luxembourg67",
+        "title": "Géoportail Luxembourg (ACT) — Nationwide Historic Orthophotos (1967–2004)",
+        "shortTitle": "Luxembourg Historic Aerials (1967–2004)",
+        "badge": "LUX",
+        "city": "Luxembourg — Luxembourg City, Esch-sur-Alzette, Echternach, Vianden, Clervaux, Ettelbruck & Moselle Valley",
+        "sourceUrl": "https://map.geoportail.lu/",
+        "publisher": "Administration du Cadastre et de la Topographie (ACT — Géoportail Luxembourg)",
+        "rights": (
+            "Nationwide historical orthophotos of the Grand Duchy of Luxembourg spanning 1967 (B&W), 2001 (color), "
+            "and 2004 (color), openly published via Géoportail Luxembourg WMS (CC0 / Open Data)."
+        ),
+        "center": [49.76, 6.13],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 184. Ohio DNR Office of Coastal Management — Lake Erie Historic Aerials (1937–1980)
+OHIO_OCM_BASE = "https://gis.ohiodnr.gov/image/rest/services/OCM_Services"
+OHIO_OCM_SURVEYS = [
+    ("oh37", "Mosaic1937_IS", "1937", 1937, "1937 Pre-WWII Lake Erie Coastal B&W Survey"),
+    ("oh38", "Mosaic1938_IS", "1938", 1938, "1938 Pre-WWII Lake Erie Coastal B&W Survey"),
+    ("oh39", "Mosaic1939_IS", "1939", 1939, "1939 Pre-WWII Lake Erie Coastal B&W Survey"),
+    ("oh49", "Mosaic1949_IS", "1949", 1949, "1949 Postwar Lake Erie Coastal B&W Survey"),
+    ("oh54", "Mosaic1954_IS", "1954", 1954, "1954 Northeast Ohio Lake Erie B&W Survey"),
+    ("oh56", "Mosaic1956_IS", "1956", 1956, "1956 Lake Erie Coastal B&W Survey"),
+    ("oh57", "Mosaic1957_IS", "1957", 1957, "1957 Lake Erie Coastal B&W Survey"),
+    ("oh68", "Mosaic1968_IS", "1968", 1968, "1968 Lake Erie Coastal B&W Survey"),
+    ("oh73", "Mosaic1973_IS", "1973", 1973, "1973 Lake Erie Coastal B&W Survey"),
+    ("oh80", "Mosaic1980_IS", "1980", 1980, "1980 Lake Erie Coastal B&W Survey"),
+]
+_OHIO_HUBS = [
+    (41.5050, -81.6930, "Cleveland & Cuyahoga Lakefront, OH"),
+    (41.4880, -81.8050, "Lakewood & Rocky River, OH"),
+    (41.6100, -81.5200, "Euclid, Wickliffe & Eastlake, OH"),
+    (41.7560, -81.2770, "Fairport Harbor & Mentor, OH"),
+    (41.8560, -80.9550, "Geneva-on-the-Lake, OH"),
+    (41.9010, -80.7930, "Ashtabula Harbor, OH"),
+    (41.9580, -80.5540, "Conneaut Harbor, OH"),
+    (41.4710, -82.1810, "Lorain Harbor, OH"),
+    (41.4250, -82.3650, "Vermilion, OH"),
+    (41.3960, -82.5550, "Huron, OH"),
+    (41.4540, -82.7070, "Sandusky & Cedar Point, OH"),
+    (41.5400, -82.7350, "Marblehead Peninsula, OH"),
+    (41.5120, -82.9370, "Port Clinton & Catawba Island, OH"),
+    (41.6530, -82.8200, "Put-in-Bay & Lake Erie Islands, OH"),
+    (41.6620, -83.5050, "Toledo & Maumee Bay, OH"),
+]
+
+
+def build_ohiolakeerie(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[184/187] Building Ohio DNR Office of Coastal Management — Lake Erie Historic Aerials (1937–1980)...", flush=True)
+    cache_file = (raw_cache / "ohiolakeerie_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in OHIO_OCM_SURVEYS:
+            srv = f"{OHIO_OCM_BASE}/{svc}/ImageServer"
+            offset = 0
+            page_size = 500
+            cands = []
+            while True:
+                qparams = {
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name",
+                    "orderByFields": "OBJECTID ASC",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": str(page_size),
+                    "returnGeometry": "true",
+                    "outSR": "4326",
+                    "f": "json",
+                }
+                url = f"{srv}/query?{urllib.parse.urlencode(qparams)}"
+                data = None
+                last_err = None
+                for attempt in range(4):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                        with urllib.request.urlopen(req, timeout=35) as resp:
+                            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                        if "error" in data:
+                            raise RuntimeError(str(data["error"]))
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        time.sleep(1.0 * (2 ** attempt))
+                if data is None:
+                    raise RuntimeError(f"Ohio DNR {svc} query failed at offset {offset}: {last_err}")
+                batch = data.get("features") or []
+                if not batch:
+                    break
+                for f in batch:
+                    a = f.get("attributes") or {}
+                    oid = a.get("OBJECTID")
+                    rings = (f.get("geometry") or {}).get("rings") or []
+                    if oid is None or not rings:
+                        continue
+                    parsed = _ring_centroid_and_bbox(rings)
+                    if not parsed:
+                        continue
+                    lat, lng, bbox = parsed
+                    if not (41.25 <= lat <= 42.05 and -83.68 <= lng <= -80.45):
+                        continue
+                    pts = [float(x) for x in bbox.split(",")]
+                    # Inscribed full-bleed inner box inside rotated coastal scan frame
+                    half_x = min((pts[2] - pts[0]) * 0.25, 0.0085)
+                    half_y = min((pts[3] - pts[1]) * 0.25, 0.0064)
+                    if half_x < 0.0012 or half_y < 0.0009:
+                        continue
+                    in_bb = f"{lng - half_x:.5f},{lat - half_y:.5f},{lng + half_x:.5f},{lat + half_y:.5f}"
+                    cands.append({
+                        "rk": rkey,
+                        "yrl": yr_lbl,
+                        "yri": yr_int,
+                        "desc": desc,
+                        "oid": int(oid),
+                        "nm": clean_str(a.get("Name"), max_len=40),
+                        "lat": lat,
+                        "lng": lng,
+                        "bb": in_bb,
+                    })
+                if len(batch) < page_size and not data.get("exceededTransferLimit"):
+                    break
+                offset += len(batch)
+                time.sleep(0.05)
+
+            # Subsample evenly across the full shoreline catalog (up to 150 per survey) and verify full-bleed imagery
+            cands.sort(key=lambda r: (round(r["lng"], 3), round(r["lat"], 3), r["oid"]))
+            if len(cands) > 150:
+                step = len(cands) / 150.0
+                sampled = [cands[int(i * step)] for i in range(150)]
+            else:
+                sampled = cands
+
+            def _chk_oh(r, _srv=srv):
+                u = f"{_srv}/exportImage?bbox={r['bb']}&bboxSR=4326&size=96,96&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=18.0, timeout=14, retries=1):
+                    return r
+                return None
+
+            yr_ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_oh, sampled):
+                    if res is not None:
+                        rows.append(res)
+                        yr_ok += 1
+            print(f"    [Ohio DNR] {yr_lbl} ({svc}): {yr_ok:,}/{len(sampled):,} verified full-bleed frames (of {len(cands):,} cataloged)", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['oid']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (41.25 <= lat <= 42.05 and -83.68 <= lng <= -80.45):
+            continue
+        seen.add(pid)
+        place = _nearest_hub_label(lat, lng, _OHIO_HUBS, 0.75, 0.22, "Ohio Lake Erie Coast, OH")
+        nm = r.get("nm") or f"Frame {r['oid']}"
+        title_s = clean_str(f"{place} — {r['yrl']} Historic Aerial ({nm})", max_len=145)
+        notes = clean_str(f"{place} · {r['desc']} · Ohio DNR Office of Coastal Management (Open State Data)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in OHIO_OCM_SURVEYS:
+        srv = f"{OHIO_OCM_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&size=1100,1100&format=jpg&f=image",
+            "page": "https://ohiodnr.gov/discover-and-learn/safety-conservation/about-ODNR/coastal-management",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ohiolakeerie",
+        "title": "Ohio DNR Office of Coastal Management — Lake Erie Historic Aerials (1937–1980)",
+        "shortTitle": "Ohio Lake Erie Historic Aerials (1937–1980)",
+        "badge": "OH",
+        "city": "Lake Erie Coast, OH — Cleveland, Toledo, Sandusky, Cedar Point, Lorain, Put-in-Bay, Fairport Harbor & Ashtabula",
+        "sourceUrl": "https://ohiodnr.gov/discover-and-learn/safety-conservation/about-ODNR/coastal-management",
+        "publisher": "Ohio Department of Natural Resources — Office of Coastal Management",
+        "rights": (
+            "Ten multi-decade historical aerial survey mosaics along Ohio's Lake Erie coast (1937, 1938, 1939, 1949, "
+            "1954, 1956, 1957, 1968, 1973, and 1980), openly published via Ohio DNR GIS ImageServer."
+        ),
+        "center": [41.60, -82.05],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(rows), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 185. GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto of São Paulo (MDC 2004)
+SAOPAULO_WMS = "https://raster.geosampa.prefeitura.sp.gov.br/geoserver/wms"
+_SAOPAULO_HUBS = [
+    (-23.5505, -46.6333, "Centro Histórico & Praça da Sé, São Paulo, Brazil", 3),
+    (-23.5614, -46.6559, "Avenida Paulista & Bela Vista, São Paulo, Brazil", 2),
+    (-23.5874, -46.6576, "Parque Ibirapuera & Moema, São Paulo, Brazil", 2),
+    (-23.5615, -46.6910, "Pinheiros & Vila Madalena, São Paulo, Brazil", 2),
+    (-23.5430, -46.6550, "Consolação & Higienópolis, São Paulo, Brazil", 2),
+    (-23.5480, -46.6140, "Brás & Mooca, São Paulo, Brazil", 2),
+    (-23.5380, -46.5750, "Tatuapé & Penha, São Paulo, Brazil", 2),
+    (-23.5015, -46.6250, "Santana & Zona Norte, São Paulo, Brazil", 2),
+    (-23.5240, -46.7010, "Lapa & Água Branca, São Paulo, Brazil", 2),
+    (-23.5610, -46.7290, "Butantã & USP, São Paulo, Brazil", 2),
+    (-23.6000, -46.7180, "Morumbi, São Paulo, Brazil", 2),
+    (-23.6500, -46.7050, "Santo Amaro, São Paulo, Brazil", 2),
+    (-23.6260, -46.6560, "Congonhas & Campo Belo, São Paulo, Brazil", 2),
+    (-23.5855, -46.6095, "Ipiranga Monument & Museu Paulista, São Paulo, Brazil", 2),
+    (-23.7010, -46.6970, "Interlagos & Guarapiranga, São Paulo, Brazil", 2),
+    (-23.5400, -46.4560, "Itaquera, São Paulo, Brazil", 2),
+    (-23.4950, -46.4400, "São Miguel Paulista, São Paulo, Brazil", 1),
+    (-23.4850, -46.7300, "Pirituba & Pico do Jaraguá, São Paulo, Brazil", 2),
+]
+
+
+def build_saopaulo2004(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[185/187] Building GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto (MDC 2004)...", flush=True)
+    cache_file = (raw_cache / "saopaulo2004_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_SAOPAULO_HUBS, half_lat=0.0062, step_mult=2.25, wms_order=True)
+        print(f"    [São Paulo 2004] Probing {len(cells):,} candidate São Paulo cells...", flush=True)
+
+        def _chk_sp(c):
+            cid, lat, lng, place, bb = c
+            u = (
+                f"{SAOPAULO_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                f"&LAYERS=geoportal%3AOrto_MDC&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+            )
+            if _probe_export_nonblank(u, max_white=0.02, max_black=0.02, min_std=16.0, timeout=16, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for res in pool.map(_chk_sp, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [São Paulo 2004] {len(rows):,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"sp04_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 2004 Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · 2004 Mapa Digital da Cidade (MDC) Color Orthophoto · GeoSampa / Prefeitura de São Paulo", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "2004", 2004, notes, 720, 720, r["bb"], "sp04", None])
+
+    url_rules = {
+        "sp04": {
+            "thumb": f"{SAOPAULO_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=geoportal%3AOrto_MDC&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+            "preview": f"{SAOPAULO_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=geoportal%3AOrto_MDC&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+            "full": f"{SAOPAULO_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=geoportal%3AOrto_MDC&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+            "page": "https://geosampa.prefeitura.sp.gov.br/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "saopaulo2004",
+        "title": "GeoSampa Prefeitura de São Paulo — 2004 Historic Orthophoto of São Paulo",
+        "shortTitle": "São Paulo 2004 Historic Aerials",
+        "badge": "SP04",
+        "city": "São Paulo, Brazil — Centro Histórico, Av. Paulista, Ibirapuera, Pinheiros, Mooca, Ipiranga & Interlagos",
+        "sourceUrl": "https://geosampa.prefeitura.sp.gov.br/",
+        "publisher": "Prefeitura de São Paulo — SMUL / Prodam (GeoSampa Open Data)",
+        "rights": (
+            "2004 Mapa Digital da Cidade (MDC) high-resolution historical color orthophotography of São Paulo, Brazil, "
+            "openly published by Prefeitura de São Paulo via GeoSampa WMS."
+        ),
+        "center": [-23.56, -46.64],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 186. Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)
+ITALY_PCN_BASE = "https://wms.pcn.minambiente.it/ogc"
+ITALY_PCN_SURVEYS = [
+    ("it88", "ortofoto_bn_88.map", "OI.ORTOIMMAGINI.1988", "1988–1989", 1988, "1988–1989 Nationwide B&W Orthophoto Survey"),
+    ("it94", "ortofoto_bn_94.map", "OI.ORTOIMMAGINI.1994", "1994–1998", 1996, "1994–1998 Nationwide B&W Orthophoto Survey"),
+    ("it00", "ortofoto_colore_00.map", "OI.ORTOIMMAGINI.2000", "2000", 2000, "2000 Nationwide Color Orthophoto Survey"),
+]
+_ITALY_PCN_HUBS = [
+    (41.8902, 12.4922, "Rome Colosseum & Forum, Lazio, Italy", 2),
+    (41.9022, 12.4539, "Vatican City & Prati, Rome, Italy", 2),
+    (41.7558, 12.2915, "Ostia Antica, Lazio, Italy", 1),
+    (45.4371, 12.3326, "Venice Grand Canal & St. Mark's, Veneto, Italy", 2),
+    (45.4642, 9.1900, "Milan Duomo & Centro, Lombardy, Italy", 2),
+    (45.0703, 7.6869, "Turin, Piedmont, Italy", 2),
+    (44.4071, 8.9340, "Genoa Historic Harbor, Liguria, Italy", 2),
+    (44.4949, 11.3426, "Bologna, Emilia-Romagna, Italy", 2),
+    (45.4384, 10.9916, "Verona Arena & Adige, Veneto, Italy", 2),
+    (45.4064, 11.8768, "Padua, Veneto, Italy", 1),
+    (45.6495, 13.7768, "Trieste, Friuli-Venezia Giulia, Italy", 2),
+    (45.8081, 9.0852, "Como & Lake Como, Lombardy, Italy", 1),
+    (40.8518, 14.2681, "Naples Historic Center & Bay, Campania, Italy", 2),
+    (40.7509, 14.4869, "Pompeii Archaeological Park, Campania, Italy", 1),
+    (40.6340, 14.6027, "Amalfi Coast, Campania, Italy", 1),
+    (38.1157, 13.3615, "Palermo, Sicily, Italy", 2),
+    (37.5079, 15.0830, "Catania & Mount Etna Foothills, Sicily, Italy", 2),
+    (37.0600, 15.2930, "Syracuse & Ortigia, Sicily, Italy", 1),
+    (37.2905, 13.5858, "Agrigento Valley of the Temples, Sicily, Italy", 1),
+    (41.1259, 16.8667, "Bari, Apulia, Italy", 2),
+    (39.2238, 9.1217, "Cagliari, Sardinia, Italy", 2),
+    (40.6664, 16.6043, "Matera Sassi, Basilicata, Italy", 1),
+]
+
+
+def build_italypcn(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[186/187] Building Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)...", flush=True)
+    cache_file = (raw_cache / "italypcn_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_ITALY_PCN_HUBS, half_lat=0.0056, step_mult=2.25, wms_order=True)
+        print(f"    [Italy PCN] Built {len(cells):,} candidate nationwide Italian cells across 3 surveys...", flush=True)
+        rows = []
+        for rkey_base, mapfile, lyr_prefix, yr_lbl, yr_int, desc in ITALY_PCN_SURVEYS:
+            def _chk_it(c, _mp=mapfile, _lp=lyr_prefix, _rkb=rkey_base, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                primary = "32" if (lng < 12.1 or (lat > 44.3 and lng < 12.8)) else "33"
+                other = "33" if primary == "32" else "32"
+                zones = (primary, other) if (11.7 <= lng <= 12.9) else (primary,)
+                for z in zones:
+                    u = (
+                        f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{_mp}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                        f"&LAYERS={_lp}.{z}&STYLES=&CRS=EPSG:4326&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                    )
+                    if _probe_export_nonblank(u, max_white=0.14, max_black=0.14, min_std=14.0, timeout=14, retries=1):
+                        return {"cid": cid, "rk": f"{_rkb}_{z}", "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_it, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Italy PCN] {yr_lbl} ({mapfile}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Geoportale Nazionale / Ministero dell'Ambiente (CC BY-SA 3.0 IT)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 720, 720, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey_base, mapfile, lyr_prefix, _yrl, _yri, _desc in ITALY_PCN_SURVEYS:
+        for z in ("32", "33"):
+            rk = f"{rkey_base}_{z}"
+            url_rules[rk] = {
+                "thumb": f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{mapfile}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr_prefix}.{z}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=300&HEIGHT=300&FORMAT=image/jpeg",
+                "preview": f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{mapfile}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr_prefix}.{z}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=720&HEIGHT=720&FORMAT=image/jpeg",
+                "full": f"{ITALY_PCN_BASE}?map=/ms_ogc/WMS_v1.3/raster/{mapfile}&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr_prefix}.{z}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&WIDTH=1100&HEIGHT=1100&FORMAT=image/jpeg",
+                "page": "https://www.mase.gov.it/",
+            }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "italypcn",
+        "title": "Geoportale Nazionale (Italy) — Nationwide Historic Orthophotos (1988–2000)",
+        "shortTitle": "Italy Nationwide Historic Aerials (1988–2000)",
+        "badge": "IT88",
+        "city": "Nationwide Italy — Rome, Vatican, Venice, Milan, Turin, Genoa, Bologna, Verona, Naples, Pompeii, Sicily & Sardinia",
+        "sourceUrl": "https://www.mase.gov.it/",
+        "publisher": "Ministero dell'Ambiente e della Sicurezza Energetica — Geoportale Nazionale (PCN)",
+        "rights": (
+            "Three nationwide historical orthophoto surveys of Italy (1988–1989 B&W, 1994–1998 B&W, and 2000 color), "
+            "openly served via the Italian National Geoportal (Geoportale Nazionale) WMS under CC BY-SA 3.0 IT."
+        ),
+        "center": [42.50, 12.50],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 187. Wikimedia Commons — Historic Vintage Postcards of Italy (1860s–1970s)
+_ITALY_PC_HUBS = [
+    (41.9028, 12.4964, "Rome, Lazio, Italy"),
+    (45.4642, 9.1900, "Milan, Lombardy, Italy"),
+    (45.4371, 12.3326, "Venice, Veneto, Italy"),
+    (43.7696, 11.2558, "Florence, Tuscany, Italy"),
+    (40.8518, 14.2681, "Naples, Campania, Italy"),
+    (45.0703, 7.6869, "Turin, Piedmont, Italy"),
+    (44.4056, 8.9463, "Genoa, Liguria, Italy"),
+    (44.4949, 11.3426, "Bologna, Emilia-Romagna, Italy"),
+    (45.4384, 10.9916, "Verona, Veneto, Italy"),
+    (45.6495, 13.7768, "Trieste, Friuli-Venezia Giulia, Italy"),
+    (45.4064, 11.8768, "Padua, Veneto, Italy"),
+    (46.0748, 11.1217, "Trento & South Tyrol, Italy"),
+    (46.4983, 11.3548, "Bolzano & Dolomites, Italy"),
+    (45.8081, 9.0852, "Como & Lake Como, Lombardy, Italy"),
+    (44.6471, 10.9252, "Modena & Reggio Emilia, Italy"),
+    (44.8015, 10.3279, "Parma, Emilia-Romagna, Italy"),
+    (43.1107, 12.3908, "Perugia, Umbria, Italy"),
+    (43.6158, 13.5189, "Ancona, Marche, Italy"),
+    (41.1171, 16.8719, "Bari, Apulia, Italy"),
+    (38.1157, 13.3615, "Palermo, Sicily, Italy"),
+    (37.5079, 15.0830, "Catania, Sicily, Italy"),
+    (38.1938, 15.5540, "Messina, Sicily, Italy"),
+    (39.2238, 9.1217, "Cagliari, Sardinia, Italy"),
+    (46.0649, 13.2307, "Udine & Friuli, Italy"),
+]
+
+
+def _italypc_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _ITALY_PC_HUBS, 0.72, 0.45, "Italy")
+
+
+def _italypc_clean_title(raw_t: str, _desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "taken on")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(cropped\)\s*$", "", raw_t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_italypostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="187/187",
+        slug="italypostcards",
+        title="Historic Vintage Postcards of Italy (1860s–1970s)",
+        short_title="Vintage Postcards of Italy (1860s–1970s)",
+        badge="ITPC",
+        city="Italy — Rome, Milan, Venice, Florence, Naples, Turin, Genoa, Bologna, Piedmont, Veneto, Lombardy & Sicily",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcards_of_Italy",
+        publisher="Wikimedia Commons Italian Historical Postcard Collections (Public Domain / CC)",
+        rights=(
+            "Public-domain and open-license historical picture postcards of Italian cities, piazzas, railway stations, "
+            "harbors, Alpine valleys, and coastal towns (1860s–1970s) via Wikimedia Commons."
+        ),
+        center=[43.50, 12.10],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcards of Italy" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_italypc_place,
+        institution_label="Historic Italian Postcards",
+        title_clean_fn=_italypc_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(r"Postcard|Cartolin|Italia|Italy|Stazione|Piazza|Panorama|Veduta|PD-", re.I),
+        undated_label="c. 1900–1960",
+        reject_modern_exif=False,
+        min_year=1840,
+        max_year=2004,
+        pace_sec=0.20,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -23679,6 +24921,16 @@ BUILDERS = {
     "boulderco": build_boulderco,
     "hillsb38": build_hillsb38,
     "powerhouseau": build_powerhouseau,
+    "warsawaerials": build_warsawaerials,
+    "helsinkiaerials": build_helsinkiaerials,
+    "berlin1928": build_berlin1928,
+    "czechia1950s": build_czechia1950s,
+    "tuscany1954": build_tuscany1954,
+    "luxembourg67": build_luxembourg67,
+    "ohiolakeerie": build_ohiolakeerie,
+    "saopaulo2004": build_saopaulo2004,
+    "italypcn": build_italypcn,
+    "italypostcards": build_italypostcards,
 }
 
 
