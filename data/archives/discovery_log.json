@@ -1897,6 +1897,120 @@
       "url": "https://www.arcgis.com/sharing/rest/search",
       "status": "rejected",
       "reason": "Harrisonburg VA (135 frames) & Redlands CA (104 photos) <250; Brunswick NC had 7–11s export latency; PASDA PSU linked only to .tif downloads; Marin CA & Regina SK disabled ImageServer Catalog capability; Wellington NZ 1937, Ottawa, Burnaby, Bogotá, and Hamilton were raster-only cached basemaps without per-frame catalog footprints; Dennys River & Brock Univ returned HTTP 403; Halifax & UA Tucson linked to HTML pages; CALMIT NE attached PDFs; Texas HC had null images; Hong Kong Graded Buildings were 2009–2019 modern web galleries; Greenbook (68 links) & Modernism Points (0 photos) lacked imagery."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Rhode Island GIS (RIGIS) — Statewide Historic Aerials (1939–2004)",
+      "slug": "rigisri",
+      "url": "https://www.rigis.org/",
+      "status": "added",
+      "geolocatedCount": 3784,
+      "uniqueLocationCount": 3445,
+      "notes": "First Rhode Island archive: 10 statewide historical aerial surveys (1939, 1951–52 RISPP EPSG:3438, 1962, 1972, 1981, 1985, 1988, 1997, 2002, 2003–04) from RIGIS / URI Environmental Data Center with interior land filtering across Providence, Newport, Warwick, Cranston, Narragansett Bay & Block Island. 24/24 Chromium images verified in 3.9s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Metro Nashville GIS — Davidson County Historic Aerials (1996–2004)",
+      "slug": "nashvilletn",
+      "url": "https://maps.nashville.gov/",
+      "status": "added",
+      "geolocatedCount": 1488,
+      "uniqueLocationCount": 372,
+      "notes": "First Tennessee archive: 4 countywide orthophoto surveys (1996 & 2000 B&W; 2003 & 2004 color) covering Downtown Nashville, State Capitol, Centennial Park, Vanderbilt, East Nashville, Opryland, Nashville Airport & Davidson County with verified interior boundary mask. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Queensland State Archives — Historic Queensland Photography (1870s–2004)",
+      "slug": "qldstatearchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Queensland_State_Archives",
+      "status": "added",
+      "geolocatedCount": 509,
+      "uniqueLocationCount": 456,
+      "notes": "Street-level & documentary historical photographs (1860–1999) across Brisbane, Gold Coast, Maryborough, Roma, Cairns, Townsville & Outback Queensland via Wikimedia Commons. 0% overlap with slqqueensland, qhrqueensland & all prior Commons archives, top1=2.0%, 24/24 Chromium images verified in 4.2s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Taipei City Government HistoryGIS — Historic Taipei Orthophotos (1973–2000)",
+      "slug": "taipeiaerials",
+      "url": "https://www.historygis.udd.gov.taipei/",
+      "status": "added",
+      "geolocatedCount": 454,
+      "uniqueLocationCount": 65,
+      "notes": "First Taiwan archive: 7 fast municipal orthophoto surveys (1973, 1979, 1986, 1987, 1990, 1994, 2000; skipped slow 11s 1997 & blank 1957) covering Dadaocheng, Wanhua, Zhongzheng, Songshan, Da'an, Xinyi, Shilin, Beitou & Neihu with interior city boundary verification. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "City of Cape Town — Historic Aerial Photography (1926–2004)",
+      "slug": "capetownaerials",
+      "url": "https://odp-cctegis.opendata.arcgis.com/",
+      "status": "added",
+      "geolocatedCount": 435,
+      "uniqueLocationCount": 225,
+      "notes": "First African historic aerial archive: 9 landmark orthorectified surveys (1926 CBD & Harbour, 1945, 1953 pre-demolition District Six, 1958, 1968, 1971, 1988, 1996, July 2004 color) via City of Cape Town Corporate GIS ERDAS APOLLO, every tile verified non-blank at build time. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Holger Naumann Collection — Pre-WWII Dresden & Saxony Postcards (1898–1944)",
+      "slug": "naumannpostcards",
+      "url": "https://commons.wikimedia.org/wiki/Category:Postcard_collection_by_Holger_Naumann",
+      "status": "added",
+      "geolocatedCount": 389,
+      "uniqueLocationCount": 389,
+      "notes": "Public-domain pre-WWII picture postcards of Dresden Altstadt, Neustadt, Cotta, Pieschen, Strehlen, Elbe floods & Saxony (1887–1944, excluding Page 2 backs) via Wikimedia Commons TIFF Thumbor JPEG rendering. 0% overlap, top1=1.5%, 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Marlborough District Council NZ — Historic Marlborough Aerials (1938–2004)",
+      "slug": "marlboroughnz",
+      "url": "https://smartmaps.marlborough.govt.nz/",
+      "status": "added",
+      "geolocatedCount": 387,
+      "uniqueLocationCount": 374,
+      "notes": "7 multi-town historical aerial surveys (1938, 1947–48, 1957–64, 1969–78, 1991–96, 1998–2000, 2002–04) across Blenheim, Picton, Havelock, Awatere, Wairau Valley & Marlborough Sounds, New Zealand via Marlborough Smart Maps GIS. 24/24 Chromium images verified in 10.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "USDA NRCS — Puerto Rico & U.S. Virgin Islands Historic Aerials (1963–2004)",
+      "slug": "puertoricoaerials",
+      "url": "https://gdg.sc.egov.usda.gov/",
+      "status": "added",
+      "geolocatedCount": 332,
+      "uniqueLocationCount": 332,
+      "notes": "First Puerto Rico & USVI / Caribbean historic aerial archive: public-domain USDA NRCS 1963–1967 30 cm B&W & 2004 1 m color orthophotos across San Juan, Ponce, Mayagüez, Arecibo, Caguas, Manatí karst hills, Vieques, St. Thomas, St. John & St. Croix with open-ocean/reef filtering. 24/24 Chromium images verified."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "CSU Water Archives — Vintage Western U.S. Dams & Rivers Postcards (1900s–1960s)",
+      "slug": "waterarchives",
+      "url": "https://commons.wikimedia.org/wiki/Category:Postcards_from_Water_Archive",
+      "status": "added",
+      "geolocatedCount": 306,
+      "uniqueLocationCount": 278,
+      "notes": "Early-to-mid 20th-century real-photo postcards (1890–1955) of Arrowrock Dam, Shoshone Falls, Boise River, Colorado & Western U.S. reclamation projects from Colorado State University Libraries Water Resources Archive via Wikimedia Commons. 0% overlap, top1=3.9%, 24/24 Chromium images verified in 3.8s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "East Riding Archives — Historic East Yorkshire Photography (1880s–1990s)",
+      "slug": "eastridinguk",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_by_East_Riding_Archives",
+      "status": "added",
+      "geolocatedCount": 266,
+      "uniqueLocationCount": 208,
+      "notes": "First Yorkshire UK archive: street-level historical photographs (1860–1983) of Beverley, Bridlington, Howden (incl. 1929 R100 airship hangar), Driffield, Goole, Hornsea, Withernsea & Hull from East Riding Archives via Wikimedia Commons. 0% overlap, top1=5.6%, 24/24 Chromium images verified in 3.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 23 Rejected Wikimedia Commons GLAM Candidates (Médiathèques Valence Romans, Instituto Moreira Salles, DPH São Paulo, SLUB Dresden, Xavier Badia Barcelona, Torre do Tombo Portugal, Santa Casa Bahia)",
+      "url": "https://commons.wikimedia.org/",
+      "status": "rejected",
+      "reason": "Médiathèques Valence Romans postcards collapsed onto commune centers (top1=18.1% at Die, 12.9% at Grignan, failing <=15% gate); Instituto Moreira Salles overlapped 97% (194/200) with existing imaginerio; DPH São Paulo, SLUB Dresden & Xavier Badia Barcelona were modern 2008–2019 photographs; Torre do Tombo & Santa Casa Bahia were 17th/18th-century handwritten paper manuscripts rather than photographs."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 23 Rejected Global GIS & ArcGIS Candidates (Prague IPR, Swisstopo LUBIS, Toronto, Ottawa, Halifax, Queensland QImagery, Huntsville Indexes, USDA FS R03 HAPAP, Knoxville KGIS, Calgary/Indianapolis/WA Landgate/Lombardia/Cuyahoga/VCGI, AGO Small FeatureServices)",
+      "url": "https://www.arcgis.com/sharing/rest/search",
+      "status": "rejected",
+      "reason": "Prague IPR letecke_snimkovani was modern 2024 orthophoto; Swisstopo LUBIS preview JPEGs were tiny 150x148 thumbs (full assets multi-hundred-MB GeoTIFFs); Toronto historic /export timed out; Ottawa 1958–2002 returned blank 10 KB tiles & 404; Halifax, QImagery, Huntsville Indexes & USDA FS R03 HAPAP lacked public direct JPEG scan URLs; Knoxville KGIS returned HTTP 401; Calgary, Indianapolis, WA Landgate, Lombardia, Cuyahoga & VCGI had no pre-2005 historic imagery services; AGO street-level FeatureServices had <250 rows (19–62)."
     }
   ]
 }

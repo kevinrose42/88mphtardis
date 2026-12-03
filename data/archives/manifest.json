@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T23:23:16Z",
-  "totalGeolocated": 2094445,
-  "totalLocations": 1299685,
+  "generatedAt": "2026-12-03T00:35:32Z",
+  "totalGeolocated": 2102795,
+  "totalLocations": 1305829,
   "archives": [
     {
       "slug": "oldsf",
@@ -2828,6 +2828,186 @@
       "geolocatedCount": 387,
       "uniqueLocationCount": 363,
       "sizeBytes": 82362
+    },
+    {
+      "slug": "rigisri",
+      "file": "data/archives/rigisri.json",
+      "title": "Rhode Island GIS (RIGIS) \u2014 Statewide Historic Aerials (1939\u20132004)",
+      "shortTitle": "Rhode Island RIGIS Historic Aerials (1939\u20132004)",
+      "badge": "RI",
+      "city": "Rhode Island \u2014 Providence, Newport, Warwick, Pawtucket, Narragansett, Westerly, Bristol & Block Island",
+      "sourceUrl": "https://maps.edc.uri.edu/arcgis/rest/services/Atlas_imageryBaseMapsEarthCover",
+      "center": [
+        41.68,
+        -71.5
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 3784,
+      "geolocatedCount": 3784,
+      "uniqueLocationCount": 3445,
+      "sizeBytes": 1075670
+    },
+    {
+      "slug": "taipeiaerials",
+      "file": "data/archives/taipeiaerials.json",
+      "title": "Taipei City Government HistoryGIS \u2014 Historic Taipei Orthophotos (1973\u20132000)",
+      "shortTitle": "Taipei Taiwan Historic Aerials (1973\u20132000)",
+      "badge": "TPE",
+      "city": "Taipei, Taiwan \u2014 Dadaocheng, Wanhua, Zhongzheng, Songshan, Da'an, Xinyi, Shilin, Beitou & Neihu",
+      "sourceUrl": "https://www.historygis.udd.gov.taipei/arcgis/rest/services",
+      "center": [
+        25.055,
+        121.545
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 454,
+      "geolocatedCount": 454,
+      "uniqueLocationCount": 65,
+      "sizeBytes": 140299
+    },
+    {
+      "slug": "nashvilletn",
+      "file": "data/archives/nashvilletn.json",
+      "title": "Metro Nashville GIS \u2014 Davidson County Historic Aerials (1996\u20132004)",
+      "shortTitle": "Nashville TN Historic Aerials (1996\u20132004)",
+      "badge": "NSH",
+      "city": "Nashville & Davidson County, Tennessee \u2014 Downtown, Capitol, Vanderbilt, Parthenon, East Nashville & Opryland",
+      "sourceUrl": "https://maps.nashville.gov/arcgis/rest/services/Imagery",
+      "center": [
+        36.165,
+        -86.78
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 1488,
+      "geolocatedCount": 1488,
+      "uniqueLocationCount": 372,
+      "sizeBytes": 399188
+    },
+    {
+      "slug": "capetownaerials",
+      "file": "data/archives/capetownaerials.json",
+      "title": "City of Cape Town \u2014 Historic Aerial Photography (1926\u20132004)",
+      "shortTitle": "Cape Town South Africa Historic Aerials (1926\u20132004)",
+      "badge": "CPT",
+      "city": "Cape Town, South Africa \u2014 CBD, Castle, District Six, Table Bay, Sea Point, Rondebosch, Muizenberg & Bellville",
+      "sourceUrl": "https://cityimg.capetown.gov.za/erdas-iws/esri/GeoSpatial%20Datasets/rest/services",
+      "center": [
+        -33.96,
+        18.49
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 435,
+      "geolocatedCount": 435,
+      "uniqueLocationCount": 225,
+      "sizeBytes": 126248
+    },
+    {
+      "slug": "marlboroughnz",
+      "file": "data/archives/marlboroughnz.json",
+      "title": "Marlborough District Council NZ \u2014 Historic Marlborough Aerials (1938\u20132004)",
+      "shortTitle": "Marlborough NZ Historic Aerials (1938\u20132004)",
+      "badge": "MBNZ",
+      "city": "Marlborough, New Zealand \u2014 Blenheim, Picton, Marlborough Sounds, Havelock, Renwick, Seddon & Wairau Valley",
+      "sourceUrl": "https://gis.marlborough.govt.nz/server/rest/services/Cache",
+      "center": [
+        -41.48,
+        173.88
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 387,
+      "geolocatedCount": 387,
+      "uniqueLocationCount": 374,
+      "sizeBytes": 104013
+    },
+    {
+      "slug": "puertoricoaerials",
+      "file": "data/archives/puertoricoaerials.json",
+      "title": "USDA NRCS \u2014 Puerto Rico & U.S. Virgin Islands Historic Aerials (1963\u20132004)",
+      "shortTitle": "Puerto Rico & USVI Historic Aerials (1963\u20132004)",
+      "badge": "PR",
+      "city": "Puerto Rico & U.S. Virgin Islands \u2014 San Juan, Ponce, Mayag\u00fcez, Arecibo, Vieques, St. Thomas & St. Croix",
+      "sourceUrl": "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery",
+      "center": [
+        18.22,
+        -66.2
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 332,
+      "geolocatedCount": 332,
+      "uniqueLocationCount": 332,
+      "sizeBytes": 99325
+    },
+    {
+      "slug": "qldstatearchives",
+      "file": "data/archives/qldstatearchives.json",
+      "title": "Queensland State Archives \u2014 Historic Queensland Photography (1870s\u20132004)",
+      "shortTitle": "Queensland State Archives (1870s\u20132004)",
+      "badge": "QSA",
+      "city": "Queensland, Australia \u2014 Brisbane, Cairns, Townsville, Cooktown, Rockhampton, Darling Downs & Outback",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Queensland_State_Archives",
+      "center": [
+        -23.5,
+        147.8
+      ],
+      "zoom": 5,
+      "totalCatalogPhotos": 516,
+      "geolocatedCount": 509,
+      "uniqueLocationCount": 456,
+      "sizeBytes": 124827
+    },
+    {
+      "slug": "naumannpostcards",
+      "file": "data/archives/naumannpostcards.json",
+      "title": "Holger Naumann Collection \u2014 Pre-WWII Dresden & Saxony Postcards (1898\u20131944)",
+      "shortTitle": "Pre-WWII Dresden & Saxony Postcards (1898\u20131944)",
+      "badge": "DRES",
+      "city": "Dresden & Saxony, Germany \u2014 Altstadt, Neustadt, Elbe Bridges, Cotta, Blasewitz, Loschwitz & Saxon Switzerland",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcard_collection_by_Holger_Naumann",
+      "center": [
+        51.052,
+        13.742
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 393,
+      "geolocatedCount": 389,
+      "uniqueLocationCount": 389,
+      "sizeBytes": 116616
+    },
+    {
+      "slug": "eastridinguk",
+      "file": "data/archives/eastridinguk.json",
+      "title": "East Riding Archives \u2014 Historic East Yorkshire Photography (1880s\u20131990s)",
+      "shortTitle": "East Riding Archives Yorkshire (1880s\u20131990s)",
+      "badge": "ERY",
+      "city": "East Riding of Yorkshire, England \u2014 Beverley, Bridlington, Howden, Driffield, Goole, Hornsea, Withernsea & Hull",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_by_East_Riding_Archives",
+      "center": [
+        53.88,
+        -0.45
+      ],
+      "zoom": 10,
+      "totalCatalogPhotos": 269,
+      "geolocatedCount": 266,
+      "uniqueLocationCount": 208,
+      "sizeBytes": 76568
+    },
+    {
+      "slug": "waterarchives",
+      "file": "data/archives/waterarchives.json",
+      "title": "CSU Water Archives \u2014 Vintage Western U.S. Dams & Rivers Postcards (1900s\u20131960s)",
+      "shortTitle": "CSU Water Archives Vintage Postcards (1900s\u20131960s)",
+      "badge": "WATR",
+      "city": "Western United States \u2014 Arrowrock Dam, Shoshone Falls, Boise River, Colorado, Idaho & Reclamation Projects",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcards_from_Water_Archive",
+      "center": [
+        42.5,
+        -112.5
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 307,
+      "geolocatedCount": 306,
+      "uniqueLocationCount": 278,
+      "sizeBytes": 73923
     }
   ]
 }

@@ -176,6 +176,16 @@
     jeffersonla: { label: "Jefferson Parish GIS — Pre-Katrina Greater New Orleans Historic Aerials (1995–2003)", center: { lat: 29.88, lng: -90.14 }, zoom: 10 },
     qhrqueensland: { label: "Queensland Heritage Register — Historic Queensland Places (1964–2004)", center: { lat: -23.50, lng: 147.80 }, zoom: 5 },
     chartrespostcards: { label: "Chartres Métropole — Vintage Postcards of Chartres (1900s–1930s)", center: { lat: 48.447, lng: 1.489 }, zoom: 14 },
+    rigisri: { label: "Rhode Island GIS (RIGIS) — Statewide Historic Aerials (1939–2004)", center: { lat: 41.68, lng: -71.50 }, zoom: 9 },
+    taipeiaerials: { label: "Taipei City Government HistoryGIS — Historic Taipei Orthophotos (1973–2000)", center: { lat: 25.055, lng: 121.545 }, zoom: 12 },
+    nashvilletn: { label: "Metro Nashville GIS — Davidson County Historic Aerials (1996–2004)", center: { lat: 36.165, lng: -86.78 }, zoom: 10 },
+    capetownaerials: { label: "City of Cape Town — Historic Aerial Photography (1926–2004, South Africa)", center: { lat: -33.96, lng: 18.49 }, zoom: 10 },
+    marlboroughnz: { label: "Marlborough District Council — Historic Marlborough Aerials (1938–2004, NZ)", center: { lat: -41.48, lng: 173.88 }, zoom: 9 },
+    puertoricoaerials: { label: "USDA NRCS — Puerto Rico & U.S. Virgin Islands Historic Aerials (1963–2004)", center: { lat: 18.22, lng: -66.20 }, zoom: 9 },
+    qldstatearchives: { label: "Queensland State Archives — Historic Queensland Photography (1870s–2004)", center: { lat: -23.50, lng: 147.80 }, zoom: 5 },
+    naumannpostcards: { label: "Holger Naumann Collection — Pre-WWII Dresden & Saxony Postcards (1898–1944)", center: { lat: 51.052, lng: 13.742 }, zoom: 12 },
+    eastridinguk: { label: "East Riding Archives — Historic East Yorkshire Photography (1880s–1990s)", center: { lat: 53.88, lng: -0.45 }, zoom: 10 },
+    waterarchives: { label: "CSU Water Archives — Vintage Western U.S. Dams & Rivers Postcards (1900s–1960s)", center: { lat: 42.50, lng: -112.50 }, zoom: 6 },
   };
 
   const PIN_COLORS = {
@@ -337,6 +347,16 @@
     jeffersonla: { background: "#6b279c", borderColor: "#471869", glyphColor: "#fff" },
     qhrqueensland: { background: "#167c85", borderColor: "#0e5259", glyphColor: "#fff" },
     chartrespostcards: { background: "#1b44b0", borderColor: "#102c78", glyphColor: "#fff" },
+    rigisri: { background: "#175296", borderColor: "#0e3766", glyphColor: "#fff" },
+    taipeiaerials: { background: "#14856b", borderColor: "#0c5947", glyphColor: "#fff" },
+    nashvilletn: { background: "#a65a12", borderColor: "#703b0a", glyphColor: "#fff" },
+    capetownaerials: { background: "#a81c42", borderColor: "#73112b", glyphColor: "#fff" },
+    marlboroughnz: { background: "#137587", borderColor: "#0c4f5c", glyphColor: "#fff" },
+    puertoricoaerials: { background: "#10789e", borderColor: "#09516b", glyphColor: "#fff" },
+    qldstatearchives: { background: "#911b44", borderColor: "#63112e", glyphColor: "#fff" },
+    naumannpostcards: { background: "#1d3ea6", borderColor: "#122970", glyphColor: "#fff" },
+    eastridinguk: { background: "#782b99", borderColor: "#501b66", glyphColor: "#fff" },
+    waterarchives: { background: "#146399", borderColor: "#0c4269", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -529,7 +549,17 @@
           this._col === "brazostx" ||
           this._col === "jeffersonla" ||
           this._col === "qhrqueensland" ||
-          this._col === "chartrespostcards") &&
+          this._col === "chartrespostcards" ||
+          this._col === "rigisri" ||
+          this._col === "taipeiaerials" ||
+          this._col === "nashvilletn" ||
+          this._col === "capetownaerials" ||
+          this._col === "marlboroughnz" ||
+          this._col === "puertoricoaerials" ||
+          this._col === "qldstatearchives" ||
+          this._col === "naumannpostcards" ||
+          this._col === "eastridinguk" ||
+          this._col === "waterarchives") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -731,6 +761,16 @@
       case "jeffersonla": return "Jefferson Parish Open GIS";
       case "qhrqueensland": return "Queensland Heritage Register / Commons";
       case "chartrespostcards": return "Chartres Métropole Archives";
+      case "rigisri": return "Rhode Island GIS (RIGIS)";
+      case "taipeiaerials": return "Taipei City HistoryGIS";
+      case "nashvilletn": return "Metro Nashville Open GIS";
+      case "capetownaerials": return "City of Cape Town Corporate GIS";
+      case "marlboroughnz": return "Marlborough Smart Maps GIS";
+      case "puertoricoaerials": return "USDA NRCS Geospatial Gateway";
+      case "qldstatearchives": return "Queensland State Archives / Commons";
+      case "naumannpostcards": return "Holger Naumann Collection / Commons";
+      case "eastridinguk": return "East Riding Archives / Commons";
+      case "waterarchives": return "CSU Water Archives / Commons";
       default: return "Library Record";
     }
   }
@@ -1655,7 +1695,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202d");
+      const resp = await fetch("data/archives/manifest.json?v=20261202e");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1674,7 +1714,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202d`);
+            const r = await fetch(`${entry.file}?v=20261202e`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

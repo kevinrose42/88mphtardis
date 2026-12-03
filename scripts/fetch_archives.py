@@ -5020,6 +5020,11 @@ def _parse_wm_image(tu: str, ou: str, mime: str) -> tuple[str, str | None] | Non
                 return rel, "long"
             return f"{parts[0]}/{parts[1]}|{parts[2]}", None
 
+    if tu.startswith(WM_ORIG_PREFIX) and mime_low == "image/tiff":
+        rel = tu[len(WM_ORIG_PREFIX) :]
+        if rel.lower().endswith((".tif", ".tiff")) and "|" not in rel:
+            return rel, "tif"
+
     return None
 
 
@@ -20833,6 +20838,1429 @@ def build_chartrespostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Turn 23 helpers & builders (RIGIS RI, Taipei TW, Nashville TN, Cape Town ZA,
+# Marlborough NZ, Puerto Rico & USVI, Qld State Archives, Naumann Dresden,
+# Valence Romans FR, CSU Water Archives)
+# ---------------------------------------------------------------------------
+
+import threading
+
+_PROBE_TLS = threading.local()
+
+
+def _probe_fetch_bytes(url: str, timeout: int = 15, retries: int = 2) -> bytes | None:
+    """Fetch small binary payload reusing per-thread HTTP/1.1 keep-alive HTTPSConnection."""
+    import http.client
+    import ssl
+
+    parsed = urllib.parse.urlsplit(url)
+    host = parsed.netloc
+    path = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+    conns = getattr(_PROBE_TLS, "conns", None)
+    if conns is None:
+        conns = _PROBE_TLS.conns = {}
+    ctx = getattr(_PROBE_TLS, "ssl_ctx", None)
+    if ctx is None:
+        ctx = _PROBE_TLS.ssl_ctx = ssl.create_default_context()
+
+    for attempt in range(max(1, retries)):
+        conn = conns.get(host)
+        try:
+            if conn is None:
+                if parsed.scheme == "http":
+                    conn = http.client.HTTPConnection(host, timeout=timeout)
+                else:
+                    conn = http.client.HTTPSConnection(host, timeout=timeout, context=ctx)
+                conns[host] = conn
+            conn.request(
+                "GET",
+                path,
+                headers={"User-Agent": APP_USER_AGENT, "Connection": "keep-alive"},
+            )
+            resp = conn.getresponse()
+            data = resp.read()
+            if resp.status == 200:
+                return data
+            if resp.status in (301, 302, 303, 307, 308):
+                loc = resp.getheader("Location")
+                if loc:
+                    req = urllib.request.Request(urllib.parse.urljoin(url, loc), headers={"User-Agent": APP_USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r2:
+                        return r2.read()
+            return None
+        except Exception:
+            try:
+                if conn is not None:
+                    conn.close()
+            except Exception:
+                pass
+            conns.pop(host, None)
+            if attempt >= retries - 1:
+                return None
+            time.sleep(0.4 * (attempt + 1))
+    return None
+
+
+def _probe_export_nonblank(
+    url: str,
+    *,
+    max_white: float = 0.05,
+    max_black: float = 0.05,
+    min_std: float = 10.0,
+    timeout: int = 15,
+    retries: int = 2,
+) -> bool:
+    """Download a small 64x64 export JPEG and verify it is genuine photographic imagery (no nodata/blank/ocean)."""
+    from PIL import Image, ImageStat
+
+    data = _probe_fetch_bytes(url, timeout=timeout, retries=retries)
+    if not data or len(data) < 900:
+        return False
+    try:
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        px = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+        n = len(px)
+        if n == 0:
+            return False
+        white = sum(1 for r, g, b in px if r >= 248 and g >= 248 and b >= 248)
+        if (white / n) > max_white:
+            return False
+        black = sum(1 for r, g, b in px if r <= 8 and g <= 8 and b <= 8)
+        if (black / n) > max_black:
+            return False
+        std = ImageStat.Stat(im.convert("L")).stddev[0]
+        return std >= min_std
+    except Exception:
+        return False
+
+
+def _wm_to_wgs84(x: float, y: float) -> tuple[float, float]:
+    """Convert EPSG:3857 Web Mercator meters to WGS84 (lat, lng)."""
+    lng = x / 20037508.342789244 * 180.0
+    lat = math.degrees(2.0 * math.atan(math.exp(y / 6378137.0)) - math.pi / 2.0)
+    return lat, lng
+
+
+def _ri_sp_ft_to_wgs84(x_ft: float, y_ft: float) -> tuple[float, float]:
+    """Convert EPSG:3438 (NAD83 / Rhode Island ftUS) coordinates to WGS84 (lat, lng)."""
+    ft_to_m = 1200.0 / 3937.0
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e2 = 2.0 * f - f * f
+    ep2 = e2 / (1.0 - e2)
+    k0 = 0.99999375
+    lat0 = math.radians(41.0 + 5.0 / 60.0)
+    lon0 = math.radians(-(71.0 + 30.0 / 60.0))
+    fe = 100000.0
+    fn = 0.0
+
+    def _merid(phi: float) -> float:
+        return a * (
+            (1.0 - e2 / 4.0 - 3.0 * e2**2 / 64.0 - 5.0 * e2**3 / 256.0) * phi
+            - (3.0 * e2 / 8.0 + 3.0 * e2**2 / 32.0 + 45.0 * e2**3 / 1024.0) * math.sin(2.0 * phi)
+            + (15.0 * e2**2 / 256.0 + 45.0 * e2**3 / 1024.0) * math.sin(4.0 * phi)
+            - (35.0 * e2**3 / 3072.0) * math.sin(6.0 * phi)
+        )
+
+    x = x_ft * ft_to_m - fe
+    y = y_ft * ft_to_m - fn
+    m_val = _merid(lat0) + y / k0
+    mu = m_val / (a * (1.0 - e2 / 4.0 - 3.0 * e2**2 / 64.0 - 5.0 * e2**3 / 256.0))
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+    phi1 = (
+        mu
+        + (3.0 * e1 / 2.0 - 27.0 * e1**3 / 32.0) * math.sin(2.0 * mu)
+        + (21.0 * e1**2 / 16.0 - 55.0 * e1**4 / 32.0) * math.sin(4.0 * mu)
+        + (151.0 * e1**3 / 96.0) * math.sin(6.0 * mu)
+        + (1097.0 * e1**4 / 512.0) * math.sin(8.0 * mu)
+    )
+    sinp, cosp, tanp = math.sin(phi1), math.cos(phi1), math.tan(phi1)
+    c1 = ep2 * cosp * cosp
+    t1 = tanp * tanp
+    n1 = a / math.sqrt(1.0 - e2 * sinp * sinp)
+    r1 = a * (1.0 - e2) / ((1.0 - e2 * sinp * sinp) ** 1.5)
+    d = x / (n1 * k0)
+    lat = phi1 - (n1 * tanp / r1) * (
+        d**2 / 2.0
+        - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1**2 - 9.0 * ep2) * d**4 / 24.0
+        + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1**2 - 252.0 * ep2 - 3.0 * c1**2) * d**6 / 720.0
+    )
+    lon = lon0 + (
+        d
+        - (1.0 + 2.0 * t1 + c1) * d**3 / 6.0
+        + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1**2 + 8.0 * ep2 + 24.0 * t1**2) * d**5 / 120.0
+    ) / cosp
+    return math.degrees(lat), math.degrees(lon)
+
+
+def _square_bbox_around(lat: float, lng: float, half_lat: float) -> str:
+    """Return a Mercator-square WGS84 bbox string centered on (lat, lng)."""
+    cos_lat = max(math.cos(math.radians(lat)), 0.15)
+    half_lng = half_lat / cos_lat
+    return f"{lng - half_lng:.5f},{lat - half_lat:.5f},{lng + half_lng:.5f},{lat + half_lat:.5f}"
+
+
+RIGIS_BASE = "https://maps.edc.uri.edu/arcgis/rest/services/Atlas_imageryBaseMapsEarthCover"
+RIGIS_SURVEYS = [
+    ("ri39", 1939, "1939", "1939_RISPP", "1939 Statewide B&W Aerial Survey (RISPP)", 0.0075, False),
+    ("ri51", 1951, "1951–1952", "1951_52_RISPP", "1951–1952 Statewide B&W Aerial Survey (RISPP)", 0.0090, True),
+    ("ri62", 1962, "1962", "1962_RISPP", "1962 Statewide B&W Aerial Survey (RISPP)", 0.0080, False),
+    ("ri72", 1972, "1972", "1972_RISPP", "1972 Statewide B&W Aerial Survey (RISPP)", 0.0075, False),
+    ("ri81", 1981, "1981", "1981_RISPP", "1981 Statewide B&W Aerial Survey (RISPP)", 0.0095, False),
+    ("ri85", 1985, "1985", "1985_USDA_NRCS", "1985 Color-Infrared / True-Color Aerial Survey (USDA NRCS)", 0.0100, False),
+    ("ri88", 1988, "1988", "1988_RISPP", "1988 Statewide B&W Aerial Survey (RISPP)", 0.0095, False),
+    ("ri97", 1997, "1997", "1997_RIDOT", "1997 Statewide B&W Orthophoto Survey (RIDOT)", 0.0080, False),
+    ("ri02", 2002, "2002", "2002_USGS", "2002 Statewide Color Orthophoto Survey (USGS)", 0.0075, False),
+    ("ri03", 2003, "2003–2004", "2003_04_RIDOT", "2003–2004 Statewide Color Orthophoto Survey (RIDOT)", 0.0080, False),
+]
+
+_RI_HUBS = [
+    (41.8240, -71.4128, "Providence, RI"),
+    (41.8787, -71.3826, "Pawtucket & Central Falls, RI"),
+    (41.7798, -71.4373, "Cranston, RI"),
+    (41.7001, -71.4162, "Warwick, RI"),
+    (41.4901, -71.3128, "Newport, RI"),
+    (41.5457, -71.2914, "Middletown & Aquidneck Island, RI"),
+    (41.6023, -71.2503, "Portsmouth, RI"),
+    (41.6770, -71.2662, "Bristol & Warren, RI"),
+    (41.7407, -71.3087, "Barrington & East Providence, RI"),
+    (41.5009, -71.3673, "Jamestown & Narragansett Bay, RI"),
+    (41.4501, -71.4495, "Narragansett, RI"),
+    (41.4804, -71.5226, "Kingston & South Kingstown, RI"),
+    (41.5501, -71.4662, "North Kingstown & Wickford, RI"),
+    (41.6601, -71.4495, "East Greenwich, RI"),
+    (41.6901, -71.5162, "West Warwick & Coventry, RI"),
+    (41.3776, -71.8273, "Westerly & Watch Hill, RI"),
+    (41.3834, -71.6417, "Charlestown & South County, RI"),
+    (41.1724, -71.5581, "Block Island (New Shoreham), RI"),
+    (42.0029, -71.5148, "Woonsocket, RI"),
+    (41.9668, -71.4328, "Cumberland & Lincoln, RI"),
+    (41.9584, -71.6662, "Burrillville & Glocester, RI"),
+    (41.8784, -71.5495, "Smithfield & Johnston, RI"),
+    (41.8001, -71.6328, "Scituate & Foster, RI"),
+    (41.5776, -71.6828, "Exeter & Richmond, RI"),
+    (41.6251, -71.2131, "Tiverton, RI"),
+    (41.5090, -71.1714, "Little Compton & Sakonnet, RI"),
+]
+
+
+def _ri_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Rhode Island"
+    for hlat, hlng, lbl in _RI_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.74) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= 0.11 else "Rhode Island"
+
+
+def _ri_is_interior_land(lat: float, lng: float) -> bool:
+    """Fast local Rhode Island land/inland filter avoiding open Atlantic Ocean, Block Island Sound & outer borders."""
+    # Exclude southern offshore ocean (except Block Island itself)
+    if lat < 41.35:
+        return 41.15 <= lat <= 41.225 and -71.61 <= lng <= -71.54
+    # Western & northern borders inset by ~1.5 km to avoid state-edge white nodata strips
+    if lng < -71.785 or lat > 42.005:
+        return False
+    # Eastern border inset by ~1.5 km (slanted MA border: -71.37 at north, -71.135 at Tiverton/Little Compton)
+    if lat >= 41.76 and lng > -71.345:
+        return False
+    if 41.64 <= lat < 41.76 and lng > -71.16:
+        return False
+    if lat < 41.64 and lng > -71.145:
+        return False
+    # Open Narragansett Bay water channels & coastal ocean south of South County
+    if lat < 41.385 and lng > -71.52:
+        return False
+    if lat < 41.445 and -71.42 < lng < -71.22:
+        return False
+    if 41.445 <= lat <= 41.655 and -71.405 < lng < -71.378:
+        return False
+    return True
+
+
+def build_rigisri(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[158/167] Building Rhode Island GIS (RIGIS) — Statewide Historic Aerials (1939–2004)...", flush=True)
+    cache_file = (raw_cache / "rigisri_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for rkey, yr, dlbl, svc, slbl, half_lat, is_sp in RIGIS_SURVEYS:
+            base = f"{RIGIS_BASE}/{svc}/MapServer"
+            offset = 0
+            svc_rows = []
+            while True:
+                q = urllib.parse.urlencode({
+                    "where": "Category=1",
+                    "outFields": "OBJECTID,Name,CenterX,CenterY",
+                    "returnGeometry": "false",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": "1000",
+                    "f": "json",
+                })
+                req = urllib.request.Request(f"{base}/2/query?{q}", headers={"User-Agent": APP_USER_AGENT})
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                feats = data.get("features") or []
+                if not feats:
+                    break
+                for f in feats:
+                    a = f.get("attributes") or {}
+                    oid = a.get("OBJECTID")
+                    cx, cy = a.get("CenterX"), a.get("CenterY")
+                    if oid is None or cx is None or cy is None:
+                        continue
+                    lat, lng = _ri_sp_ft_to_wgs84(float(cx), float(cy)) if is_sp else _wm_to_wgs84(float(cx), float(cy))
+                    if not _ri_is_interior_land(lat, lng):
+                        continue
+                    bb = _square_bbox_around(lat, lng, half_lat)
+                    svc_rows.append({
+                        "rk": rkey, "id": int(oid), "nm": clean_str(a.get("Name"), max_len=36),
+                        "yr": yr, "dl": dlbl, "sl": slbl, "svc": svc,
+                        "lat": round(lat, 5), "lng": round(lng, 5), "bb": bb,
+                    })
+                if not data.get("exceededTransferLimit") and len(feats) < 1000:
+                    break
+                offset += len(feats)
+            print(f"    [RIGIS {dlbl}] {len(svc_rows):,} interior Rhode Island frames", flush=True)
+            rows.extend(svc_rows)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        pid = f"{rk}_{int(r['id'])}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _ri_place(lat, lng)
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        slbl = str(r["sl"])
+        nm = str(r.get("nm") or "").strip()
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        ref_txt = f"Frame {nm} · " if nm else ""
+        notes = clean_str(f"{place} · {ref_txt}{slbl} · Rhode Island GIS (RIGIS / URI EDC)", max_len=180)
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 800, 800, r["bb"], rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl, _hl, _sp in RIGIS_SURVEYS:
+        srv = f"{RIGIS_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://www.rigis.org/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "rigisri",
+        "title": "Rhode Island GIS (RIGIS) — Statewide Historic Aerials (1939–2004)",
+        "shortTitle": "Rhode Island RIGIS Historic Aerials (1939–2004)",
+        "badge": "RI",
+        "city": "Rhode Island — Providence, Newport, Warwick, Pawtucket, Narragansett, Westerly, Bristol & Block Island",
+        "sourceUrl": RIGIS_BASE,
+        "publisher": "Rhode Island Geographic Information System (RIGIS) / University of Rhode Island EDC",
+        "rights": (
+            "Ten statewide historical aerial photography surveys of Rhode Island (1939–2004, RISPP, USDA NRCS, "
+            "RIDOT & USGS), published openly via RIGIS and the University of Rhode Island Environmental Data Center."
+        ),
+        "center": [41.68, -71.50],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+TAIPEI_BASE = "https://www.historygis.udd.gov.taipei/arcgis/rest/services"
+TAIPEI_SURVEYS = [
+    ("tp73", 1973, "1973", "Aerial/Ortho_1973", "1973 B&W Taipei Orthophoto Survey"),
+    ("tp79", 1979, "1979", "Aerial/Ortho_1979_2", "1979 B&W Taipei Orthophoto Survey"),
+    ("tp86", 1986, "1986", "Image/Ortho_1986_5K", "1986 1:5,000 Taipei Orthophoto Survey"),
+    ("tp87", 1987, "1987", "Image/Ortho_1987_5K", "1987 1:5,000 Taipei Orthophoto Survey"),
+    ("tp90", 1990, "1990", "Image/Ortho_1990_5K", "1990 1:5,000 Taipei Orthophoto Survey"),
+    ("tp94", 1994, "1994", "Aerial/Ortho_1994", "1994 B&W Taipei Orthophoto Survey"),
+    ("tp00", 2000, "2000", "Image/Ortho_2000_5K", "2000 1:5,000 Taipei Orthophoto Survey"),
+]
+
+_TAIPEI_DISTRICTS = [
+    (25.0375, 121.5150, "Zhongzheng District & Old Taipei, Taiwan"),
+    (25.0330, 121.4999, "Wanhua & Bangka, Taipei, Taiwan"),
+    (25.0630, 121.5130, "Datong & Dadaocheng, Taipei, Taiwan"),
+    (25.0697, 121.5382, "Zhongshan & Keelung River, Taipei, Taiwan"),
+    (25.0585, 121.5600, "Songshan & Songshan Airport, Taipei, Taiwan"),
+    (25.0264, 121.5436, "Da'an District, Taipei, Taiwan"),
+    (25.0339, 121.5645, "Xinyi District, Taipei, Taiwan"),
+    (25.0928, 121.5250, "Shilin & National Palace Museum, Taipei, Taiwan"),
+    (25.1317, 121.5015, "Beitou & Yangmingshan Foothills, Taipei, Taiwan"),
+    (25.0790, 121.5920, "Neihu District, Taipei, Taiwan"),
+    (25.0550, 121.6120, "Nangang District, Taipei, Taiwan"),
+    (24.9896, 121.5700, "Wenshan & Muzha, Taipei, Taiwan"),
+]
+
+
+def _taipei_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Taipei, Taiwan"
+    for hlat, hlng, lbl in _TAIPEI_DISTRICTS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.90) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl
+
+
+def build_taipeiaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[159/167] Building Taipei City Government HistoryGIS — Historic Taipei Orthophotos (1973–2000)...", flush=True)
+    cache_file = (raw_cache / "taipeiaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        # Build Taipei City interior mask ONCE using 1973 & 2000 probes (avoids city-border & classified cutouts!)
+        grid = []
+        lat = 24.975
+        gi = 0
+        while lat <= 25.185:
+            lng = 121.470
+            gj = 0
+            while lng <= 121.645:
+                grid.append((gi, gj, round(lat, 5), round(lng, 5), _square_bbox_around(lat, lng, 0.0062)))
+                lng += 0.0138
+                gj += 1
+            lat += 0.0124
+            gi += 1
+        print(f"    [Taipei] Probing {len(grid):,} Taipei City mask cells (1973 & 2000 reference surveys)...", flush=True)
+
+        def _check_tp_cell(cell):
+            gi, gj, glat, glng, bb = cell
+            u73 = f"{TAIPEI_BASE}/Aerial/Ortho_1973/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=64,64&format=jpg&f=image"
+            if not _probe_export_nonblank(u73, max_white=0.03, max_black=0.03, min_std=10.0, timeout=12, retries=2):
+                return None
+            u00 = f"{TAIPEI_BASE}/Image/Ortho_2000_5K/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=64,64&format=jpg&f=image"
+            if not _probe_export_nonblank(u00, max_white=0.03, max_black=0.03, min_std=10.0, timeout=12, retries=2):
+                return None
+            return cell
+
+        valid_cells = []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for idx, res in enumerate(pool.map(_check_tp_cell, grid), 1):
+                if res is not None:
+                    valid_cells.append(res)
+                if idx % 50 == 0 or idx == len(grid):
+                    print(f"    [Taipei] probed {idx:,}/{len(grid):,} -> {len(valid_cells):,} valid interior cells", flush=True)
+        print(f"    [Taipei] {len(valid_cells):,} verified interior Taipei City cells x {len(TAIPEI_SURVEYS)} surveys", flush=True)
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in TAIPEI_SURVEYS:
+            for gi, gj, glat, glng, bb in valid_cells:
+                # Exclude the single Presidential Office white-masked cell on 1994
+                if rkey == "tp94" and 25.028 <= glat <= 25.048 and 121.505 <= glng <= 121.525:
+                    continue
+                rows.append({"rk": rkey, "yr": yr, "dl": dlbl, "svc": svc, "sl": slbl, "gi": gi, "gj": gj, "lat": glat, "lng": glng, "bb": bb})
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        pid = f"{rk}_{r['gi']}_{r['gj']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _taipei_place(lat, lng)
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        slbl = str(r["sl"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {slbl} · Taipei City Department of Urban Development (HistoryGIS)", max_len=180)
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in TAIPEI_SURVEYS:
+        srv = f"{TAIPEI_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://www.historygis.udd.gov.taipei/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "taipeiaerials",
+        "title": "Taipei City Government HistoryGIS — Historic Taipei Orthophotos (1973–2000)",
+        "shortTitle": "Taipei Taiwan Historic Aerials (1973–2000)",
+        "badge": "TPE",
+        "city": "Taipei, Taiwan — Dadaocheng, Wanhua, Zhongzheng, Songshan, Da'an, Xinyi, Shilin, Beitou & Neihu",
+        "sourceUrl": TAIPEI_BASE,
+        "publisher": "Taipei City Government — Department of Urban Development (HistoryGIS)",
+        "rights": (
+            "Seven historical municipal orthophoto surveys of Taipei City (1973–2000), openly published by the "
+            "Taipei City Government Department of Urban Development HistoryGIS portal."
+        ),
+        "center": [25.055, 121.545],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+NASHVILLE_BASE = "https://maps.nashville.gov/arcgis/rest/services/Imagery"
+NASHVILLE_SURVEYS = [
+    ("tn96", 1996, "1996", "1996Imagery_WGS84", "1996 B&W Orthophoto Survey"),
+    ("tn00", 2000, "2000", "2000Imagery_WGS84", "2000 B&W Orthophoto Survey"),
+    ("tn03", 2003, "2003", "2003Imagery_WGS84", "2003 Color Orthophoto Survey"),
+    ("tn04", 2004, "2004", "2004Imagery_WGS84", "2004 Color Orthophoto Survey"),
+]
+
+_NASHVILLE_HUBS = [
+    (36.1627, -86.7816, "Downtown Nashville & State Capitol, TN"),
+    (36.1497, -86.8133, "Centennial Park & Parthenon, Nashville, TN"),
+    (36.1447, -86.8027, "Vanderbilt & Music Row, Nashville, TN"),
+    (36.1745, -86.7918, "Germantown & North Nashville, TN"),
+    (36.1780, -86.7480, "East Nashville & Five Points, TN"),
+    (36.1260, -86.7770, "12 South & Berry Hill, Nashville, TN"),
+    (36.1060, -86.8130, "Green Hills, Nashville, TN"),
+    (36.1010, -86.8630, "Belle Meade & Percy Warner Park, TN"),
+    (36.1530, -86.8670, "The Nations & West Nashville, TN"),
+    (36.2080, -86.6940, "Opryland & Cumberland Bend, Nashville, TN"),
+    (36.1670, -86.6740, "Donelson & Nashville Airport, TN"),
+    (36.1910, -86.6150, "Hermitage & Old Hickory Lake, TN"),
+    (36.2560, -86.7120, "Madison, TN"),
+    (36.3230, -86.7130, "Goodlettsville, TN"),
+    (36.2570, -86.6470, "Old Hickory, TN"),
+    (36.0590, -86.6710, "Antioch & Percy Priest Lake, TN"),
+    (36.0520, -86.7830, "Brentwood Border & Oak Hill, TN"),
+    (36.0710, -86.9490, "Bellevue, TN"),
+    (36.2440, -86.8270, "Bordeaux & Whites Creek, TN"),
+    (36.3100, -86.8600, "Joelton & Northern Davidson County, TN"),
+]
+
+
+def _nashville_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Nashville & Davidson County, TN"
+    for hlat, hlng, lbl in _NASHVILLE_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.81) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= 0.085 else "Davidson County, Nashville, TN"
+
+
+def build_nashvilletn(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[160/167] Building Metro Nashville GIS — Davidson County Historic Aerials (1996–2004)...", flush=True)
+    cache_file = (raw_cache / "nashvilletn_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        grid = []
+        lat = 35.995
+        gi = 0
+        while lat <= 36.375:
+            lng = -87.025
+            gj = 0
+            while lng <= -86.535:
+                grid.append((gi, gj, round(lat, 5), round(lng, 5), _square_bbox_around(lat, lng, 0.0085)))
+                lng += 0.0220
+                gj += 1
+            lat += 0.0178
+            gi += 1
+        print(f"    [Nashville] Probing {len(grid):,} Davidson County boundary cells ONCE on 1996 reference...", flush=True)
+
+        def _check_tn_cell(cell):
+            gi, gj, glat, glng, bb = cell
+            u = f"{NASHVILLE_BASE}/1996Imagery_WGS84/MapServer/export?bbox={bb}&bboxSR=4326&imageSR=3857&size=64,64&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.04, max_black=0.05, min_std=10.5, timeout=12, retries=2):
+                return cell
+            return None
+
+        valid_cells = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for idx, res in enumerate(pool.map(_check_tn_cell, grid), 1):
+                if res is not None:
+                    valid_cells.append(res)
+                if idx % 100 == 0 or idx == len(grid):
+                    print(f"    [Nashville] probed {idx:,}/{len(grid):,} -> {len(valid_cells):,} valid interior cells", flush=True)
+        print(f"    [Nashville] {len(valid_cells):,} verified interior Davidson County cells x 4 surveys", flush=True)
+        rows = []
+        for rkey, yr, dlbl, svc, slbl in NASHVILLE_SURVEYS:
+            for gi, gj, glat, glng, bb in valid_cells:
+                rows.append({"rk": rkey, "yr": yr, "dl": dlbl, "svc": svc, "sl": slbl, "gi": gi, "gj": gj, "lat": glat, "lng": glng, "bb": bb})
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        pid = f"{rk}_{r['gi']}_{r['gj']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _nashville_place(lat, lng)
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        slbl = str(r["sl"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {slbl} · Metropolitan Government of Nashville & Davidson County GIS", max_len=180)
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 800, 800, r["bb"], rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in NASHVILLE_SURVEYS:
+        srv = f"{NASHVILLE_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://maps.nashville.gov/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nashvilletn",
+        "title": "Metro Nashville GIS — Davidson County Historic Aerials (1996–2004)",
+        "shortTitle": "Nashville TN Historic Aerials (1996–2004)",
+        "badge": "NSH",
+        "city": "Nashville & Davidson County, Tennessee — Downtown, Capitol, Vanderbilt, Parthenon, East Nashville & Opryland",
+        "sourceUrl": NASHVILLE_BASE,
+        "publisher": "Metropolitan Government of Nashville and Davidson County — Planning & GIS",
+        "rights": (
+            "Countywide historical orthophoto surveys of Nashville and Davidson County, Tennessee "
+            "(1996 & 2000 B&W; 2003 & 2004 color), published openly by Metro Nashville GIS."
+        ),
+        "center": [36.165, -86.78],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+CAPETOWN_BASE = "https://cityimg.capetown.gov.za/erdas-iws/esri/GeoSpatial%20Datasets/rest/services"
+CAPETOWN_SURVEYS = [
+    ("ct26", 1926, "1926", "Aerial Imagery_Aerial Imagery 1926", "1926 Central Cape Town & Harbour B&W Aerial Survey", (-33.950, -33.898, 18.380, 18.465), 0.0090, 0.0045),
+    ("ct45", 1945, "1945", "Aerial Imagery_Aerial Imagery 1945", "1945 Post-WWII Cape Peninsula B&W Aerial Survey", (-34.140, -33.865, 18.360, 18.640), 0.028, 0.0075),
+    ("ct53", 1953, "1953", "Aerial Imagery_Aerial Imagery 1953", "1953 Cape Town & Pre-Demolition District Six B&W Aerial Survey", (-34.140, -33.850, 18.360, 18.680), 0.028, 0.0075),
+    ("ct58", 1958, "1958", "Aerial Imagery_Aerial Imagery 1958", "1958 Greater Cape Town B&W Aerial Survey", (-34.140, -33.850, 18.360, 18.680), 0.030, 0.0075),
+    ("ct68", 1968, "1968", "Aerial Imagery_Aerial Imagery 1968", "1968 Cape Peninsula & False Bay B&W Aerial Survey", (-34.140, -33.850, 18.360, 18.680), 0.030, 0.0075),
+    ("ct71", 1971, "1971", "Aerial Imagery_Aerial Imagery 1971", "1971 Cape Town Metropolitan B&W Aerial Survey", (-34.140, -33.850, 18.360, 18.680), 0.030, 0.0075),
+    ("ct88", 1988, "1988", "Aerial Imagery_Aerial Imagery 1988", "1988 Cape Town Metropolitan B&W Aerial Survey", (-34.160, -33.820, 18.360, 18.740), 0.030, 0.0075),
+    ("ct96", 1996, "1996", "Aerial Imagery_Aerial Imagery 1996", "1996 Cape Town Metropolitan Aerial Survey", (-34.160, -33.820, 18.360, 18.740), 0.030, 0.0075),
+    ("ct04", 2004, "July 2004", "Aerial Imagery_Aerial Imagery 2004July", "July 2004 Cape Town Color Aerial Orthophoto Survey", (-34.160, -33.820, 18.360, 18.860), 0.030, 0.0075),
+]
+
+_CAPETOWN_HUBS = [
+    (-33.9249, 18.4241, "Cape Town CBD & Castle of Good Hope, South Africa"),
+    (-33.9060, 18.4210, "V&A Waterfront & Table Bay Harbour, Cape Town"),
+    (-33.9300, 18.4360, "District Six & Woodstock, Cape Town"),
+    (-33.9180, 18.3930, "Sea Point & Green Point, Cape Town"),
+    (-33.9510, 18.3780, "Camps Bay & Twelve Apostles, Cape Town"),
+    (-33.9628, 18.4098, "Table Mountain & Gardens, Cape Town"),
+    (-33.9370, 18.4720, "Observatory & Mowbray, Cape Town"),
+    (-33.9600, 18.4750, "Rondebosch & Newlands, Cape Town"),
+    (-33.9830, 18.4680, "Claremont & Kenilworth, Cape Town"),
+    (-34.0060, 18.4660, "Wynberg & Plumstead, Cape Town"),
+    (-34.0280, 18.4250, "Constantia Valley, Cape Town"),
+    (-34.0440, 18.3580, "Hout Bay, Cape Town"),
+    (-34.1060, 18.4700, "Muizenberg & False Bay, Cape Town"),
+    (-34.1360, 18.4300, "Fish Hoek & Kalk Bay, Cape Town"),
+    (-34.1930, 18.4330, "Simon's Town & Cape Peninsula, South Africa"),
+    (-33.8730, 18.5000, "Milnerton & Lagoon Beach, Cape Town"),
+    (-33.8160, 18.4890, "Table View & Bloubergstrand, Cape Town"),
+    (-33.9020, 18.5560, "Goodwood & Parow, Cape Town"),
+    (-33.9000, 18.6290, "Bellville & Tygerberg, Cape Town"),
+    (-33.9700, 18.5980, "Cape Town Airport & Cape Flats, South Africa"),
+    (-34.0000, 18.5100, "Athlone & Lansdowne, Cape Town"),
+    (-34.0480, 18.6180, "Mitchells Plain, Cape Town"),
+    (-34.0400, 18.6780, "Khayelitsha, Cape Town"),
+    (-33.9400, 18.6850, "Kuils River & Brackenfell, Cape Town"),
+    (-34.0830, 18.8430, "Somerset West & Strand, Cape Town"),
+]
+
+
+def _capetown_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Cape Town, South Africa"
+    for hlat, hlng, lbl in _CAPETOWN_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.83) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= 0.08 else "Greater Cape Town, South Africa"
+
+
+def build_capetownaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[161/167] Building City of Cape Town — Historic Aerial Photography (1926–2004)...", flush=True)
+    cache_file = (raw_cache / "capetownaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cands = []
+        for rkey, yr, dlbl, svc, slbl, (lat0, lat1, lng0, lng1), step_lat, half_lat in CAPETOWN_SURVEYS:
+            step_lng = step_lat / 0.83
+            lat = lat0
+            gi = 0
+            while lat <= lat1:
+                lng = lng0
+                gj = 0
+                while lng <= lng1:
+                    if lng < 18.38 and lat < -33.96:
+                        lng += step_lng; gj += 1; continue
+                    if lat < -34.09 and 18.50 < lng < 18.80:
+                        lng += step_lng; gj += 1; continue
+                    if lat > -33.89 and lng < 18.46:
+                        lng += step_lng; gj += 1; continue
+                    bb = _square_bbox_around(lat, lng, half_lat)
+                    cands.append({
+                        "rk": rkey, "yr": yr, "dl": dlbl, "svc": svc, "sl": slbl,
+                        "gi": gi, "gj": gj, "lat": round(lat, 5), "lng": round(lng, 5), "bb": bb,
+                    })
+                    lng += step_lng
+                    gj += 1
+                lat += step_lat
+                gi += 1
+        print(f"    [Cape Town] Probing {len(cands):,} land-corridor tiles across {len(CAPETOWN_SURVEYS)} surveys (1926–2004)...", flush=True)
+
+        def _check_ct(c: dict) -> dict | None:
+            enc = urllib.parse.quote(c["svc"])
+            u = f"{CAPETOWN_BASE}/{enc}/MapServer/export?bbox={c['bb']}&bboxSR=4326&imageSR=3857&size=64,64&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=10.5, timeout=25):
+                return c
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for idx, res in enumerate(pool.map(_check_ct, cands), 1):
+                if res is not None:
+                    rows.append(res)
+                if idx % 100 == 0 or idx == len(cands):
+                    print(f"    [Cape Town] probed {idx:,}/{len(cands):,} -> {len(rows):,} verified tiles", flush=True)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        pid = f"{rk}_{r['gi']}_{r['gj']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _capetown_place(lat, lng)
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        slbl = str(r["sl"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{place} · {slbl} · City of Cape Town Corporate GIS", max_len=180)
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 640, 640, r["bb"], rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl, _ext, _st, _hl in CAPETOWN_SURVEYS:
+        enc = urllib.parse.quote(svc)
+        srv = f"{CAPETOWN_BASE}/{enc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=300,300&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=640,640&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1024,1024&format=jpg&f=image",
+            "page": "https://odp-cctegis.opendata.arcgis.com/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "capetownaerials",
+        "title": "City of Cape Town — Historic Aerial Photography (1926–2004)",
+        "shortTitle": "Cape Town South Africa Historic Aerials (1926–2004)",
+        "badge": "CPT",
+        "city": "Cape Town, South Africa — CBD, Castle, District Six, Table Bay, Sea Point, Rondebosch, Muizenberg & Bellville",
+        "sourceUrl": CAPETOWN_BASE,
+        "publisher": "City of Cape Town — Corporate GIS & Open Data Portal",
+        "rights": (
+            "Nine historical orthorectified aerial photography surveys of Cape Town and the Cape Peninsula "
+            "(1926–2004), published openly by the City of Cape Town Corporate GIS."
+        ),
+        "center": [-33.96, 18.49],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+MARLBOROUGH_BASE = "https://gis.marlborough.govt.nz/server/rest/services/Cache"
+MARLBOROUGH_SURVEYS = [
+    ("mb38", 1938, "1938", "HistoricAerials1938", "1938 Historic B&W Aerial Survey"),
+    ("mb47", 1947, "1947–1948", "HistoricAerials1947_1948", "1947–1948 Historic B&W Aerial Survey"),
+    ("mb57", 1959, "1957–1964", "HistoricAerials1957_1964", "1957–1964 Historic B&W Aerial Survey"),
+    ("mb69", 1973, "1969–1978", "HistoricAerials1969_1978", "1969–1978 Historic B&W Aerial Survey"),
+    ("mb91", 1994, "1991–1996", "HistoricAerials1991_1996", "1991–1996 Historic Aerial Survey"),
+    ("mb98", 1999, "1998–2000", "HistoricAerials1998_2000", "1998–2000 Historic Aerial Survey"),
+    ("mb02", 2003, "2002–2004", "HistoricAerials2002_2004", "2002–2004 Color Orthophoto Survey"),
+]
+
+
+def build_marlboroughnz(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[162/167] Building Marlborough District Council NZ — Historic Marlborough Aerials (1938–2004)...", flush=True)
+    cache_file = (raw_cache / "marlboroughnz_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cands = []
+        seen_cell = set()
+        for rkey, def_yr, def_dl, svc, slbl in MARLBOROUGH_SURVEYS:
+            b = f"{MARLBOROUGH_BASE}/{svc}/MapServer"
+            req = urllib.request.Request(f"{b}?f=json", headers={"User-Agent": APP_USER_AGENT})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                inf = json.loads(resp.read().decode("utf-8", errors="replace"))
+            for lyr in (inf.get("layers") or [])[1:]:
+                lname = str(lyr.get("name") or "").strip()
+                if not lname or lname.lower() == "border":
+                    continue
+                try:
+                    lreq = urllib.request.Request(f"{b}/{lyr['id']}?f=json", headers={"User-Agent": APP_USER_AGENT})
+                    with urllib.request.urlopen(lreq, timeout=20) as lresp:
+                        li = json.loads(lresp.read().decode("utf-8", errors="replace"))
+                except Exception:
+                    continue
+                ext = li.get("extent")
+                if not ext or ext.get("xmin") is None:
+                    continue
+                lat_min, lng_min = _nztm2000_to_wgs84(float(ext["xmin"]), float(ext["ymin"]))
+                lat_max, lng_max = _nztm2000_to_wgs84(float(ext["xmax"]), float(ext["ymax"]))
+                if lat_min > lat_max:
+                    lat_min, lat_max = lat_max, lat_min
+                if lng_min > lng_max:
+                    lng_min, lng_max = lng_max, lng_min
+                span_lat = lat_max - lat_min
+                span_lng = lng_max - lng_min
+                if span_lat < 0.004 or span_lng < 0.004:
+                    continue
+                m_yr = re.search(r"\b(19\d\d|200[0-4])\b", lname)
+                sub_yr = int(m_yr.group(1)) if m_yr else def_yr
+                sub_dl = str(sub_yr) if m_yr else def_dl
+                place_base = re.sub(r"\s*\b(?:19\d\d|200[0-4])\b.*$", "", lname).strip(" -/,")
+                place = f"{place_base}, Marlborough, NZ" if place_base else "Marlborough, New Zealand"
+                if span_lat <= 0.10 and span_lng <= 0.14:
+                    n_lat = max(1, min(4, int(span_lat / 0.018) + 1))
+                    n_lng = max(1, min(4, int(span_lng / 0.024) + 1))
+                    half_lat = 0.0068
+                else:
+                    n_lat = max(2, min(5, int(span_lat / 0.055) + 1))
+                    n_lng = max(2, min(5, int(span_lng / 0.075) + 1))
+                    half_lat = 0.0105
+                for i in range(n_lat):
+                    glat = lat_min + span_lat * (i + 0.5) / n_lat
+                    for j in range(n_lng):
+                        glng = lng_min + span_lng * (j + 0.5) / n_lng
+                        ck = (rkey, round(glat, 2), round(glng, 2))
+                        if ck in seen_cell:
+                            continue
+                        seen_cell.add(ck)
+                        cands.append({
+                            "rk": rkey, "yr": sub_yr, "dl": sub_dl, "svc": svc, "sl": slbl,
+                            "pl": place, "ln": lname, "lat": round(glat, 5), "lng": round(glng, 5),
+                            "bb": _square_bbox_around(glat, glng, half_lat),
+                        })
+        print(f"    [Marlborough] Probing {len(cands):,} sublayer tiles across 7 surveys (1938–2004)...", flush=True)
+
+        def _check_mb(c: dict) -> dict | None:
+            u = f"{MARLBOROUGH_BASE}/{c['svc']}/MapServer/export?bbox={c['bb']}&bboxSR=4326&imageSR=3857&size=64,64&format=jpg&f=image"
+            if _probe_export_nonblank(u, max_white=0.04, max_black=0.05, min_std=10.0, timeout=20):
+                return c
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for idx, res in enumerate(pool.map(_check_mb, cands), 1):
+                if res is not None:
+                    rows.append(res)
+                if idx % 150 == 0 or idx == len(cands):
+                    print(f"    [Marlborough] probed {idx:,}/{len(cands):,} -> {len(rows):,} verified tiles", flush=True)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for idx, r in enumerate(rows, 1):
+        rk = r["rk"]
+        pid = f"{rk}_{idx}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = str(r["pl"])
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        slbl = str(r["sl"])
+        title_s = clean_str(f"{place} — {dlbl} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['ln']} · {slbl} · Marlborough District Council GIS", max_len=180)
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 720, 720, r["bb"], rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in MARLBOROUGH_SURVEYS:
+        srv = f"{MARLBOROUGH_BASE}/{svc}/MapServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=720,720&format=jpg&f=image",
+            "full": f"{srv}/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1100,1100&format=jpg&f=image",
+            "page": "https://smartmaps.marlborough.govt.nz/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "marlboroughnz",
+        "title": "Marlborough District Council NZ — Historic Marlborough Aerials (1938–2004)",
+        "shortTitle": "Marlborough NZ Historic Aerials (1938–2004)",
+        "badge": "MBNZ",
+        "city": "Marlborough, New Zealand — Blenheim, Picton, Marlborough Sounds, Havelock, Renwick, Seddon & Wairau Valley",
+        "sourceUrl": MARLBOROUGH_BASE,
+        "publisher": "Marlborough District Council — Smart Maps GIS (New Zealand)",
+        "rights": (
+            "Seven historical aerial orthophoto surveys covering Marlborough, New Zealand (1938–2004), "
+            "published openly by Marlborough District Council Smart Maps."
+        ),
+        "center": [-41.48, 173.88],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+NRCS_PR_BASE = "https://apps.geo.fpac.usda.gov/nrcs-imagery/rest/services/ortho_imagery"
+NRCS_PR_SURVEYS = [
+    ("pr63", 1964, "1963–1967", "puerto_rico_1963_1967_30cm", "1963–1967 30 cm B&W Aerial Orthophoto Survey"),
+    ("pr04", 2004, "2004", "puerto_rico_usvi_2004_1m", "2004 1 m Color Orthophoto Survey"),
+]
+
+_PR_HUBS = [
+    (18.4655, -66.1057, "Old San Juan & San Juan Bay, PR"),
+    (18.3985, -66.1557, "Bayamón, Puerto Rico"),
+    (18.3808, -65.9574, "Carolina & Isla Verde, PR"),
+    (18.2341, -66.0485, "Caguas, Puerto Rico"),
+    (18.0111, -66.6141, "Ponce, Puerto Rico"),
+    (18.2013, -67.1396, "Mayagüez, Puerto Rico"),
+    (18.4725, -66.7157, "Arecibo, Puerto Rico"),
+    (18.4274, -67.1541, "Aguadilla & Rincón, PR"),
+    (18.3258, -65.6524, "Fajardo & El Yunque, PR"),
+    (18.1497, -65.8274, "Humacao, Puerto Rico"),
+    (17.9841, -66.1138, "Guayama & Arroyo, PR"),
+    (18.0244, -67.1457, "Cabo Rojo & San Germán, PR"),
+    (18.2655, -66.7005, "Utuado & Cordillera Central, PR"),
+    (18.1119, -66.1660, "Cayey & Salinas, PR"),
+    (18.4444, -66.4877, "Manatí & Vega Baja, PR"),
+    (18.1263, -65.4401, "Vieques, Puerto Rico"),
+    (18.3104, -65.3030, "Culebra, Puerto Rico"),
+    (18.3381, -64.8941, "Charlotte Amalie, St. Thomas, USVI"),
+    (18.3368, -64.7281, "St. John, U.S. Virgin Islands"),
+    (17.7466, -64.7032, "Christiansted, St. Croix, USVI"),
+    (17.7125, -64.8815, "Frederiksted, St. Croix, USVI"),
+]
+
+
+def _pr_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = "Puerto Rico"
+    for hlat, hlng, lbl in _PR_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.95) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.14:
+        return best_lbl
+    if lng > -65.15:
+        return "U.S. Virgin Islands"
+    if lng < -66.80:
+        return "Western Puerto Rico"
+    if lng > -65.95:
+        return "Eastern Puerto Rico"
+    if lat > 18.28:
+        return "Northern Puerto Rico"
+    return "Southern Puerto Rico"
+
+
+def build_puertoricoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[163/167] Building USDA NRCS — Puerto Rico & U.S. Virgin Islands Historic Aerials (1963–2004)...", flush=True)
+    cache_file = (raw_cache / "puertoricoaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cands = []
+        for rkey, def_yr, def_dl, svc, slbl in NRCS_PR_SURVEYS:
+            sub = _query_arcgis_imageserver_oid(
+                f"{NRCS_PR_BASE}/{svc}/ImageServer",
+                f"PR {def_dl}",
+                out_fields="OBJECTID,Name,Category",
+                page_size=250,
+                min_fill_ratio=0.50,
+            )
+            for r in sub:
+                nm = str(r.get("nm") or "").strip()
+                m_dt = re.search(r"_(19\d\d|200[0-4])(\d\d)(\d\d)\b", nm)
+                if m_dt:
+                    yr = int(m_dt.group(1))
+                    dlbl = f"{m_dt.group(1)}-{m_dt.group(2)}-{m_dt.group(3)}"
+                else:
+                    yr = def_yr
+                    dlbl = def_dl
+                lat, lng = float(r["lat"]), float(r["lng"])
+                if not (17.65 <= lat <= 18.55 and -67.35 <= lng <= -64.50):
+                    continue
+                bb = _square_bbox_around(lat, lng, 0.0110)
+                cands.append({
+                    "rk": rkey, "id": str(r["id"]), "nm": nm, "yr": yr, "dl": dlbl,
+                    "svc": svc, "sl": slbl, "lat": round(lat, 5), "lng": round(lng, 5), "bb": bb,
+                })
+        print(f"    [Puerto Rico] Probing {len(cands):,} quad centers to eliminate black borders & open ocean...", flush=True)
+
+        def _check_pr(c: dict) -> dict | None:
+            from PIL import Image, ImageStat
+
+            u = f"{NRCS_PR_BASE}/{c['svc']}/ImageServer/exportImage?bbox={c['bb']}&bboxSR=4326&imageSR=3857&size=64,64&format=jpg&f=image"
+            data = _probe_fetch_bytes(u, timeout=15, retries=2)
+            if not data or len(data) < 900:
+                return None
+            try:
+                im = Image.open(io.BytesIO(data)).convert("RGB")
+                px = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+                n = len(px)
+                if n == 0:
+                    return None
+                white = sum(1 for r, g, b in px if r >= 248 and g >= 248 and b >= 248)
+                if (white / n) > 0.05:
+                    return None
+                black = sum(1 for r, g, b in px if r <= 8 and g <= 8 and b <= 8)
+                if (black / n) > 0.04:
+                    return None
+                if c["rk"] == "pr04":
+                    # Reject pure open ocean / turquoise coral reef tiles where water exceeds 50% of frame
+                    water = sum(
+                        1
+                        for r, g, b in px
+                        if (b > r + 10 and b >= g - 6) or (r < 72 and g < 78 and b < 98 and b >= r - 2)
+                    )
+                    if (water / n) > 0.50:
+                        return None
+                std = ImageStat.Stat(im.convert("L")).stddev[0]
+                return c if std >= 11.0 else None
+            except Exception:
+                return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for idx, res in enumerate(pool.map(_check_pr, cands), 1):
+                if res is not None:
+                    rows.append(res)
+                if idx % 150 == 0 or idx == len(cands):
+                    print(f"    [Puerto Rico] probed {idx:,}/{len(cands):,} -> {len(rows):,} verified land frames", flush=True)
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        rk = r["rk"]
+        pid = f"{rk}_{r['id']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = _pr_place(lat, lng)
+        dlbl = str(r["dl"])
+        yr = int(r["yr"])
+        slbl = str(r["sl"])
+        nm = str(r.get("nm") or "").strip()
+        title_s = clean_str(f"{place} — {yr} Historic Aerial", max_len=145)
+        ref_txt = f"Quad {nm} · " if nm else ""
+        notes = clean_str(f"{place} · {ref_txt}{slbl} · USDA NRCS Geospatial Data Gateway", max_len=180)
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, dlbl, yr, notes, 800, 800, r["bb"], rk, None])
+
+    url_rules = {}
+    for rkey, _yr, _dlbl, svc, _slbl in NRCS_PR_SURVEYS:
+        srv = f"{NRCS_PR_BASE}/{svc}/ImageServer"
+        url_rules[rkey] = {
+            "thumb": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=320,320&format=jpg&f=image",
+            "preview": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=800,800&format=jpg&f=image",
+            "full": f"{srv}/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=1200,1200&format=jpg&f=image",
+            "page": "https://gdg.sc.egov.usda.gov/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "puertoricoaerials",
+        "title": "USDA NRCS — Puerto Rico & U.S. Virgin Islands Historic Aerials (1963–2004)",
+        "shortTitle": "Puerto Rico & USVI Historic Aerials (1963–2004)",
+        "badge": "PR",
+        "city": "Puerto Rico & U.S. Virgin Islands — San Juan, Ponce, Mayagüez, Arecibo, Vieques, St. Thomas & St. Croix",
+        "sourceUrl": NRCS_PR_BASE,
+        "publisher": "USDA Natural Resources Conservation Service (NRCS) — FPAC-GEO",
+        "rights": (
+            "Public-domain U.S. federal historical aerial orthophotos of Puerto Rico (1963–1967 30 cm B&W) and "
+            "Puerto Rico & the U.S. Virgin Islands (2004 1 m color), served by USDA NRCS."
+        ),
+        "center": [18.22, -66.20],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+def _qsa_clean_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    # Reject genuinely modern categories (while ignoring Commons upload/GLAM maintenance categories)
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "glam", "flickr", "queensland state archives", "taken on", "files from")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(QSA\s*\d+\)\s*", " ", raw_t, flags=re.I)
+    t = re.sub(r"\s*[-–]\s*\d{8,12}\s*$", "", t)
+    t = re.sub(r"\s*,\s*(?:ca\.?|circa)?\s*(?:18\d\d|19\d\d|200[0-4])s?\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_qldstatearchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="164/167",
+        slug="qldstatearchives",
+        title="Queensland State Archives — Historic Queensland Photography (1870s–2004)",
+        short_title="Queensland State Archives (1870s–2004)",
+        badge="QSA",
+        city="Queensland, Australia — Brisbane, Cairns, Townsville, Cooktown, Rockhampton, Darling Downs & Outback",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_the_Queensland_State_Archives",
+        publisher="Queensland State Archives (State of Queensland) via Wikimedia Commons",
+        rights=(
+            "Geolocated historical photographs from the Queensland State Archives documenting Brisbane, regional "
+            "towns, railways, floods, and outback Queensland (1870s–2004), published openly via Wikimedia Commons."
+        ),
+        center=[-23.5, 147.8],
+        zoom=5,
+        queries=[
+            ('filetype:bitmap deepcategory:"Images from the Queensland State Archives" nearcoord:20000km,0,0', 1200),
+        ],
+        place_fn=_qhr_place,
+        institution_label="Queensland State Archives",
+        title_clean_fn=_qsa_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(r"Queensland State Archives|QSA|Queensland", re.I),
+        undated_label="c. 1890s–1980s",
+        reject_modern_exif=False,
+        min_year=1860,
+        max_year=2004,
+        pace_sec=0.14,
+    )
+
+
+_DRESDEN_HUBS = [
+    (51.0504, 13.7373, "Dresden Altstadt, Saxony"),
+    (51.0640, 13.7480, "Dresden Neustadt, Saxony"),
+    (51.0530, 13.6880, "Dresden Cotta & Löbtau, Saxony"),
+    (51.0800, 13.7200, "Dresden Pieschen, Saxony"),
+    (51.0280, 13.7600, "Dresden Strehlen & Großer Garten, Saxony"),
+    (51.0200, 13.7400, "Dresden Mockritz & Plauen, Saxony"),
+    (51.0230, 13.8050, "Dresden Seidnitz & Blasewitz, Saxony"),
+    (51.0550, 13.8160, "Dresden Loschwitz & Weißer Hirsch, Saxony"),
+    (51.0100, 13.8700, "Pillnitz & Elbe Valley, Dresden"),
+    (51.1636, 13.4775, "Meißen, Saxony, Germany"),
+    (50.9620, 13.9400, "Pirna & Saxon Switzerland, Germany"),
+    (51.1060, 13.6580, "Radebeul, Saxony, Germany"),
+    (51.0000, 13.6500, "Freital, Saxony, Germany"),
+]
+
+
+def _dresden_place(lat: float, lng: float, _desc: str) -> str:
+    best_d = 999.0
+    best_lbl = "Dresden & Saxony, Germany"
+    for hlat, hlng, lbl in _DRESDEN_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.63) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= 0.12 else "Saxony, Germany"
+
+
+def _naumann_clean_title(raw_t: str, _desc: str, _cats: str) -> tuple[str | None, str]:
+    if re.search(r"\(\s*Page\s*[2-9]\s*\)|Rückseite|Verso", raw_t, re.I):
+        return (None, "")
+    t = re.sub(r",?\s*PKSHN\s*\d+[A-Za-z0-9-]*", "", raw_t, flags=re.I)
+    t = re.sub(r"\s*\(\s*Page\s*1\s*\)\s*", "", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_naumannpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="165/167",
+        slug="naumannpostcards",
+        title="Holger Naumann Collection — Pre-WWII Dresden & Saxony Postcards (1898–1944)",
+        short_title="Pre-WWII Dresden & Saxony Postcards (1898–1944)",
+        badge="DRES",
+        city="Dresden & Saxony, Germany — Altstadt, Neustadt, Elbe Bridges, Cotta, Blasewitz, Loschwitz & Saxon Switzerland",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcard_collection_by_Holger_Naumann",
+        publisher="Postcard Collection by Holger Naumann (PKSHN) via Wikimedia Commons",
+        rights=(
+            "Public-domain pre-WWII picture postcards of Dresden streetscapes, Elbe bridges, tramways, and "
+            "Saxony towns from the Holger Naumann Collection via Wikimedia Commons."
+        ),
+        center=[51.052, 13.742],
+        zoom=12,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcard collection by Holger Naumann" nearcoord:20000km,0,0', 800),
+        ],
+        place_fn=_dresden_place,
+        institution_label="Holger Naumann Postcard Collection",
+        title_clean_fn=_naumann_clean_title,
+        prefer_desc_date=False,
+        allow_undated_match_re=re.compile(r"PKSHN|Naumann|Dresden|Postcard|Ansichtskarte", re.I),
+        undated_label="c. 1900–1940",
+        reject_modern_exif=True,
+        min_year=1880,
+        max_year=1999,
+        pace_sec=0.14,
+    )
+
+
+_EASTRIDING_HUBS = [
+    (53.8419, -0.4331, "Beverley, East Yorkshire, UK"),
+    (54.0825, -0.1930, "Bridlington, East Yorkshire, UK"),
+    (53.7457, -0.3367, "Kingston upon Hull & Humber, UK"),
+    (54.0056, -0.4393, "Driffield, East Yorkshire, UK"),
+    (53.7080, -0.8705, "Goole, East Yorkshire, UK"),
+    (53.7440, -0.8650, "Howden, East Yorkshire, UK"),
+    (53.9110, -0.1670, "Hornsea, East Yorkshire, UK"),
+    (53.7295, 0.0365, "Withernsea & Holderness, UK"),
+    (53.9295, -0.7790, "Pocklington, East Yorkshire, UK"),
+    (53.8645, -0.6650, "Market Weighton, East Yorkshire, UK"),
+    (54.1130, -0.1160, "Flamborough Head, East Yorkshire, UK"),
+    (53.7750, -0.4090, "Cottingham, East Yorkshire, UK"),
+    (53.7250, -0.4370, "Hessle & Humber Bridge, UK"),
+    (53.7400, -0.1390, "Hedon & South Holderness, UK"),
+]
+
+
+def _eastriding_place(lat: float, lng: float, _desc: str) -> str:
+    best_d = 999.0
+    best_lbl = "East Riding of Yorkshire, UK"
+    for hlat, hlng, lbl in _EASTRIDING_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.59) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    return best_lbl if best_d <= 0.14 else "East Riding of Yorkshire, UK"
+
+
+def _eastriding_clean_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("flickr", "upload", "east riding", "taken on", "files from", "photographs by", "cc-by", "pd-")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c):
+            return (None, "")
+    t = re.sub(r"\s*\(archive\s+ref[^)]*\)", "", raw_t, flags=re.I)
+    t = re.sub(r"\s*\(\d{8,12}\)\s*$", "", t)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_eastridinguk(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="166/167",
+        slug="eastridinguk",
+        title="East Riding Archives — Historic East Yorkshire Photography (1880s–1990s)",
+        short_title="East Riding Archives Yorkshire (1880s–1990s)",
+        badge="ERY",
+        city="East Riding of Yorkshire, England — Beverley, Bridlington, Howden, Driffield, Goole, Hornsea, Withernsea & Hull",
+        source_url="https://commons.wikimedia.org/wiki/Category:Photographs_by_East_Riding_Archives",
+        publisher="East Riding Archives (East Riding of Yorkshire Council) via Wikimedia Commons",
+        rights=(
+            "Historical streetscapes, seaside views, railways, shipyards, airships (R100 at Howden), and "
+            "town life across East Yorkshire (1880s–1990s), shared by East Riding Archives via Wikimedia Commons."
+        ),
+        center=[53.88, -0.45],
+        zoom=10,
+        queries=[
+            ('filetype:bitmap deepcategory:"Photographs by East Riding Archives" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_eastriding_place,
+        institution_label="East Riding Archives",
+        title_clean_fn=_eastriding_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(r"East Riding|Yorkshire|Beverley|Bridlington|Howden|Driffield|Archive|Flickr", re.I),
+        undated_label="c. 1890s–1970s",
+        reject_modern_exif=False,
+        min_year=1860,
+        max_year=2004,
+        pace_sec=0.14,
+    )
+
+
+_WATER_HUBS = [
+    (43.5955, -115.9225, "Arrowrock Dam & Boise River, ID"),
+    (42.5958, -114.4010, "Shoshone Falls & Twin Falls, ID"),
+    (43.6150, -116.2023, "Boise, Idaho"),
+    (43.4917, -112.0339, "Idaho Falls & Snake River, ID"),
+    (40.5853, -105.0844, "Fort Collins & Cache la Poudre, CO"),
+    (39.7392, -104.9903, "Denver & South Platte River, CO"),
+    (38.4783, -107.8762, "Montrose & Uncompahgre Valley, CO"),
+    (39.0639, -108.5506, "Grand Junction & Colorado River, CO"),
+    (36.0160, -114.7377, "Hoover Dam & Black Canyon, NV/AZ"),
+    (47.9558, -118.9817, "Grand Coulee Dam, Washington"),
+    (33.6714, -111.1610, "Roosevelt Dam & Salt River, AZ"),
+    (33.1544, -107.1914, "Elephant Butte Dam, New Mexico"),
+    (44.5133, -109.1820, "Buffalo Bill Dam & Shoshone River, WY"),
+    (40.0150, -105.2705, "Boulder & Front Range, CO"),
+    (38.8339, -104.8214, "Colorado Springs & Pikes Peak, CO"),
+]
+
+
+_WATER_FIELD_STOP_RE = re.compile(
+    r"\s+(?:Date|Place(?:\s+Depicted)?|Description(?:/Notes)?|Notes|Subject|Creator|Publisher|Repository|Identifier|Rights|Format|Part\s+of|Collection)\s*[:/].*$",
+    re.I,
+)
+
+
+def _water_place(lat: float, lng: float, desc: str) -> str:
+    m_pl = re.search(r"Place(?:\s+Depicted)?:\s*([^\n\r|]{3,110})", desc, re.I)
+    if m_pl:
+        raw_pl = _WATER_FIELD_STOP_RE.sub("", m_pl.group(1)).strip(" .,;:-/")
+        pl = clean_str(raw_pl, max_len=65)
+        if pl and len(pl) >= 4:
+            return pl
+    best_d = 999.0
+    best_lbl = "Western United States"
+    for hlat, hlng, lbl in _WATER_HUBS:
+        d = ((lat - hlat) ** 2 + ((lng - hlng) * 0.74) ** 2) ** 0.5
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_d <= 0.55:
+        return best_lbl
+    if 41.9 <= lat <= 49.0 and -117.3 <= lng <= -111.0:
+        return "Idaho"
+    if 36.9 <= lat <= 41.1 and -109.1 <= lng <= -102.0:
+        return "Colorado"
+    return "Western United States"
+
+
+def _water_clean_title(raw_t: str, desc: str, _cats: str) -> tuple[str | None, str]:
+    t = re.sub(r"^-?[A-Z]{2,14}-[A-Z0-9]+-\d+[A-Za-z0-9]*-\s*", "", raw_t).strip()
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    m_it = re.search(r"Image\s+Title:\s*([^\n\r]{4,160})", desc, re.I)
+    if m_it:
+        dt_raw = _WATER_FIELD_STOP_RE.sub("", m_it.group(1)).strip(" .,;:-/")
+        dt_t = clean_str(dt_raw, max_len=140)
+        if dt_t and len(dt_t) >= 4:
+            t = dt_t
+    return (t or raw_t, "")
+
+
+def build_waterarchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="167/167",
+        slug="waterarchives",
+        title="CSU Water Archives — Vintage Western U.S. Dams & Rivers Postcards (1900s–1960s)",
+        short_title="CSU Water Archives Vintage Postcards (1900s–1960s)",
+        badge="WATR",
+        city="Western United States — Arrowrock Dam, Shoshone Falls, Boise River, Colorado, Idaho & Reclamation Projects",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcards_from_Water_Archive",
+        publisher="Colorado State University Libraries — Water Resources Archive via Wikimedia Commons",
+        rights=(
+            "Early-to-mid 20th-century real-photo postcards of historic dams, canals, waterfalls, and western "
+            "U.S. reclamation works from the Colorado State University Water Resources Archive via Wikimedia Commons."
+        ),
+        center=[42.50, -112.50],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcards from Water Archive" nearcoord:20000km,0,0', 600),
+        ],
+        place_fn=_water_place,
+        institution_label="CSU Water Resources Archive",
+        title_clean_fn=_water_clean_title,
+        suppress_credit_re=re.compile(r"Water\s*Archive|Colorado\s+State", re.I),
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(r"Water Archive|Dam|River|Canal|Falls|Reservoir", re.I),
+        undated_label="c. 1910–1940",
+        reject_modern_exif=True,
+        min_year=1880,
+        max_year=2004,
+        pace_sec=0.14,
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -20991,6 +22419,16 @@ BUILDERS = {
     "jeffersonla": build_jeffersonla,
     "qhrqueensland": build_qhrqueensland,
     "chartrespostcards": build_chartrespostcards,
+    "rigisri": build_rigisri,
+    "taipeiaerials": build_taipeiaerials,
+    "nashvilletn": build_nashvilletn,
+    "capetownaerials": build_capetownaerials,
+    "marlboroughnz": build_marlboroughnz,
+    "puertoricoaerials": build_puertoricoaerials,
+    "qldstatearchives": build_qldstatearchives,
+    "naumannpostcards": build_naumannpostcards,
+    "eastridinguk": build_eastridinguk,
+    "waterarchives": build_waterarchives,
 }
 
 
