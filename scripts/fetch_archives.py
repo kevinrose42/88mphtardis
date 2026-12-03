@@ -26970,6 +26970,1228 @@ def build_bnfgallica(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# 208. CORONA Atlas of the Middle East & Eurasia (CAST, University of Arkansas) — Cold War Spy Satellite Imagery (1963–1972)
+CORONA_CATALOG_URL = "https://corona.cast.uark.edu/corona/get_raster_names"
+CORONA_WMTS_BASE = "https://geoserve.cast.uark.edu/geoserver/gwc/service/wmts"
+_CORONA_HUBS = [
+    (30.0444, 31.2357, "Cairo & Nile Delta, Egypt"),
+    (25.6872, 32.6396, "Luxor & Upper Nile, Egypt"),
+    (31.2001, 29.9187, "Alexandria & Mediterranean Coast, Egypt"),
+    (29.5581, 34.9482, "Sinai & Gulf of Aqaba, Middle East"),
+    (33.3152, 44.3661, "Baghdad & Tigris River, Iraq"),
+    (32.5364, 44.4208, "Babylon & Euphrates Valley, Iraq"),
+    (36.3489, 43.1577, "Mosul & Ancient Nineveh, Iraq"),
+    (30.5085, 47.7804, "Basra & Shatt al-Arab, Iraq"),
+    (33.5138, 36.2765, "Damascus & Ghouta, Syria"),
+    (36.2021, 37.1343, "Aleppo & Northern Syria"),
+    (34.5506, 38.2686, "Palmyra & Syrian Desert, Syria"),
+    (31.7683, 35.2137, "Jerusalem & Levant"),
+    (31.9539, 35.9106, "Amman & Jordan Valley, Jordan"),
+    (33.8938, 35.5018, "Beirut & Mount Lebanon"),
+    (39.9334, 32.8597, "Ankara & Central Anatolia, Turkey"),
+    (41.0082, 28.9784, "Istanbul & Marmara, Turkey"),
+    (37.0662, 37.3833, "Gaziantep & Upper Mesopotamia, Turkey"),
+    (38.4237, 27.1428, "Izmir & Aegean Anatolia, Turkey"),
+    (35.6892, 51.3890, "Tehran & Alborz Foothills, Iran"),
+    (29.9352, 52.8916, "Persepolis & Fars Plain, Iran"),
+    (32.6546, 51.6680, "Isfahan & Iranian Plateau, Iran"),
+    (38.0962, 46.2738, "Tabriz & Iranian Azerbaijan, Iran"),
+    (40.1872, 44.5152, "Yerevan & Ararat Valley, Armenia"),
+    (41.7151, 44.8271, "Tbilisi & Kura Valley, Georgia"),
+    (40.4093, 49.8671, "Baku & Caspian Coast, Azerbaijan"),
+    (37.9838, 23.7275, "Athens & Attica, Greece"),
+    (40.6401, 22.9444, "Thessaloniki & Macedonia, Greece"),
+    (35.3387, 25.1442, "Heraklion & Crete, Greece"),
+    (42.6977, 23.3219, "Sofia & Balkan Uplands, Bulgaria"),
+    (44.4268, 26.1025, "Bucharest & Wallachia, Romania"),
+    (41.9028, 12.4964, "Rome & Central Italy"),
+    (31.5204, 74.3587, "Lahore & Punjab Plain, Pakistan"),
+    (30.1575, 71.5249, "Multan & Indus Valley, Pakistan"),
+    (33.6844, 73.0479, "Islamabad & Potohar Plateau, Pakistan"),
+    (34.5553, 69.2075, "Kabul & Hindu Kush, Afghanistan"),
+    (39.6542, 66.9597, "Samarkand & Zarafshan Valley, Uzbekistan"),
+    (41.2995, 69.2401, "Tashkent & Syr Darya, Uzbekistan"),
+    (34.7466, 113.6253, "Zhengzhou & Yellow River Plain, China"),
+    (34.6197, 112.4540, "Luoyang & Central Henan, China"),
+    (34.3416, 108.9398, "Xi'an & Wei River Valley, China"),
+    (36.0976, 114.3928, "Anyang & North China Plain, China"),
+    (39.9042, 116.4074, "Beijing & Hai River Basin, China"),
+    (32.0603, 118.7969, "Nanjing & Lower Yangtze, China"),
+    (31.2304, 121.4737, "Shanghai & Yangtze Delta, China"),
+    (39.0392, 125.7625, "Pyongyang & Korean Peninsula"),
+    (37.5665, 126.9780, "Seoul & Han River, Korea"),
+    (-24.2000, 30.7500, "Limpopo & Drakensberg, South Africa"),
+    (39.9526, -75.1652, "Philadelphia & Delaware Valley, USA"),
+    (15.5007, 32.5599, "Khartoum & Nile Confluence, Sudan"),
+    (36.8065, 10.1815, "Tunis & Carthage, Tunisia"),
+]
+
+
+def _corona_place(lat: float, lng: float) -> str:
+    best_d = 999.0
+    best_lbl = None
+    for hlat, hlng, lbl in _CORONA_HUBS:
+        d = math.hypot(lat - hlat, lng - hlng)
+        if d < best_d:
+            best_d = d
+            best_lbl = lbl
+    if best_lbl and best_d <= 3.8:
+        return best_lbl
+    if lng >= 98.0:
+        return "Eastern China & East Asia (CORONA)"
+    if lng >= 65.0:
+        return "South & Central Asia (CORONA)"
+    if lng >= 48.0:
+        return "Iranian Plateau & Central Asia (CORONA)"
+    if lng >= 34.0 and lat <= 37.5:
+        return "Middle East & Fertile Crescent (CORONA)"
+    if lng >= 25.0 and lat <= 33.5:
+        return "Egypt & North Africa (CORONA)"
+    if lat >= 34.5 and 10.0 <= lng <= 45.0:
+        return "Eastern Mediterranean & Anatolia (CORONA)"
+    if lat < 0:
+        return "Southern Africa (CORONA)"
+    if lng < -20.0:
+        return "North America (CORONA)"
+    return "Eurasia & Mediterranean (CORONA)"
+
+
+def build_coronaatlas(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[208/217] Building CORONA Atlas (CAST, Univ. of Arkansas) — Cold War Spy Satellite Imagery (1963–1972)...", flush=True)
+    cache_file = (raw_cache / "coronaatlas_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cat_raw = _probe_fetch_bytes(CORONA_CATALOG_URL, timeout=25, retries=3)
+        cdata = json.loads(cat_raw.decode("utf-8")) if cat_raw else {}
+        print(f"    [CORONA] Loaded {len(cdata):,} declassified KH-4 satellite mission scenes...", flush=True)
+        z = 13
+        n = float(1 << z)
+        candidates = []
+        for skey, meta in sorted(cdata.items()):
+            loc = meta.get("location") or skey
+            lbl = meta.get("label") or skey
+            ext = meta.get("extent") or {}
+            m_yr = re.search(r"\b(19[67]\d)\b", lbl)
+            if not m_yr:
+                continue
+            yr_int = int(m_yr.group(1))
+            m_dt = re.search(r"\(([^)]+)\)", lbl)
+            dt_lbl = m_dt.group(1).strip() if m_dt else str(yr_int)
+            minx, maxx = float(ext.get("minx", 0)), float(ext.get("maxx", 0))
+            miny, maxy = float(ext.get("miny", 0)), float(ext.get("maxy", 0))
+            if maxx <= minx or maxy <= miny or not (-75.0 <= miny <= 75.0):
+                continue
+            scene_pts = []
+            seen_rc = set()
+            for fx, fy in ((0.50, 0.50), (0.36, 0.50), (0.64, 0.50), (0.43, 0.44), (0.57, 0.56), (0.28, 0.50), (0.72, 0.50)):
+                plat = miny + (maxy - miny) * fy
+                plng = minx + (maxx - minx) * fx
+                c = int((plng + 180.0) / 360.0 * n)
+                r = int((1.0 - math.asinh(math.tan(math.radians(plat))) / math.pi) / 2.0 * n)
+                if (r, c) in seen_rc:
+                    continue
+                seen_rc.add((r, c))
+                t_lng = round((c + 0.5) / n * 360.0 - 180.0, 5)
+                t_lat = round(math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * (r + 0.5) / n)))), 5)
+                scene_pts.append((loc, dt_lbl, yr_int, r, c, t_lat, t_lng))
+            candidates.append((loc, scene_pts))
+
+        def _probe_scene(item):
+            loc, pts = item
+            kept = []
+            loc_q = urllib.parse.quote(loc)
+            fails = 0
+            for _loc, dt_lbl, yr_int, r, c, t_lat, t_lng in pts:
+                u = (
+                    f"{CORONA_WMTS_BASE}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
+                    f"&LAYER=corona:{loc_q}&STYLE=&TILEMATRIXSET=EPSG:900913"
+                    f"&TILEMATRIX=EPSG:900913:13&TILEROW={r}&TILECOL={c}&FORMAT=image/png"
+                )
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.06, min_std=18.0, timeout=5, retries=0):
+                    kept.append({
+                        "loc": _loc, "dt": dt_lbl, "yr": yr_int,
+                        "r": r, "c": c, "lat": t_lat, "lng": t_lng,
+                        "pl": _corona_place(t_lat, t_lng),
+                    })
+                    if len(kept) >= 4:
+                        break
+                else:
+                    fails += 1
+                    if fails >= 3 and not kept:
+                        break
+            return kept
+
+        rows = []
+        done_scenes = 0
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            for res in pool.map(_probe_scene, candidates):
+                rows.extend(res)
+                done_scenes += 1
+                if done_scenes % 60 == 0 or done_scenes == len(candidates):
+                    print(f"    [CORONA] Probed {done_scenes}/{len(candidates)} missions -> {len(rows):,} verified tiles", flush=True)
+        print(f"    [CORONA] Verified {len(rows):,} non-blank KH-4 satellite tiles across {len(candidates):,} missions", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"cr_{r['loc']}_{r['r']}_{r['c']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — CORONA Mission {r['loc']} ({r['dt']})", max_len=145)
+        notes = clean_str(
+            f"{r['pl']} · Declassified US CORONA KH-4 Spy Satellite ({r['dt']}) · CAST, University of Arkansas",
+            max_len=185,
+        )
+        val = f"{urllib.parse.quote(r['loc'])}|{r['r']}|{r['c']}"
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["dt"], int(r["yr"]), notes, 256, 256, val, "cr", None])
+
+    tile_tpl = (
+        f"{CORONA_WMTS_BASE}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
+        "&LAYER=corona:{v0}&STYLE=&TILEMATRIXSET=EPSG:900913"
+        "&TILEMATRIX=EPSG:900913:13&TILEROW={v1}&TILECOL={v2}&FORMAT=image/png"
+    )
+    url_rules = {
+        "cr": {
+            "thumb": tile_tpl,
+            "preview": tile_tpl,
+            "full": tile_tpl,
+            "page": "https://corona.cast.uark.edu/atlas",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "coronaatlas",
+        "title": "CORONA Atlas of the Middle East & Eurasia — Cold War Spy Satellite Imagery (1963–1972)",
+        "shortTitle": "CORONA Cold War Satellite Atlas (1963–1972)",
+        "badge": "CRNA",
+        "city": "Middle East, North Africa, Central Asia, China & Mediterranean — Iraq, Syria, Egypt, Iran, Turkey, Greece, China, Pakistan & Caucasus",
+        "sourceUrl": "https://corona.cast.uark.edu/atlas",
+        "publisher": "Center for Advanced Spatial Technologies (CAST), University of Arkansas (USGS / Declassified CORONA Program)",
+        "rights": (
+            "Declassified 1963–1972 US CORONA KH-4 reconnaissance satellite photographs orthorectified and openly "
+            "published via the CORONA Atlas GeoWebCache WMTS (CAST, University of Arkansas / USGS Public Domain)."
+        ),
+        "center": [34.50, 44.50],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 209. Cyprus Department of Lands & Surveys (DLS) — Historic Aerial Orthophotos (1963 & 1993)
+CYPRUS_BASE = "https://eservices.dls.moi.gov.cy/arcgis/rest/services/BASEMAPS"
+CYPRUS_SURVEYS = [
+    ("cy63", "Imagery_Orthophoto_1963", "1963", 1963, "1963 Nationwide Historic B&W Orthophoto Survey (Cyprus DLS)"),
+    ("cy93", "Imagery_Orthophoto_1993", "1993", 1993, "1993 Nationwide Historic Orthophoto Survey (Cyprus DLS)"),
+]
+_CYPRUS_HUBS = [
+    (35.1740, 33.3610, "Nicosia Walled City & Venetian Fortifications, Cyprus", 2),
+    (35.1580, 33.3680, "Nicosia South & Strovolos, Cyprus", 2),
+    (34.6750, 33.0440, "Limassol Old Port & Promenade, Cyprus", 2),
+    (34.6960, 33.0850, "Limassol East & Germasogeia, Cyprus", 2),
+    (34.9167, 33.6333, "Larnaca Finikoudes & Salt Lake, Cyprus", 2),
+    (34.7560, 32.4080, "Paphos Harbour & Kato Paphos, Cyprus", 2),
+    (34.7750, 32.4250, "Paphos Old Town (Ktima), Cyprus", 2),
+    (35.1250, 33.9410, "Famagusta Walled City & Harbor, Cyprus", 2),
+    (35.3417, 33.3189, "Kyrenia Castle & Harbour, Cyprus", 2),
+    (34.9889, 34.0018, "Ayia Napa & Cape Greco Coast, Cyprus", 2),
+    (35.0390, 33.9820, "Paralimni & Protaras, Cyprus", 1),
+    (35.0361, 32.4264, "Polis Chrysochous & Latchi Bay, Cyprus", 1),
+    (35.1986, 32.9933, "Morphou / Güzelyurt & Citrus Plain, Cyprus", 1),
+    (34.9225, 32.8808, "Troodos Mountains & Mount Olympus, Cyprus", 1),
+    (34.8667, 33.3017, "Pano Lefkara Hill Village, Cyprus", 1),
+    (34.6647, 32.8878, "Ancient Kourion & Episkopi Bay, Cyprus", 1),
+    (34.6008, 32.9781, "Akrotiri Peninsula & Salt Lake, Cyprus", 1),
+    (34.6694, 32.7014, "Pissouri Bay & Cliffs, Cyprus", 1),
+    (35.0222, 33.4219, "Dali & Ancient Idalion, Cyprus", 1),
+    (34.9875, 32.9056, "Kakopetria & Solea Valley, Cyprus", 1),
+]
+
+
+def build_cyprusaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[209/217] Building Cyprus Department of Lands & Surveys (DLS) — Historic Orthophotos (1963 & 1993)...", flush=True)
+    cache_file = (raw_cache / "cyprusaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_CYPRUS_HUBS, half_m=600.0, step_mult=2.25)
+        print(f"    [Cyprus DLS] Built {len(cells):,} candidate EPSG:3857 cells across {len(CYPRUS_SURVEYS)} historical cycles...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in CYPRUS_SURVEYS:
+            def _chk_cy(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = f"{CYPRUS_BASE}/{_svc}/MapServer/export?bbox={bb}&bboxSR=3857&imageSR=3857&size=128,128&format=jpg&f=image"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.10, min_std=18.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_cy, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Cyprus DLS] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Republic of Cyprus Open Data Portal", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 384, 384, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in CYPRUS_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{CYPRUS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{CYPRUS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=384,384&format=jpg&f=image",
+            "full": f"{CYPRUS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://portal.dls.moi.gov.cy/en/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "cyprusaerials",
+        "title": "Cyprus Department of Lands & Surveys (DLS) — Historic Aerial Orthophotos (1963 & 1993)",
+        "shortTitle": "Cyprus DLS Historic Aerials (1963 & 1993)",
+        "badge": "CYPR",
+        "city": "Cyprus — Nicosia, Limassol, Larnaca, Paphos, Famagusta, Kyrenia, Ayia Napa, Polis, Kourion & Troodos",
+        "sourceUrl": "https://portal.dls.moi.gov.cy/en/",
+        "publisher": "Republic of Cyprus — Department of Lands & Surveys (DLS / data.gov.cy)",
+        "rights": (
+            "Nationwide 1963 and 1993 historical orthophoto mosaics of Cyprus, openly published via the Cyprus "
+            "Department of Lands and Surveys INSPIRE / ArcGIS Open Data service."
+        ),
+        "center": [35.02, 33.28],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 210. Slovenia GURS (Geodetska uprava RS) — Nationwide Historic Aerial Orthophotos (1994–2004)
+SLOVENIA_WMS = "https://ipi.eprostor.gov.si/wms-si-gurs-dts/wms"
+SLOVENIA_SURVEYS = [
+    ("si94", "1994-01-01T00:00:00.000Z", "1994", 1994, "1994 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si95", "1995-01-01T00:00:00.000Z", "1995", 1995, "1995 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si96", "1996-01-01T00:00:00.000Z", "1996", 1996, "1996 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si97", "1997-01-01T00:00:00.000Z", "1997", 1997, "1997 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si99", "1999-01-01T00:00:00.000Z", "1999", 1999, "1999 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si00", "2000-01-01T00:00:00.000Z", "2000", 2000, "2000 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si01", "2001-01-01T00:00:00.000Z", "2001", 2001, "2001 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si02", "2002-01-01T00:00:00.000Z", "2002", 2002, "2002 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si03", "2003-01-01T00:00:00.000Z", "2003", 2003, "2003 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+    ("si04", "2004-01-01T00:00:00.000Z", "2004", 2004, "2004 Historic Aerial Orthophoto Survey (GURS Slovenia)"),
+]
+_SLOVENIA_HUBS = [
+    (46.0511, 14.5051, "Ljubljana Old Town & Castle, Slovenia", 2),
+    (46.0680, 14.5150, "Ljubljana Bežigrad & Šiška, Slovenia", 2),
+    (46.5547, 15.6459, "Maribor & Drava River, Slovenia", 2),
+    (46.2309, 15.2604, "Celje & Savinja Valley, Slovenia", 2),
+    (46.2389, 14.3556, "Kranj & Kokra Gorge, Slovenia", 2),
+    (45.5481, 13.7302, "Koper Venetian Old Town & Port, Slovenia", 2),
+    (45.5285, 13.5683, "Piran Peninsula & Adriatic Coast, Slovenia", 1),
+    (46.3683, 14.1146, "Lake Bled & Bled Castle, Slovenia", 2),
+    (46.2800, 13.8600, "Lake Bohinj & Julian Alps, Slovenia", 1),
+    (46.4200, 15.8702, "Ptuj Castle & Drava Plain, Slovenia", 2),
+    (45.9558, 13.6433, "Nova Gorica & Soča Valley, Slovenia", 2),
+    (45.8040, 15.1689, "Novo Mesto & Krka Bend, Slovenia", 2),
+    (46.3592, 15.1103, "Velenje & Šalek Valley, Slovenia", 1),
+    (46.6625, 16.1664, "Murska Sobota & Prekmurje, Slovenia", 1),
+    (46.2259, 14.6121, "Kamnik & Kamnik-Savinja Alps, Slovenia", 1),
+    (46.1655, 14.3063, "Škofja Loka Medieval Center, Slovenia", 1),
+    (45.7744, 14.2153, "Postojna & Karst Plateau, Slovenia", 1),
+    (45.9592, 15.4917, "Krško & Sava River, Slovenia", 1),
+]
+
+
+def build_sloveniaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[210/217] Building Slovenia GURS — Nationwide Historic Aerial Orthophotos (1994–2004)...", flush=True)
+    cache_file = (raw_cache / "sloveniaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_SLOVENIA_HUBS, half_m=550.0, step_mult=2.25)
+        print(f"    [Slovenia GURS] Built {len(cells):,} candidate EPSG:3857 cells across {len(SLOVENIA_SURVEYS)} historical years...", flush=True)
+        rows = []
+        for rkey, tval, yr_lbl, yr_int, desc in SLOVENIA_SURVEYS:
+            def _chk_si(c, _tv=tval, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{SLOVENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS=SI.GURS.ZPDZ%3ADOF050_Z&STYLES=&SRS=EPSG:3857"
+                    f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image%2Fjpeg&TIME={_tv}"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_si, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Slovenia GURS] {yr_lbl}: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · e-Prostor Open Data (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 384, 384, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, tval, _yrl, _yri, _desc in SLOVENIA_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{SLOVENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=SI.GURS.ZPDZ%3ADOF050_Z&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image%2Fjpeg&TIME={tval}",
+            "preview": f"{SLOVENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=SI.GURS.ZPDZ%3ADOF050_Z&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=384&HEIGHT=384&FORMAT=image%2Fjpeg&TIME={tval}",
+            "full": f"{SLOVENIA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=SI.GURS.ZPDZ%3ADOF050_Z&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image%2Fjpeg&TIME={tval}",
+            "page": "https://www.e-prostor.gov.si/dostopi/javni-dostop/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "sloveniaaerials",
+        "title": "Surveying and Mapping Authority of Slovenia (GURS) — Historic Aerial Orthophotos (1994–2004)",
+        "shortTitle": "Slovenia GURS Historic Aerials (1994–2004)",
+        "badge": "SIAR",
+        "city": "Slovenia — Ljubljana, Maribor, Celje, Kranj, Koper, Piran, Lake Bled, Ptuj, Nova Gorica & Novo Mesto",
+        "sourceUrl": "https://www.e-prostor.gov.si/dostopi/javni-dostop/",
+        "publisher": "Geodetska uprava Republike Slovenije (GURS — e-Prostor Open Data)",
+        "rights": (
+            "Nationwide historical orthophoto time series of Slovenia (Zgodovinski DOF5, 1994–2004), openly "
+            "published via the GURS e-Prostor INSPIRE WMS service (CC BY 4.0)."
+        ),
+        "center": [46.12, 14.82],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 211. Academia Sinica Taiwan — 1966 & 1969 CORONA Cold War Satellite Imagery Archive
+SINICA_TILE_BASE = "https://gis.sinica.edu.tw/tileserver/file-exists.php"
+SINICA_CORONA_SURVEYS = [
+    ("tw66", "Taiwan_Corona_1966", "1966", 1966, "1966 Cold War CORONA KH-4 Satellite Mosaic of Taiwan (Academia Sinica)"),
+    ("tw69", "Taiwan_Corona_1969", "1969", 1969, "1969 Cold War CORONA KH-4 Satellite Mosaic of Taiwan (Academia Sinica)"),
+]
+_TAIWAN_CORONA_HUBS = [
+    (25.0478, 121.5170, "Taipei Basin & Tamsui River, Taiwan", 2),
+    (25.0120, 121.4650, "Banqiao & New Taipei, Taiwan", 2),
+    (25.1276, 121.7392, "Keelung Harbor & North Coast, Taiwan", 2),
+    (25.1710, 121.4400, "Tamsui Estuary & Guanyinshan, Taiwan", 1),
+    (24.9936, 121.3010, "Taoyuan Tableland & Ponds, Taiwan", 2),
+    (24.9537, 121.2256, "Zhongli & Taoyuan South, Taiwan", 1),
+    (24.8138, 120.9675, "Hsinchu Old City & Coastal Plain, Taiwan", 2),
+    (24.6860, 120.8780, "Zhunan & Miaoli Coast, Taiwan", 1),
+    (24.5602, 120.8214, "Miaoli Valley & Houlong River, Taiwan", 1),
+    (24.2500, 120.7200, "Fengyuan & Dajia River, Taichung, Taiwan", 2),
+    (24.1477, 120.6736, "Taichung Historic Center & Basin, Taiwan", 2),
+    (24.2600, 120.5500, "Taichung Coast & Qingshui, Taiwan", 1),
+    (24.0760, 120.5440, "Changhua City & Baguashan, Taiwan", 2),
+    (24.0569, 120.4310, "Lukang Historic Port Town, Changhua, Taiwan", 1),
+    (23.9590, 120.5730, "Yuanlin & Changhua Plain, Taiwan", 1),
+    (23.9157, 120.6869, "Nantou & Maoluo Valley, Taiwan", 1),
+    (23.8580, 120.9160, "Sun Moon Lake, Nantou, Taiwan", 1),
+    (23.7094, 120.5433, "Douliu & Yunlin Alluvial Plain, Taiwan", 2),
+    (23.5680, 120.3040, "Beigang & Chiayi Coastal Plain, Taiwan", 1),
+    (23.4801, 120.4491, "Chiayi City & Jianan Plain, Taiwan", 2),
+    (24.7570, 121.7530, "Yilan & Lanyang Alluvial Plain, Taiwan", 2),
+    (24.6770, 121.7660, "Luodong & Su'ao Coast, Yilan, Taiwan", 1),
+    (23.9872, 121.6016, "Hualien Harbor & East Rift Valley, Taiwan", 2),
+    (23.5712, 119.5793, "Magong Harbor & Penghu Islands, Taiwan", 1),
+]
+
+
+def build_taiwancorona(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[211/217] Building Academia Sinica Taiwan — 1966 & 1969 CORONA Satellite Imagery Archive...", flush=True)
+    cache_file = (raw_cache / "taiwancorona_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_TAIWAN_CORONA_HUBS, zoom=14, step=1, xy_order=True)
+        print(f"    [Taiwan CORONA] Built {len(cells):,} candidate z14 cells across {len(SINICA_CORONA_SURVEYS)} CORONA passes...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in SINICA_CORONA_SURVEYS:
+            def _chk_tw(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, xy = c
+                col, row = xy.split("/")
+                u = f"{SINICA_TILE_BASE}?img={_lyr}-png-14-{col}-{row}"
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.06, min_std=16.0, timeout=15, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "cr": f"{col}|{row}"}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_tw, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Taiwan CORONA] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} CORONA Satellite View", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Taiwan Century Historical Map WMTS", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["cr"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in SINICA_CORONA_SURVEYS:
+        tpl = f"{SINICA_TILE_BASE}?img={lyr}-png-14-{{v0}}-{{v1}}"
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": "https://gis.sinica.edu.tw/tileserver/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "taiwancorona",
+        "title": "Academia Sinica Taiwan — 1966 & 1969 CORONA Satellite Imagery Archive",
+        "shortTitle": "Taiwan 1966–1969 CORONA Satellite",
+        "badge": "TWCR",
+        "city": "Taiwan — Taipei, Keelung, Taoyuan, Hsinchu, Taichung, Changhua, Lukang, Chiayi, Yilan, Hualien & Penghu",
+        "sourceUrl": "https://gis.sinica.edu.tw/tileserver/",
+        "publisher": "Center for GIS, Research Center for Humanities and Social Sciences (RCHSS), Academia Sinica",
+        "rights": (
+            "1966 and 1969 declassified US CORONA satellite photographs of Taiwan orthorectified by Academia Sinica "
+            "and openly served via the Taiwan Century Historical Map WMTS."
+        ),
+        "center": [24.35, 120.95],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 212. Regione Lazio & Rome — Historic Aerial Orthophotos (1954 Volo GAI, 1998–1999 & 2002–2003)
+LAZIO_WMS = "https://geoportale.regione.lazio.it/geoserver/wms"
+LAZIO_SURVEYS = [
+    ("lz54", "geonode:1954_VOLO_GAI_COG", "1954", 1954, "1954 Volo GAI Historic B&W Aerial Survey (Regione Lazio)"),
+    ("lz98", "geonode:1998_1999_IT2000_25833_COG", "1998–1999", 1998, "1998–1999 IT2000 Color Orthophoto Survey (Regione Lazio)"),
+    ("lz02", "geonode:2002_2003_CGR_25833_COG", "2002–2003", 2002, "2002–2003 CGR Color Orthophoto Survey (Regione Lazio)"),
+]
+_LAZIO_HUBS = [
+    (41.8902, 12.4922, "Rome Colosseum, Imperial Forums & Centro Storico, Italy", 2),
+    (41.9022, 12.4539, "Vatican City, St. Peter's Basilica & Prati, Rome, Italy", 2),
+    (41.8840, 12.4730, "Trastevere, Testaccio & Tiber Bend, Rome, Italy", 2),
+    (41.9150, 12.4820, "Villa Borghese, Flaminio & Parioli, Rome, Italy", 2),
+    (41.8330, 12.4700, "EUR District & Ostiense, Rome, Italy", 2),
+    (41.8550, 12.5250, "Appia Antica & Tuscolano, Rome, Italy", 2),
+    (41.7550, 12.2900, "Ostia Antica & Lido di Ostia, Lazio, Italy", 2),
+    (41.7999, 12.2462, "Fiumicino & Tiber Delta, Lazio, Italy", 1),
+    (41.9631, 12.7966, "Tivoli & Villa d'Este, Lazio, Italy", 2),
+    (41.8080, 12.6810, "Frascati & Castelli Romani, Lazio, Italy", 2),
+    (42.4207, 12.1077, "Viterbo Medieval Quarter, Lazio, Italy", 2),
+    (42.0933, 11.7969, "Civitavecchia Port & Tyrrhenian Coast, Lazio, Italy", 2),
+    (41.4676, 12.9036, "Latina & Pontine Plain, Lazio, Italy", 2),
+    (41.4480, 12.6280, "Anzio & Nettuno Coast, Lazio, Italy", 1),
+    (41.6401, 13.3511, "Frosinone & Sacco Valley, Lazio, Italy", 2),
+    (41.4900, 13.8130, "Cassino & Montecassino Abbey, Lazio, Italy", 1),
+    (42.4044, 12.8567, "Rieti & Velino Valley, Lazio, Italy", 2),
+    (41.2130, 13.5710, "Gaeta Promontory & Gulf, Lazio, Italy", 1),
+]
+
+
+def build_lazioaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[212/217] Building Regione Lazio & Rome — Historic Aerial Orthophotos (1954–2003)...", flush=True)
+    cache_file = (raw_cache / "lazioaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_LAZIO_HUBS, half_m=550.0, step_mult=2.25)
+        print(f"    [Lazio/Rome] Built {len(cells):,} candidate EPSG:3857 cells across {len(LAZIO_SURVEYS)} historical cycles...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in LAZIO_SURVEYS:
+            lyr_q = urllib.parse.quote(lyr)
+
+            def _chk_lz(c, _lyrq=lyr_q, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{LAZIO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyrq}&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                data = _probe_fetch_bytes(u, timeout=16, retries=2)
+                if not data or len(data) < 900:
+                    return None
+                try:
+                    from PIL import Image, ImageStat
+                    im = Image.open(io.BytesIO(data)).convert("RGB")
+                    px = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+                    n = len(px)
+                    if n == 0:
+                        return None
+                    if sum(1 for r, g, b in px if r >= 248 and g >= 248 and b >= 248) / n > 0.05:
+                        return None
+                    if sum(1 for r, g, b in px if r < 42 and g < 42 and b < 42) / n > 0.25:
+                        return None
+                    if ImageStat.Stat(im.convert("L")).stddev[0] < 18.0:
+                        return None
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                except Exception:
+                    return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_lz, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Lazio/Rome] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Geoportale Regione Lazio (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 384, 384, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in LAZIO_SURVEYS:
+        lyr_q = urllib.parse.quote(lyr)
+        url_rules[rkey] = {
+            "thumb": f"{LAZIO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr_q}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{LAZIO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr_q}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=384&HEIGHT=384&FORMAT=image/jpeg",
+            "full": f"{LAZIO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr_q}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+            "page": "https://geoportale.regione.lazio.it/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "lazioaerials",
+        "title": "Regione Lazio & Rome — Historic Aerial Orthophotos (1954, 1998–1999 & 2002–2003)",
+        "shortTitle": "Rome & Lazio Historic Aerials (1954–2003)",
+        "badge": "ROME",
+        "city": "Rome & Lazio, Italy — Colosseum, Vatican, Trastevere, Ostia, Tivoli, Viterbo, Civitavecchia, Latina, Cassino & Gaeta",
+        "sourceUrl": "https://geoportale.regione.lazio.it/",
+        "publisher": "Regione Lazio — Geoportale Regionale Open Data",
+        "rights": (
+            "1954 Volo GAI black-and-white survey plus 1998–1999 IT2000 and 2002–2003 CGR color orthophotos of Rome "
+            "and Lazio, openly published via Geoportale Regione Lazio WMS (CC BY 4.0)."
+        ),
+        "center": [41.89, 12.50],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 213. Gobierno de Navarra (IDENA / SITNA) — Historic Aerial Orthophotos of Navarre, Spain (1929–2000)
+NAVARRA_WMS = "https://idena.navarra.es/ogc/wms"
+NAVARRA_SURVEYS = [
+    ("nv29", "ortofoto_2500_1929", "1929", 1929, "1927–1934 Interwar B&W Pseudo-Orthophoto Survey (Navarra IDENA)"),
+    ("nv45", "ortofoto_10000_1945", "1945–1946", 1945, "1945–1946 Post-WWII B&W Aerial Survey (Navarra IDENA)"),
+    ("nv57", "ortofoto_10000_1957", "1956–1957", 1956, "1956–1957 Vuelo Americano Serie B Orthophoto (Navarra IDENA)"),
+    ("nv66", "ortofoto_5000_1966", "1966–1971", 1967, "1966–1971 Regional 1:5,000 B&W Orthophoto (Navarra IDENA)"),
+    ("nv82", "ortofoto_5000_1982_1984", "1982–1984", 1983, "1982–1984 Regional 1:5,000 B&W Orthophoto (Navarra IDENA)"),
+    ("nv98", "ortofoto_5000_98_00", "1998–2000", 1999, "1998–2000 Regional 1:5,000 Color Orthophoto (Navarra IDENA)"),
+]
+_NAVARRA_HUBS = [
+    (42.8169, -1.6432, "Pamplona / Iruña Old Town & Citadel, Navarre, Spain", 2),
+    (42.8050, -1.6520, "Pamplona South & Ensanche, Navarre, Spain", 2),
+    (42.0617, -1.6067, "Tudela & Ebro Valley, Navarre, Spain", 2),
+    (42.6716, -2.0315, "Estella-Lizarra & Ega River, Navarre, Spain", 2),
+    (42.5280, -1.6744, "Tafalla, Zona Media, Navarre, Spain", 2),
+    (42.4819, -1.6500, "Olite / Erriberri Royal Palace, Navarre, Spain", 1),
+    (42.5764, -1.2839, "Sangüesa / Zangoza & Aragón River, Navarre, Spain", 1),
+    (43.1464, -1.5169, "Elizondo & Baztan Valley, Pyrenees, Spain", 1),
+    (42.8950, -2.1694, "Altsasu / Alsasua & Sakana, Navarre, Spain", 1),
+    (42.1144, -1.7872, "Corella & Ribera, Navarre, Spain", 1),
+    (42.3375, -1.7994, "Peralta / Azkoien & Arga Valley, Navarre, Spain", 1),
+    (42.5150, -2.3717, "Viana & Camino de Santiago, Navarre, Spain", 1),
+    (42.6719, -1.8147, "Puente la Reina / Gares, Navarre, Spain", 1),
+    (42.6514, -1.3078, "Lumbier & Irati Gorge, Navarre, Spain", 1),
+    (43.0092, -1.3197, "Roncesvalles / Orreaga, Pyrenees, Spain", 1),
+]
+
+
+def build_navarraaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[213/217] Building Navarra IDENA — Historic Aerial Orthophotos of Navarre, Spain (1929–2000)...", flush=True)
+    cache_file = (raw_cache / "navarraaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_NAVARRA_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [Navarra IDENA] Built {len(cells):,} candidate EPSG:3857 cells across {len(NAVARRA_SURVEYS)} historical cycles...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in NAVARRA_SURVEYS:
+            def _chk_nv(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{NAVARRA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_nv, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Navarra IDENA] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Gobierno de Navarra / SITNA (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 384, 384, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in NAVARRA_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{NAVARRA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{NAVARRA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=384&HEIGHT=384&FORMAT=image/jpeg",
+            "full": f"{NAVARRA_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+            "page": "https://idena.navarra.es/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "navarraaerials",
+        "title": "Navarra IDENA / SITNA — Historic Aerial Orthophotos of Navarre, Spain (1929–2000)",
+        "shortTitle": "Navarra Spain Historic Aerials (1929–2000)",
+        "badge": "NAVR",
+        "city": "Navarre, Spain — Pamplona, Tudela, Estella-Lizarra, Tafalla, Olite, Sangüesa, Baztan, Puente la Reina & Roncesvalles",
+        "sourceUrl": "https://idena.navarra.es/",
+        "publisher": "Gobierno de Navarra — Infraestructura de Datos Espaciales de Navarra (IDENA / SITNA)",
+        "rights": (
+            "Six historical aerial orthophoto surveys of Navarre spanning 1929, 1945–1946, 1956–1957, 1966–1971, "
+            "1982–1984, and 1998–2000, openly published via IDENA WMS (CC BY 4.0)."
+        ),
+        "center": [42.68, -1.66],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 214. Balearic Islands IDEIB (Mallorca, Menorca, Ibiza & Formentera) — Historic Aerial Orthophotos (1956–2002)
+BALEARICS_BASE = "https://ideib.caib.es/geoserveis/rest/services/imatges"
+BALEARICS_SURVEYS = [
+    ("ib56", "GOIB_Ortofoto_1956_IB", "1956", 1956, "1956 Vuelo Americano B&W Orthophoto (Balearic Islands IDEIB)"),
+    ("ib84", "GOIB_Ortofoto_1984_IB", "1984", 1984, "1984 Balearic Islands B&W Orthophoto Survey (IDEIB)"),
+    ("ib89", "GOIB_Ortofoto_1989_IB", "1989", 1989, "1989 Balearic Islands B&W Orthophoto Survey (IDEIB)"),
+    ("ib02", "GOIB_Ortofoto_2002_IB", "2002", 2002, "2002 Balearic Islands Color Orthophoto Survey (IDEIB)"),
+]
+_BALEARICS_HUBS = [
+    (39.5696, 2.6502, "Palma de Mallorca Cathedral & Old Town, Spain", 2),
+    (39.5630, 2.6200, "Palma Harbor & Bellver Castle, Mallorca, Spain", 2),
+    (39.7664, 2.7153, "Sóller & Port de Sóller, Mallorca, Spain", 1),
+    (39.7103, 2.6225, "Valldemossa & Serra de Tramuntana, Mallorca, Spain", 1),
+    (39.7211, 2.9115, "Inca & Es Raiguer, Mallorca, Spain", 2),
+    (39.8532, 3.1214, "Alcúdia Walled Town & Bay, Mallorca, Spain", 2),
+    (39.8768, 3.0163, "Pollença & Port de Pollença, Mallorca, Spain", 1),
+    (39.5694, 3.2096, "Manacor, Eastern Mallorca, Spain", 2),
+    (39.5400, 3.3340, "Porto Cristo Coast, Mallorca, Spain", 1),
+    (39.4694, 3.1483, "Felanitx & Portocolom, Mallorca, Spain", 1),
+    (39.4906, 2.8906, "Llucmajor, Mallorca, Spain", 1),
+    (39.7022, 3.4336, "Capdepera Castle & Cala Ratjada, Mallorca, Spain", 1),
+    (39.5750, 2.4200, "Andratx & Port d'Andratx, Mallorca, Spain", 1),
+    (39.8885, 4.2658, "Mahón / Maó Natural Harbour, Menorca, Spain", 2),
+    (40.0011, 3.8414, "Ciutadella de Menorca Historic Port, Spain", 2),
+    (38.9067, 1.4360, "Ibiza Town (Eivissa / Dalt Vila), Spain", 2),
+    (38.9807, 1.3036, "Sant Antoni de Portmany, Ibiza, Spain", 1),
+    (38.9847, 1.5341, "Santa Eulària des Riu, Ibiza, Spain", 1),
+    (38.7057, 1.4281, "Sant Francesc & La Savina, Formentera, Spain", 1),
+]
+
+
+def build_balearicsaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[214/217] Building Balearic Islands IDEIB — Historic Aerial Orthophotos (1956–2002)...", flush=True)
+    cache_file = (raw_cache / "balearicsaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_BALEARICS_HUBS, half_m=600.0, step_mult=2.25)
+        print(f"    [Balearics IDEIB] Built {len(cells):,} candidate EPSG:3857 cells across {len(BALEARICS_SURVEYS)} historical cycles...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in BALEARICS_SURVEYS:
+            def _chk_ib(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = f"{BALEARICS_BASE}/{_svc}/MapServer/export?bbox={bb}&bboxSR=3857&imageSR=3857&size=128,128&format=jpg&f=image"
+                data = _probe_fetch_bytes(u, timeout=18, retries=2)
+                if not data or len(data) < 900:
+                    return None
+                try:
+                    from PIL import Image, ImageStat
+                    im = Image.open(io.BytesIO(data)).convert("RGB")
+                    px = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+                    n = len(px)
+                    if n == 0:
+                        return None
+                    if sum(1 for r, g, b in px if r >= 248 and g >= 248 and b >= 248) / n > 0.05:
+                        return None
+                    if sum(1 for r, g, b in px if r < 42 and g < 42 and b < 42) / n > 0.30:
+                        return None
+                    if sum(1 for r, g, b in px if b >= 195 and (b - r) >= 16) / n > 0.08:
+                        return None
+                    if ImageStat.Stat(im.convert("L")).stddev[0] < 18.0:
+                        return None
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                except Exception:
+                    return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_ib, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Balearics IDEIB] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Govern de les Illes Balears (IDEIB Open Data)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 384, 384, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in BALEARICS_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{BALEARICS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{BALEARICS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=384,384&format=jpg&f=image",
+            "full": f"{BALEARICS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://ideib.caib.es/visor/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "balearicsaerials",
+        "title": "Balearic Islands IDEIB — Historic Aerial Orthophotos (Mallorca, Menorca, Ibiza & Formentera, 1956–2002)",
+        "shortTitle": "Balearic Islands Historic Aerials (1956–2002)",
+        "badge": "BALE",
+        "city": "Balearic Islands, Spain — Palma de Mallorca, Sóller, Alcúdia, Mahón, Ciutadella, Ibiza Town & Formentera",
+        "sourceUrl": "https://ideib.caib.es/visor/",
+        "publisher": "Govern de les Illes Balears — Infraestructura de Dades Espacials de les Illes Balears (IDEIB)",
+        "rights": (
+            "Four archipelago-wide historical orthophoto surveys (1956 Vuelo Americano, 1984, 1989, and 2002) covering "
+            "Mallorca, Menorca, Ibiza, and Formentera, openly published via IDEIB ArcGIS REST Open Data (CC BY 4.0)."
+        ),
+        "center": [39.55, 2.85],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 215. PortlandMaps / City of Portland, Oregon — Historic Aerial Photography (1936–2004)
+PORTLAND_BASE = "https://www.portlandmaps.com/arcgis/rest/services/Public"
+PORTLAND_SURVEYS = [
+    ("pd36", "Aerial_Photos_Colum_Slough_1936", "1936", 1936, "1936 Columbia Slough & North Portland B&W Aerial (PortlandMaps)"),
+    ("pd48", "Aerial_Photos_1948", "1948", 1948, "1948 Post-WWII B&W Aerial Survey (City of Portland)"),
+    ("pd59", "Aerial_Photos_1959", "1959", 1959, "1959 Mid-Century B&W Aerial Survey (City of Portland)"),
+    ("pd75", "Aerial_Photos_1975", "1975", 1975, "1975 B&W Citywide Aerial Survey (City of Portland)"),
+    ("pd90", "Aerial_Photos_1990", "1990", 1990, "1990 Pre-Revitalization B&W Aerial Survey (City of Portland)"),
+    ("pd96", "Aerial_Photos_Summer_1996", "1996", 1996, "1996 Summer High-Res Aerial Survey (City of Portland)"),
+    ("pd00", "Aerial_Photos_Summer_2000", "2000", 2000, "2000 Summer Color Aerial Survey (City of Portland)"),
+    ("pd04", "Aerial_Photos_Summer_2004", "2004", 2004, "2004 Summer Color Aerial Survey (City of Portland)"),
+]
+_PORTLAND_HUBS = [
+    (45.5202, -122.6742, "Downtown Portland & Willamette Waterfront, OR", 2),
+    (45.5280, -122.6815, "Pearl District & Union Station, Portland, OR", 2),
+    (45.5330, -122.6970, "Nob Hill & Slabtown, Portland, OR", 1),
+    (45.5180, -122.6550, "Central Eastside & Burnside Bridge, Portland, OR", 2),
+    (45.5315, -122.6580, "Lloyd District & Rose Quarter, Portland, OR", 2),
+    (45.5122, -122.6250, "Hawthorne & Laurelhurst, Portland, OR", 2),
+    (45.4645, -122.6515, "Sellwood & Oaks Bottom, Portland, OR", 2),
+    (45.5905, -122.7550, "St. Johns & St. Johns Bridge, Portland, OR", 2),
+    (45.5570, -122.7120, "Swan Island & Overlook, Portland, OR", 2),
+    (45.6050, -122.6830, "Columbia Slough & Hayden Island, Portland, OR", 2),
+    (45.5898, -122.5951, "Portland International Airport (PDX), OR", 2),
+    (45.5590, -122.6480, "Alberta Arts & Irvington, Portland, OR", 1),
+    (45.5120, -122.5930, "Mt. Tabor & Montavilla, Portland, OR", 1),
+    (45.4920, -122.6710, "South Waterfront & Johns Landing, Portland, OR", 1),
+    (45.5170, -122.7050, "Goose Hollow & Washington Park, Portland, OR", 1),
+    (45.5760, -122.6810, "Kenton & Peninsula Park, Portland, OR", 1),
+]
+
+
+def build_portlandaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[215/217] Building PortlandMaps / City of Portland OR — Historic Aerials (1936–2004)...", flush=True)
+    cache_file = (raw_cache / "portlandaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_PORTLAND_HUBS, zoom=16, step=2, xy_order=False)
+        print(f"    [Portland OR] Built {len(cells):,} candidate z16 tile cells across {len(PORTLAND_SURVEYS)} historical years...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in PORTLAND_SURVEYS:
+            def _chk_pdx(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                u = f"{PORTLAND_BASE}/{_svc}/MapServer/tile/16/{rc}"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_pdx, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Portland OR] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · City of Portland GIS Open Data", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in PORTLAND_SURVEYS:
+        tile_url = f"{PORTLAND_BASE}/{svc}/MapServer/tile/16/{{v0}}"
+        url_rules[rkey] = {
+            "thumb": tile_url,
+            "preview": tile_url,
+            "full": tile_url,
+            "page": "https://www.portlandmaps.com/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "portlandaerials",
+        "title": "PortlandMaps / City of Portland, Oregon — Historic Aerial Photography (1936–2004)",
+        "shortTitle": "Portland OR Historic Aerials (1936–2004)",
+        "badge": "PDX",
+        "city": "Portland, Oregon — Downtown, Pearl District, Eastside, St. Johns, Swan Island, Columbia Slough, Sellwood & PDX Airport",
+        "sourceUrl": "https://www.portlandmaps.com/",
+        "publisher": "City of Portland — Bureau of Technology Services / PortlandMaps Open Data",
+        "rights": (
+            "Eight historical aerial photography surveys of Portland, Oregon (1936, 1948, 1959, 1975, 1990, 1996, 2000, "
+            "and 2004), openly served via City of Portland Public ArcGIS MapServer tiles."
+        ),
+        "center": [45.532, -122.668],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 216. Historic Vintage Postcards of Germany (1890s–1970s, via Wikimedia Commons)
+_DEPC_HUBS = [
+    (52.5200, 13.4050, "Berlin, Germany"),
+    (48.1351, 11.5820, "Munich, Bavaria, Germany"),
+    (53.5511, 9.9937, "Hamburg, Germany"),
+    (50.9375, 6.9603, "Cologne, North Rhine-Westphalia, Germany"),
+    (50.1109, 8.6821, "Frankfurt am Main, Hesse, Germany"),
+    (48.7758, 9.1829, "Stuttgart, Baden-Württemberg, Germany"),
+    (51.2277, 6.7735, "Düsseldorf, Germany"),
+    (51.3397, 12.3731, "Leipzig, Saxony, Germany"),
+    (51.0504, 13.7373, "Dresden, Saxony, Germany"),
+    (49.4521, 11.0767, "Nuremberg, Bavaria, Germany"),
+    (52.3759, 9.7320, "Hanover, Lower Saxony, Germany"),
+    (53.0793, 8.8017, "Bremen, Germany"),
+    (49.3988, 8.6724, "Heidelberg, Baden-Württemberg, Germany"),
+    (49.3780, 10.1790, "Rothenburg ob der Tauber, Bavaria, Germany"),
+    (49.7913, 9.9534, "Würzburg, Franconia, Germany"),
+    (49.8988, 10.9028, "Bamberg, Bavaria, Germany"),
+    (49.0134, 12.1016, "Regensburg, Bavaria, Germany"),
+    (47.9990, 7.8421, "Freiburg im Breisgau, Black Forest, Germany"),
+    (49.7499, 6.6371, "Trier & Moselle Valley, Germany"),
+    (52.3906, 13.0645, "Potsdam, Brandenburg, Germany"),
+    (53.8655, 10.6866, "Lübeck, Schleswig-Holstein, Germany"),
+    (54.0924, 12.0991, "Rostock & Baltic Coast, Germany"),
+    (50.9848, 11.0299, "Erfurt & Weimar, Thuringia, Germany"),
+    (50.3569, 7.5890, "Koblenz & Middle Rhine, Germany"),
+    (48.3705, 10.8978, "Augsburg, Bavaria, Germany"),
+    (51.9607, 7.6261, "Münster, Westphalia, Germany"),
+    (50.7753, 6.0839, "Aachen, Germany"),
+    (51.4556, 7.0116, "Essen & Ruhr Valley, Germany"),
+]
+
+
+def _depc_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _DEPC_HUBS, 0.45, 1.05, "Germany")
+
+
+_DEPC_BAD_RE = re.compile(
+    r"postcard\s+rack|postcard\s+stand|postcards?\s+for\s+sale|ansichtskartenständer|souvenir\s+shop|gift\s+shop|"
+    r"briefmarke|postage\s+stamp|stempel\b|reverse\s+side|rückseite|back\s+side|address\s+side|verso\b|"
+    r"self-published\s+work|map\s+of|stadtplan|karte\s+von|wappen|coat\s+of\s+arms|litho|drawing|painting|\b1[0-7]\d\d\b|\b18[0-5]\d\b",
+    re.I,
+)
+
+
+def _depc_clean_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    if _DEPC_BAD_RE.search(raw_t) or _DEPC_BAD_RE.search(desc):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "taken on", "postcards")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c) or _DEPC_BAD_RE.search(c):
+            return (None, "")
+    t = re.sub(r"\s*\(cropped\)\s*$", "", raw_t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_germanypostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="216/217",
+        slug="germanypostcards",
+        title="Historic Vintage Postcards of Germany (1890s–1970s)",
+        short_title="Vintage Postcards of Germany (1890s–1970s)",
+        badge="DEPC",
+        city="Germany — Berlin, Munich, Hamburg, Cologne, Frankfurt, Leipzig, Stuttgart, Nuremberg, Heidelberg, Bremen, Lübeck & Rhine Valley",
+        source_url="https://commons.wikimedia.org/wiki/Category:Postcards_of_Germany",
+        publisher="Wikimedia Commons German Historical Postcard Collections (Public Domain / CC)",
+        rights=(
+            "Public-domain and open-license historical picture postcards of German cities, town squares, castles, "
+            "harbors, railways, and landmarks (1890s–1970s) via Wikimedia Commons."
+        ),
+        center=[51.16, 10.45],
+        zoom=6,
+        queries=[
+            ('filetype:bitmap deepcategory:"Postcards of Berlin" -Brück nearcoord:20000km,0,0', 320),
+            ('filetype:bitmap deepcategory:"Postcards of Lower Saxony" -Brück nearcoord:20000km,0,0', 180),
+            ('filetype:bitmap deepcategory:"Postcards of North Rhine-Westphalia" -Brück nearcoord:20000km,0,0', 140),
+            ('filetype:bitmap deepcategory:"Postcards of Bavaria" -Brück nearcoord:20000km,0,0', 150),
+            ('filetype:bitmap deepcategory:"Postcards of Thuringia" -Brück nearcoord:20000km,0,0', 110),
+            ('filetype:bitmap deepcategory:"Postcards of Brandenburg" -Brück nearcoord:20000km,0,0', 100),
+            ('filetype:bitmap deepcategory:"Postcards of Baden-Württemberg" -Brück nearcoord:20000km,0,0', 110),
+            ('filetype:bitmap deepcategory:"Postcards of Hesse" -Brück nearcoord:20000km,0,0', 60),
+            ('filetype:bitmap deepcategory:"Postcards of Rhineland-Palatinate" -Brück nearcoord:20000km,0,0', 60),
+            ('filetype:bitmap deepcategory:"Postcards of Schleswig-Holstein" -Brück nearcoord:20000km,0,0', 50),
+            ('filetype:bitmap deepcategory:"Postcards of Hamburg" -Brück nearcoord:20000km,0,0', 30),
+        ],
+        place_fn=_depc_place,
+        institution_label="Historic German Postcards",
+        title_clean_fn=_depc_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(
+            r"Postcard|Ansichtskarte|Postkarte|Verlag|Photochrom|Deutschland|Berlin|München|Hamburg|Köln|PD-",
+            re.I,
+        ),
+        extra_nonphoto_re=_DEPC_BAD_RE,
+        undated_label="c. 1900–1940",
+        reject_modern_exif=False,
+        min_year=1875,
+        max_year=1999,
+        pace_sec=0.22,
+        lat_lng_bounds=(47.2, 55.1, 5.8, 15.1),
+    )
+
+
+# 217. State Library of South Australia — Historic Photography Archive (1860s–1970s, via Wikimedia Commons)
+_SLSA_HUBS = [
+    (-34.9285, 138.6007, "Adelaide City Center, South Australia"),
+    (-34.8461, 138.5044, "Port Adelaide & Outer Harbor, South Australia"),
+    (-34.9800, 138.5150, "Glenelg & Holdfast Bay, South Australia"),
+    (-34.9200, 138.4950, "Henley Beach & Grange, South Australia"),
+    (-35.0260, 138.5700, "Adelaide Hills & Mitcham, South Australia"),
+    (-33.1858, 138.0169, "Port Pirie & Spencer Gulf, South Australia"),
+    (-32.4936, 137.7743, "Port Augusta & Flinders Ranges, South Australia"),
+    (-33.0333, 137.5667, "Whyalla, Eyre Peninsula, South Australia"),
+    (-34.7240, 135.8586, "Port Lincoln, Eyre Peninsula, South Australia"),
+    (-37.8284, 140.7804, "Mount Gambier, Limestone Coast, South Australia"),
+    (-35.1194, 139.2744, "Murray Bridge & Tailem Bend, South Australia"),
+    (-34.5333, 138.9500, "Barossa Valley & Gawler, South Australia"),
+    (-35.5528, 138.6214, "Victor Harbor & Fleurieu Peninsula, South Australia"),
+    (-33.6000, 137.9333, "Port Broughton & Yorke Peninsula, South Australia"),
+    (-34.1780, 140.7440, "Renmark & Riverland, South Australia"),
+]
+
+
+def _slsa_place(lat: float, lng: float, _desc: str) -> str:
+    return _nearest_hub_label(lat, lng, _SLSA_HUBS, 0.35, 0.90, "South Australia (SLSA)")
+
+
+_SLSA_BAD_RE = re.compile(
+    r"exhibition\s+launch|gay\s+times|opening\s+night|book\s+launch|map\s+of|plan\s+of|engraving|lithograph|"
+    r"drawing|sketch|painting|watercolour|watercolor|poster|advertisement|certificate|title\s+page|manuscript|"
+    r"self-published\s+work|state\s+library.*building\s+20|mortlock\s+wing\s+20|\b1[0-7]\d\d\b|\b18[0-3]\d\b",
+    re.I,
+)
+
+
+def _slsa_clean_title(raw_t: str, desc: str, cats: str) -> tuple[str | None, str]:
+    if re.search(r"\b20(?:0[5-9]|[12]\d)\b", raw_t):
+        return (None, "")
+    if _SLSA_BAD_RE.search(raw_t) or _SLSA_BAD_RE.search(desc):
+        return (None, "")
+    for c in cats.split("|"):
+        cl = c.lower()
+        if any(k in cl for k in ("upload", "pd-", "cc-", "commons", "wikimedia", "flickr", "taken on", "state library")):
+            continue
+        if re.search(r"\b20(?:0[5-9]|[12]\d)\b", c) or _SLSA_BAD_RE.search(c):
+            return (None, "")
+    t = re.sub(r"\s*\(\d{8,12}\)\s*$", "", raw_t)
+    t = re.sub(r"\s*\(SLSA[^)]*\)\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s*\(cropped\)\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -,;:")
+    return (t or raw_t, "")
+
+
+def build_slsaustralia(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_commons_glam_archive(
+        out_dir=out_dir,
+        raw_cache=raw_cache,
+        idx_label="217/217",
+        slug="slsaustralia",
+        title="State Library of South Australia — Historic Photography Archive (1860s–1970s)",
+        short_title="State Library of South Australia (1860s–1970s)",
+        badge="SLSA",
+        city="South Australia — Adelaide, Victoria Square, Rundle Street, Port Adelaide, Glenelg, Port Pirie, Port Augusta & SA Railways",
+        source_url="https://commons.wikimedia.org/wiki/Category:Images_from_the_State_Library_of_South_Australia",
+        publisher="State Library of South Australia (SLSA, via Wikimedia Commons)",
+        rights=(
+            "Public-domain and open-license historical photographs of Adelaide, South Australian railways, trams, "
+            "harbors, and regional towns (1860s–1970s) from the State Library of South Australia via Wikimedia Commons."
+        ),
+        center=[-34.92, 138.60],
+        zoom=7,
+        queries=[
+            ('filetype:bitmap insource:"State Library of South Australia" nearcoord:20000km,0,0', 500),
+            ('filetype:bitmap insource:"slsa.sa.gov.au" nearcoord:20000km,0,0', 400),
+        ],
+        place_fn=_slsa_place,
+        institution_label="State Library of South Australia",
+        title_clean_fn=_slsa_clean_title,
+        prefer_desc_date=True,
+        allow_undated_match_re=re.compile(r"State\s+Library\s+of\s+South\s+Australia|slsa|Adelaide|South\s+Australia|PD-", re.I),
+        extra_nonphoto_re=_SLSA_BAD_RE,
+        undated_label="c. 1890–1955",
+        reject_modern_exif=False,
+        min_year=1850,
+        max_year=1999,
+        pace_sec=0.22,
+        lat_lng_bounds=(-38.5, -25.5, 128.5, 141.5),
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -27178,6 +28400,16 @@ BUILDERS = {
     "virginia2002": build_virginia2002,
     "ukpostcards": build_ukpostcards,
     "bnfgallica": build_bnfgallica,
+    "coronaatlas": build_coronaatlas,
+    "cyprusaerials": build_cyprusaerials,
+    "sloveniaaerials": build_sloveniaaerials,
+    "taiwancorona": build_taiwancorona,
+    "lazioaerials": build_lazioaerials,
+    "navarraaerials": build_navarraaerials,
+    "balearicsaerials": build_balearicsaerials,
+    "portlandaerials": build_portlandaerials,
+    "germanypostcards": build_germanypostcards,
+    "slsaustralia": build_slsaustralia,
 }
 
 

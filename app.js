@@ -226,6 +226,16 @@
     virginia2002: { label: "Virginia Geographic Information Network (VGIN) — 2002 Statewide VBMP Historic Orthophotos", center: { lat: 37.55, lng: -78.10 }, zoom: 7 },
     ukpostcards: { label: "Historic Vintage Postcards of the United Kingdom (1890s–1970s)", center: { lat: 53.40, lng: -2.20 }, zoom: 6 },
     bnfgallica: { label: "Bibliothèque nationale de France (BnF / Gallica) — Historic Photography Archive (1850s–1950s)", center: { lat: 48.856, lng: 2.352 }, zoom: 7 },
+    coronaatlas: { label: "CORONA Atlas of the Middle East & Eurasia — Cold War Spy Satellite Imagery (1963–1972)", center: { lat: 34.50, lng: 44.50 }, zoom: 4 },
+    cyprusaerials: { label: "Cyprus Department of Lands & Surveys (DLS) — Historic Aerial Orthophotos (1963 & 1993)", center: { lat: 35.02, lng: 33.28 }, zoom: 9 },
+    sloveniaaerials: { label: "Surveying and Mapping Authority of Slovenia (GURS) — Historic Aerial Orthophotos (1994–2004)", center: { lat: 46.12, lng: 14.82 }, zoom: 8 },
+    taiwancorona: { label: "Academia Sinica Taiwan — 1966 & 1969 CORONA Satellite Imagery Archive", center: { lat: 24.35, lng: 120.95 }, zoom: 8 },
+    lazioaerials: { label: "Regione Lazio & Rome — Historic Aerial Orthophotos (1954, 1998–1999 & 2002–2003)", center: { lat: 41.89, lng: 12.50 }, zoom: 9 },
+    navarraaerials: { label: "Navarra IDENA / SITNA — Historic Aerial Orthophotos of Navarre, Spain (1929–2000)", center: { lat: 42.68, lng: -1.66 }, zoom: 9 },
+    balearicsaerials: { label: "Balearic Islands IDEIB — Historic Aerial Orthophotos (Mallorca, Menorca, Ibiza & Formentera, 1956–2002)", center: { lat: 39.55, lng: 2.85 }, zoom: 9 },
+    portlandaerials: { label: "PortlandMaps / City of Portland, Oregon — Historic Aerial Photography (1936–2004)", center: { lat: 45.532, lng: -122.668 }, zoom: 12 },
+    germanypostcards: { label: "Historic Vintage Postcards of Germany (1890s–1970s)", center: { lat: 51.16, lng: 10.45 }, zoom: 6 },
+    slsaustralia: { label: "State Library of South Australia — Historic Photography Archive (1860s–1970s)", center: { lat: -34.92, lng: 138.60 }, zoom: 7 },
   };
 
   const PIN_COLORS = {
@@ -437,6 +447,16 @@
     virginia2002: { background: "#5326a3", borderColor: "#37186e", glyphColor: "#fff" },
     ukpostcards: { background: "#a31f5c", borderColor: "#6e133d", glyphColor: "#fff" },
     bnfgallica: { background: "#996617", borderColor: "#66430d", glyphColor: "#fff" },
+    coronaatlas: { background: "#1c2d9e", borderColor: "#111c6b", glyphColor: "#fff" },
+    cyprusaerials: { background: "#ad4c15", borderColor: "#73300a", glyphColor: "#fff" },
+    sloveniaaerials: { background: "#1a8a52", borderColor: "#105c36", glyphColor: "#fff" },
+    taiwancorona: { background: "#157f99", borderColor: "#0d5566", glyphColor: "#fff" },
+    lazioaerials: { background: "#a61b2f", borderColor: "#6e101e", glyphColor: "#fff" },
+    navarraaerials: { background: "#b02d1c", borderColor: "#751d11", glyphColor: "#fff" },
+    balearicsaerials: { background: "#1668ad", borderColor: "#0d4473", glyphColor: "#fff" },
+    portlandaerials: { background: "#1f853b", borderColor: "#135926", glyphColor: "#fff" },
+    germanypostcards: { background: "#997114", borderColor: "#664a0b", glyphColor: "#fff" },
+    slsaustralia: { background: "#7d269c", borderColor: "#531869", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -679,7 +699,17 @@
           this._col === "minnesotaaerials" ||
           this._col === "virginia2002" ||
           this._col === "ukpostcards" ||
-          this._col === "bnfgallica") &&
+          this._col === "bnfgallica" ||
+          this._col === "coronaatlas" ||
+          this._col === "cyprusaerials" ||
+          this._col === "sloveniaaerials" ||
+          this._col === "taiwancorona" ||
+          this._col === "lazioaerials" ||
+          this._col === "navarraaerials" ||
+          this._col === "balearicsaerials" ||
+          this._col === "portlandaerials" ||
+          this._col === "germanypostcards" ||
+          this._col === "slsaustralia") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -931,6 +961,16 @@
       case "virginia2002": return "Virginia VGIN Open GIS";
       case "ukpostcards": return "Wikimedia Commons Vintage Postcards";
       case "bnfgallica": return "BnF / Gallica (Wikimedia Commons)";
+      case "coronaatlas": return "CORONA Atlas (CAST Univ. of Arkansas)";
+      case "cyprusaerials": return "Cyprus DLS Open Data Portal";
+      case "sloveniaaerials": return "Slovenia GURS e-Prostor";
+      case "taiwancorona": return "Academia Sinica Taiwan GIS";
+      case "lazioaerials": return "Regione Lazio Geoportale";
+      case "navarraaerials": return "Navarra IDENA / SITNA";
+      case "balearicsaerials": return "Balearic Islands IDEIB";
+      case "portlandaerials": return "PortlandMaps Open Data";
+      case "germanypostcards": return "Wikimedia Commons Vintage Postcards";
+      case "slsaustralia": return "State Library of South Australia (Commons)";
       default: return "Library Record";
     }
   }
@@ -1855,7 +1895,7 @@
     };
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202j");
+      const resp = await fetch("data/archives/manifest.json?v=20261202k");
       if (!resp.ok) return;
       const manifest = await resp.json();
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
@@ -1874,7 +1914,7 @@
         while (nextIdx < entries.length) {
           const entry = entries[nextIdx++];
           try {
-            const r = await fetch(`${entry.file}?v=20261202j`);
+            const r = await fetch(`${entry.file}?v=20261202k`);
             if (!r.ok) continue;
             const arc = await r.json();
             hydrateExternalArchive(arc);

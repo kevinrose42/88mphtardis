@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T05:45:00Z",
+  "updatedAt": "2026-12-03T07:13:41Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2453,6 +2453,113 @@
       "url": "https://bhmap.pbh.gov.br/",
       "status": "rejected",
       "reason": "Belo Horizonte BHMap earliest raster orthophoto starts in 2007 (1918–1977 layers are urban-footprint/grid vectors); Andalusia ortofoto_2001 visually caught with baked-in magenta flight-date text overlays ('04/2003') and orto_1956 returned non-image errors for Granada/Cordoba; Flanders OMZ starts in 2009 while OMW WMS timed out and WMTS returned HTTP 400; Vienna /daten/geo only exposed REALNUT land-use vectors (actual aerials were added via maps.wien.gv.at/wmts); Zurich returned 401; Maryland iMAP & Halton ON returned 503; Cuyahoga, Maricopa, Indiana IGIC, Durham & Geneva exposed no public pre-2005 aerial services; Auckland, Montevideo, Alameda, Hamilton OH, Indiana maps & Paris ODS timed out; Lisbon, Valencia, Rotterdam, Stockholm, Halifax, Sacramento, Orange CA, Ohio OGRIP & Bernalillo NM failed DNS; Portugal ortos1958/2004, GRAFCAN, Madrid, Pima AZ & JeffCo CO returned 404; Commons Postcards of Sweden contained heavy modern 2019 photography noise in subcategories."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "CORONA Atlas of the Middle East & Eurasia — Cold War Spy Satellite Imagery (1963–1972)",
+      "slug": "coronaatlas",
+      "url": "https://corona.cast.uark.edu/atlas",
+      "status": "added",
+      "geolocatedCount": 653,
+      "uniqueLocationCount": 651,
+      "notes": "Declassified U.S. Cold War KH-4 / KH-4A / KH-4B CORONA reconnaissance satellite imagery (1963–1972) orthorectified by CAST, University of Arkansas across Iraq, Syria, Egypt, Iran, Turkey, Greece, China, Pakistan, Central Asia, Caucasus, and the Levant via pre-cached GeoWebCache WMTS EPSG:900913 z13 PNG tiles (geoserve.cast.uark.edu). 24/24 Chromium loads verified in 0.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Cyprus Department of Lands & Surveys (DLS) — Historic Aerial Orthophotos (1963 & 1993)",
+      "slug": "cyprusaerials",
+      "url": "https://portal.dls.moi.gov.cy/en/",
+      "status": "added",
+      "geolocatedCount": 278,
+      "uniqueLocationCount": 214,
+      "notes": "Brand-new country coverage: nationwide 1963 B&W (pre-1974 division) and 1993 color historic orthophotos of Cyprus across Nicosia, Limassol, Larnaca, Paphos, Famagusta, Kyrenia, Ayia Napa, Kourion, and Troodos via official Cyprus DLS ArcGIS ImageServer export endpoints (eservices.dls.moi.gov.cy). 24/24 Chromium loads verified in 6.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Surveying and Mapping Authority of Slovenia (GURS) — Historic Aerial Orthophotos (1994–2004)",
+      "slug": "sloveniaaerials",
+      "url": "https://www.e-prostor.gov.si/dostopi/javni-dostop/",
+      "status": "added",
+      "geolocatedCount": 727,
+      "uniqueLocationCount": 290,
+      "notes": "Brand-new country coverage: official Slovenia GURS e-Prostor nationwide historic aerial orthophotos (1994–2004, SI.GURS.ZPDZ:DOF050_Z time-dimensioned WMS) covering Ljubljana, Maribor, Celje, Kranj, Koper, Piran, Lake Bled, Ptuj, Nova Gorica, and Novo Mesto. 24/24 Chromium loads verified in 6.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Academia Sinica Taiwan — 1966 & 1969 CORONA Satellite Imagery Archive",
+      "slug": "taiwancorona",
+      "url": "https://gis.sinica.edu.tw/tileserver/",
+      "status": "added",
+      "geolocatedCount": 275,
+      "uniqueLocationCount": 235,
+      "notes": "Academia Sinica Center for GIS 1966 and 1969 declassified CORONA KH-4 Cold War satellite imagery tiles covering northern & central Taiwan and the Penghu archipelago (Taipei, Keelung, Taoyuan, Hsinchu, Taichung, Changhua, Lukang, Chiayi, Yilan, Hualien) via gis.sinica.edu.tw WMTS PNG tiles. 24/24 Chromium loads verified in 2.6s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Regione Lazio & Rome — Historic Aerial Orthophotos (1954, 1998–1999 & 2002–2003)",
+      "slug": "lazioaerials",
+      "url": "https://geoportale.regione.lazio.it/",
+      "status": "added",
+      "geolocatedCount": 994,
+      "uniqueLocationCount": 346,
+      "notes": "Official Regione Lazio Geoportale historic orthophotos combining the iconic 1954 Volo GAI B&W survey with 1998–1999 IT2000 and 2002–2003 CGR color surveys across Rome (Colosseum, Vatican, Trastevere, EUR, Ostia Antica), Tivoli, Viterbo, Civitavecchia, Latina, Cassino, and Gaeta with coastal dark-sea tile filtering. 24/24 Chromium loads verified in 4.7s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Navarra IDENA / SITNA — Historic Aerial Orthophotos of Navarre, Spain (1929–2000)",
+      "slug": "navarraaerials",
+      "url": "https://idena.navarra.es/",
+      "status": "added",
+      "geolocatedCount": 1130,
+      "uniqueLocationCount": 206,
+      "notes": "Six historical aerial orthophoto surveys from Navarra IDENA/SITNA beginning with the rare 1927–1934 interwar survey (1929, 1945–1946, 1956–1957 Vuelo Americano Serie B, 1966–1967, 1982–1984, and 1998–2000) across Pamplona, Tudela, Estella-Lizarra, Tafalla, Olite, Sangüesa, Baztan, Puente la Reina, and Roncesvalles. 24/24 Chromium loads verified in 3.2s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Balearic Islands IDEIB — Historic Aerial Orthophotos (Mallorca, Menorca, Ibiza & Formentera, 1956–2002)",
+      "slug": "balearicsaerials",
+      "url": "https://ideib.caib.es/visor/",
+      "status": "added",
+      "geolocatedCount": 969,
+      "uniqueLocationCount": 258,
+      "notes": "Four historical aerial surveys from IDEIB (1956 Vuelo Americano B&W, 1984, 1989, and 2002 color) across Mallorca, Menorca, Ibiza, and Formentera (Palma, Sóller, Alcúdia, Mahón, Ciutadella, Ibiza Town, Sant Antoni, Formentera) with lavender sea-fill tile filtering. 24/24 Chromium loads verified in 2.8s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "PortlandMaps / City of Portland, Oregon — Historic Aerial Photography (1936–2004)",
+      "slug": "portlandaerials",
+      "url": "https://www.portlandmaps.com/",
+      "status": "added",
+      "geolocatedCount": 1347,
+      "uniqueLocationCount": 284,
+      "notes": "Eight historical aerial tile caches from PortlandMaps / City of Portland GIS (1936, 1948, 1959, 1975, 1990, 1996, 2000, and 2004) covering Downtown Portland, Pearl District, Eastside, St. Johns, Swan Island, Columbia Slough, Sellwood, Forest Park, and PDX Airport via pre-cached z16 tiles. 24/24 Chromium loads verified in 1.1s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Historic Vintage Postcards of Germany (1890s–1970s)",
+      "slug": "germanypostcards",
+      "url": "https://commons.wikimedia.org/wiki/Category:Postcards_of_Germany",
+      "status": "added",
+      "geolocatedCount": 588,
+      "uniqueLocationCount": 450,
+      "notes": "Geolocated vintage photographic postcards across 11 German states outside Saxony (Bavaria, Berlin, Hamburg, Baden-Württemberg, North Rhine-Westphalia, Hesse, Lower Saxony, Rhineland-Palatinate, Schleswig-Holstein, Brandenburg, Thuringia) via Wikimedia Commons with 0 overlap against all 129,966 prior Commons PIDs & image keys and max 1.9% top-location share. 24/24 Chromium loads verified in 0.5s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "State Library of South Australia — Historic Photography Archive (1860s–1970s)",
+      "slug": "slsaustralia",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_State_Library_of_South_Australia",
+      "status": "added",
+      "geolocatedCount": 322,
+      "uniqueLocationCount": 265,
+      "notes": "Public-domain historic archival photography (1860–1996) from the State Library of South Australia covering Adelaide, Victoria Square, Rundle Street, Port Adelaide, Glenelg, Barossa Valley, Port Pirie, Port Augusta, and South Australian Railways via Wikimedia Commons with 0 overlap against prior Commons archives. 24/24 Chromium loads verified in 0.3s."
+    },
+    {
+      "date": "2026-12-03",
+      "name": "Turn 28 Rejected Global Aerial & GLAM Candidates (Sardinia 1954 IGM, Geneva SITG, National Library of Scotland Commons, Belgium NGI WMTS, Imperial War Museums Commons, Lithuania 1944 GISC)",
+      "url": "https://webgis.regione.sardegna.it/",
+      "status": "rejected",
+      "reason": "Sardinia 1954 (raster:ortofoto_1954_1955) visually caught with baked-in center copyright text watermark ('Ortofoto © IGM Tutti i diritti riservati'); Geneva SITG historic aerials are uncached dynamic MapServer exports taking 4.4s–7.7s per tile; National Library of Scotland Commons build failed concentration gate (top1=29.3% > 15% from Edinburgh street & France centroid dumps) and visual inspection caught modern Causewayside Library Geograph photos and an Ordnance Survey map; Belgium NGI WMTS returned blank transparent tiles over Brussels/Antwerp due to partial block coverage; Imperial War Museums insource queries returned modern 2012–2019 museum-visitor photos while its GLAM category had 0 nearcoord results; Lithuania 1944 WWII reconnaissance orthophoto (2.65 m/px) was soft with film edge markings and deferred in favor of sharper archives."
     }
   ]
 }

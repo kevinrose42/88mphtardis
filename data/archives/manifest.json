@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T05:53:40Z",
-  "totalGeolocated": 2132252,
-  "totalLocations": 1319904,
+  "generatedAt": "2026-12-03T07:01:08Z",
+  "totalGeolocated": 2139535,
+  "totalLocations": 1323103,
   "archives": [
     {
       "slug": "oldsf",
@@ -3728,6 +3728,186 @@
       "geolocatedCount": 260,
       "uniqueLocationCount": 215,
       "sizeBytes": 73520
+    },
+    {
+      "slug": "coronaatlas",
+      "file": "data/archives/coronaatlas.json",
+      "title": "CORONA Atlas of the Middle East & Eurasia \u2014 Cold War Spy Satellite Imagery (1963\u20131972)",
+      "shortTitle": "CORONA Cold War Satellite Atlas (1963\u20131972)",
+      "badge": "CRNA",
+      "city": "Middle East, North Africa, Central Asia, China & Mediterranean \u2014 Iraq, Syria, Egypt, Iran, Turkey, Greece, China, Pakistan & Caucasus",
+      "sourceUrl": "https://corona.cast.uark.edu/atlas",
+      "center": [
+        34.5,
+        44.5
+      ],
+      "zoom": 4,
+      "totalCatalogPhotos": 653,
+      "geolocatedCount": 653,
+      "uniqueLocationCount": 651,
+      "sizeBytes": 208181
+    },
+    {
+      "slug": "cyprusaerials",
+      "file": "data/archives/cyprusaerials.json",
+      "title": "Cyprus Department of Lands & Surveys (DLS) \u2014 Historic Aerial Orthophotos (1963 & 1993)",
+      "shortTitle": "Cyprus DLS Historic Aerials (1963 & 1993)",
+      "badge": "CYPR",
+      "city": "Cyprus \u2014 Nicosia, Limassol, Larnaca, Paphos, Famagusta, Kyrenia, Ayia Napa, Polis, Kourion & Troodos",
+      "sourceUrl": "https://portal.dls.moi.gov.cy/en/",
+      "center": [
+        35.02,
+        33.28
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 278,
+      "geolocatedCount": 278,
+      "uniqueLocationCount": 214,
+      "sizeBytes": 88307
+    },
+    {
+      "slug": "sloveniaaerials",
+      "file": "data/archives/sloveniaaerials.json",
+      "title": "Surveying and Mapping Authority of Slovenia (GURS) \u2014 Historic Aerial Orthophotos (1994\u20132004)",
+      "shortTitle": "Slovenia GURS Historic Aerials (1994\u20132004)",
+      "badge": "SIAR",
+      "city": "Slovenia \u2014 Ljubljana, Maribor, Celje, Kranj, Koper, Piran, Lake Bled, Ptuj, Nova Gorica & Novo Mesto",
+      "sourceUrl": "https://www.e-prostor.gov.si/dostopi/javni-dostop/",
+      "center": [
+        46.12,
+        14.82
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 727,
+      "geolocatedCount": 727,
+      "uniqueLocationCount": 290,
+      "sizeBytes": 219708
+    },
+    {
+      "slug": "taiwancorona",
+      "file": "data/archives/taiwancorona.json",
+      "title": "Academia Sinica Taiwan \u2014 1966 & 1969 CORONA Satellite Imagery Archive",
+      "shortTitle": "Taiwan 1966\u20131969 CORONA Satellite",
+      "badge": "TWCR",
+      "city": "Taiwan \u2014 Taipei, Keelung, Taoyuan, Hsinchu, Taichung, Changhua, Lukang, Chiayi, Yilan, Hualien & Penghu",
+      "sourceUrl": "https://gis.sinica.edu.tw/tileserver/",
+      "center": [
+        24.35,
+        120.95
+      ],
+      "zoom": 8,
+      "totalCatalogPhotos": 275,
+      "geolocatedCount": 275,
+      "uniqueLocationCount": 235,
+      "sizeBytes": 84181
+    },
+    {
+      "slug": "lazioaerials",
+      "file": "data/archives/lazioaerials.json",
+      "title": "Regione Lazio & Rome \u2014 Historic Aerial Orthophotos (1954, 1998\u20131999 & 2002\u20132003)",
+      "shortTitle": "Rome & Lazio Historic Aerials (1954\u20132003)",
+      "badge": "ROME",
+      "city": "Rome & Lazio, Italy \u2014 Colosseum, Vatican, Trastevere, Ostia, Tivoli, Viterbo, Civitavecchia, Latina, Cassino & Gaeta",
+      "sourceUrl": "https://geoportale.regione.lazio.it/",
+      "center": [
+        41.89,
+        12.5
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 994,
+      "geolocatedCount": 994,
+      "uniqueLocationCount": 346,
+      "sizeBytes": 317734
+    },
+    {
+      "slug": "navarraaerials",
+      "file": "data/archives/navarraaerials.json",
+      "title": "Navarra IDENA / SITNA \u2014 Historic Aerial Orthophotos of Navarre, Spain (1929\u20132000)",
+      "shortTitle": "Navarra Spain Historic Aerials (1929\u20132000)",
+      "badge": "NAVR",
+      "city": "Navarre, Spain \u2014 Pamplona, Tudela, Estella-Lizarra, Tafalla, Olite, Sang\u00fcesa, Baztan, Puente la Reina & Roncesvalles",
+      "sourceUrl": "https://idena.navarra.es/",
+      "center": [
+        42.68,
+        -1.66
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 1130,
+      "geolocatedCount": 1130,
+      "uniqueLocationCount": 206,
+      "sizeBytes": 369249
+    },
+    {
+      "slug": "balearicsaerials",
+      "file": "data/archives/balearicsaerials.json",
+      "title": "Balearic Islands IDEIB \u2014 Historic Aerial Orthophotos (Mallorca, Menorca, Ibiza & Formentera, 1956\u20132002)",
+      "shortTitle": "Balearic Islands Historic Aerials (1956\u20132002)",
+      "badge": "BALE",
+      "city": "Balearic Islands, Spain \u2014 Palma de Mallorca, S\u00f3ller, Alc\u00fadia, Mah\u00f3n, Ciutadella, Ibiza Town & Formentera",
+      "sourceUrl": "https://ideib.caib.es/visor/",
+      "center": [
+        39.55,
+        2.85
+      ],
+      "zoom": 9,
+      "totalCatalogPhotos": 969,
+      "geolocatedCount": 969,
+      "uniqueLocationCount": 258,
+      "sizeBytes": 300680
+    },
+    {
+      "slug": "portlandaerials",
+      "file": "data/archives/portlandaerials.json",
+      "title": "PortlandMaps / City of Portland, Oregon \u2014 Historic Aerial Photography (1936\u20132004)",
+      "shortTitle": "Portland OR Historic Aerials (1936\u20132004)",
+      "badge": "PDX",
+      "city": "Portland, Oregon \u2014 Downtown, Pearl District, Eastside, St. Johns, Swan Island, Columbia Slough, Sellwood & PDX Airport",
+      "sourceUrl": "https://www.portlandmaps.com/",
+      "center": [
+        45.532,
+        -122.668
+      ],
+      "zoom": 12,
+      "totalCatalogPhotos": 1347,
+      "geolocatedCount": 1347,
+      "uniqueLocationCount": 284,
+      "sizeBytes": 371947
+    },
+    {
+      "slug": "germanypostcards",
+      "file": "data/archives/germanypostcards.json",
+      "title": "Historic Vintage Postcards of Germany (1890s\u20131970s)",
+      "shortTitle": "Vintage Postcards of Germany (1890s\u20131970s)",
+      "badge": "DEPC",
+      "city": "Germany \u2014 Berlin, Munich, Hamburg, Cologne, Frankfurt, Leipzig, Stuttgart, Nuremberg, Heidelberg, Bremen, L\u00fcbeck & Rhine Valley",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Postcards_of_Germany",
+      "center": [
+        51.16,
+        10.45
+      ],
+      "zoom": 6,
+      "totalCatalogPhotos": 1630,
+      "geolocatedCount": 588,
+      "uniqueLocationCount": 450,
+      "sizeBytes": 155372
+    },
+    {
+      "slug": "slsaustralia",
+      "file": "data/archives/slsaustralia.json",
+      "title": "State Library of South Australia \u2014 Historic Photography Archive (1860s\u20131970s)",
+      "shortTitle": "State Library of South Australia (1860s\u20131970s)",
+      "badge": "SLSA",
+      "city": "South Australia \u2014 Adelaide, Victoria Square, Rundle Street, Port Adelaide, Glenelg, Port Pirie, Port Augusta & SA Railways",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_State_Library_of_South_Australia",
+      "center": [
+        -34.92,
+        138.6
+      ],
+      "zoom": 7,
+      "totalCatalogPhotos": 437,
+      "geolocatedCount": 322,
+      "uniqueLocationCount": 265,
+      "sizeBytes": 95256
     }
   ]
 }
