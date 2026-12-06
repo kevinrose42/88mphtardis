@@ -121,6 +121,7 @@ def clean_str(val, max_len: int = 0) -> str:
     if val is None:
         return ""
     s = html_lib.unescape(str(val))
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]+", "", s)
     s = s.replace("\r\n", "\n").replace("\r", "\n")
     s = re.sub(r"[ \t]+", " ", s)
     s = re.sub(r"\n{3,}", "\n\n", s).strip()
@@ -28192,6 +28193,1887 @@ def build_slsaustralia(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# Turn 29 (218–227): Wetherby & Yorkshire UK + Global Open Historical Archives
+# ---------------------------------------------------------------------------
+
+# Shared Wetherby, Wharfedale & Leeds precision landmark gazetteer (WGS84)
+_WETHERBY_LANDMARKS: list[tuple[str, float, float, str]] = [
+    ("wetherby bridge", 53.92680, -1.38630, "Wetherby Bridge, River Wharfe"),
+    ("river bridge", 53.92680, -1.38630, "Wetherby Bridge, River Wharfe"),
+    ("the bridge", 53.92680, -1.38630, "Wetherby Bridge, River Wharfe"),
+    ("weir", 53.92635, -1.38555, "Wetherby Weir, River Wharfe"),
+    ("wier", 53.92635, -1.38555, "Wetherby Weir, River Wharfe"),
+    ("bath house", 53.92620, -1.38540, "Georgian Bath House, Wetherby"),
+    ("old mill", 53.92650, -1.38590, "Old Mill & Weir, Wetherby"),
+    ("playing field", 53.92550, -1.38220, "Wetherby Ings & Playing Field"),
+    ("wetherby ings", 53.92540, -1.38120, "Wetherby Ings, River Wharfe"),
+    ("ings", 53.92540, -1.38120, "Wetherby Ings, River Wharfe"),
+    ("town hall", 53.92832, -1.38658, "Wetherby Town Hall, Market Place"),
+    ("market square", 53.92845, -1.38630, "Market Place, Wetherby"),
+    ("market place", 53.92845, -1.38630, "Market Place, Wetherby"),
+    ("angel hotel", 53.92805, -1.38560, "High Street & Angel Hotel, Wetherby"),
+    ("the shambles", 53.92865, -1.38550, "The Shambles, Wetherby"),
+    ("shambles", 53.92865, -1.38550, "The Shambles, Wetherby"),
+    ("st james", 53.92735, -1.38790, "St James's Church, Wetherby"),
+    ("st. james", 53.92735, -1.38790, "St James's Church, Wetherby"),
+    ("parish church", 53.92735, -1.38790, "St James's Church, Wetherby"),
+    ("the church", 53.92735, -1.38790, "St James's Church, Wetherby"),
+    ("church street", 53.92768, -1.38700, "Church Street, Wetherby"),
+    ("high street", 53.92818, -1.38568, "High Street, Wetherby"),
+    ("north street", 53.93010, -1.38610, "North Street, Wetherby"),
+    ("westgate", 53.92885, -1.38870, "Westgate, Wetherby"),
+    ("horsefair", 53.92960, -1.38500, "Horsefair, Wetherby"),
+    ("cross street", 53.92772, -1.38530, "Cross Street, Wetherby"),
+    ("bank street", 53.92810, -1.38750, "Bank Street, Wetherby"),
+    ("victoria street", 53.92945, -1.38760, "Victoria Street, Wetherby"),
+    ("scott lane", 53.92720, -1.38515, "Scott Lane, Wetherby"),
+    ("station road", 53.92615, -1.39110, "Station Road, Wetherby"),
+    ("railway station", 53.92950, -1.38220, "Wetherby Railway Station (York Road)"),
+    ("york road", 53.92950, -1.37750, "York Road, Wetherby"),
+    ("deighton road", 53.93380, -1.38550, "Deighton Road, Wetherby"),
+    ("boston road", 53.92320, -1.38280, "Boston Road, Wetherby"),
+    ("linton road", 53.92630, -1.39600, "Linton Road, Wetherby"),
+    ("spofforth hill", 53.93180, -1.39650, "Spofforth Hill, Wetherby"),
+    ("walton road", 53.92840, -1.37100, "Walton Road, Wetherby"),
+    ("hallfield lane", 53.93210, -1.37880, "Hallfield Lane, Wetherby"),
+    ("school road", 53.93080, -1.38060, "School Road, Wetherby"),
+    ("barleyfields", 53.93243, -1.38683, "Barleyfields Road, Wetherby"),
+    ("racecourse", 53.93150, -1.36650, "Wetherby Racecourse"),
+    ("races", 53.93150, -1.36650, "Wetherby Racecourse"),
+    ("hms ceres", 53.93120, -1.37550, "HMS Ceres, Wetherby"),
+    ("wetherby grange", 53.92530, -1.39050, "Wetherby Grange"),
+    ("the grange", 53.92530, -1.39050, "Wetherby Grange"),
+    ("micklethwaite", 53.92310, -1.37720, "Micklethwaite, Wetherby"),
+    ("sandbeck", 53.92920, -1.36200, "Sandbeck, Wetherby"),
+    ("a1 bypass", 53.92990, -1.37380, "Great North Road / A1, Wetherby"),
+    ("great north road", 53.92480, -1.38450, "Great North Road, Wetherby"),
+    ("river wharfe", 53.92610, -1.38420, "River Wharfe, Wetherby"),
+]
+
+_LEEDS_AREA_CENTERS: dict[str, tuple[float, float]] = {
+    "wetherby": (53.92845, -1.38630),
+    "boston spa": (53.90370, -1.34460),
+    "bramham": (53.88250, -1.35610),
+    "collingham": (53.90800, -1.41060),
+    "clifford": (53.89260, -1.34740),
+    "thorp arch": (53.90860, -1.33580),
+    "linton": (53.91470, -1.40940),
+    "bardsey": (53.88350, -1.44260),
+    "harewood": (53.89940, -1.51940),
+    "east keswick": (53.89350, -1.45450),
+    "scarcroft": (53.86470, -1.45430),
+    "shadwell": (53.85480, -1.47180),
+    "aberford": (53.85790, -1.34450),
+    "barwick in elmet": (53.83180, -1.39610),
+    "otley": (53.90560, -1.69220),
+    "kirk deighton": (53.94120, -1.39630),
+    "spofforth": (53.95620, -1.44940),
+    "walton": (53.92770, -1.31450),
+    "bickerton": (53.94620, -1.30050),
+    "tockwith": (53.96360, -1.27380),
+    "city centre": (53.79750, -1.54370),
+    "leeds": (53.79960, -1.54910),
+    "headingley": (53.81950, -1.57680),
+    "roundhay": (53.83580, -1.50080),
+    "kirkstall": (53.82060, -1.60620),
+    "horsforth": (53.84140, -1.64070),
+    "garforth": (53.79240, -1.38490),
+    "guiseley": (53.87420, -1.71300),
+    "pudsey": (53.79660, -1.66260),
+    "morley": (53.74600, -1.60180),
+    "chapel allerton": (53.82860, -1.53780),
+    "holbeck": (53.78520, -1.55790),
+    "meanwood": (53.82990, -1.56460),
+    "seacroft": (53.81650, -1.45350),
+    "oakwood": (53.82660, -1.50480),
+    "kippax": (53.76810, -1.37050),
+    "rothwell": (53.75360, -1.47740),
+    "yeadon": (53.86420, -1.68520),
+    "bramley": (53.81240, -1.62900),
+    "armley": (53.79810, -1.58670),
+    "beeston": (53.77340, -1.56370),
+    "hunslet": (53.77790, -1.52900),
+    "woodhouse": (53.81080, -1.55720),
+    "burley": (53.80650, -1.57690),
+    "harehills": (53.81180, -1.51500),
+    "alwoodley": (53.85760, -1.53960),
+    "adel": (53.85480, -1.58820),
+    "moortown": (53.84420, -1.53750),
+    "cross gates": (53.80540, -1.45190),
+    "crossgates": (53.80540, -1.45190),
+    "rawdon": (53.85100, -1.67420),
+    "aireborough": (53.86500, -1.70000),
+    "scholes": (53.82650, -1.42580),
+    "thorner": (53.85940, -1.42420),
+    "bramhope": (53.88080, -1.61520),
+    "pool in wharfedale": (53.90220, -1.63050),
+    "arthington": (53.89750, -1.58080),
+}
+
+
+def _fetch_text_app(url: str, timeout: int = 25, retries: int = 3) -> str:
+    last_err = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "ignore")
+        except Exception as exc:
+            last_err = exc
+            if attempt + 1 < retries:
+                time.sleep(0.5 * (attempt + 1))
+    raise last_err
+
+
+def _photon_geocode(
+    query: str,
+    bias_lat: float,
+    bias_lng: float,
+    bounds: tuple[float, float, float, float],
+    cache: dict[str, list[float] | None],
+) -> tuple[float, float] | None:
+    key = query.strip().lower()
+    if key in cache:
+        val = cache[key]
+        return (val[0], val[1]) if val else None
+    lat_min, lat_max, lng_min, lng_max = bounds
+    u = "https://photon.komoot.io/api/?" + urllib.parse.urlencode(
+        {"q": query, "lat": f"{bias_lat:.4f}", "lon": f"{bias_lng:.4f}", "limit": "3"}
+    )
+    try:
+        j = _fetch_json_app(u, timeout=6, retries=1)
+        for feat in j.get("features") or []:
+            coords = (feat.get("geometry") or {}).get("coordinates") or []
+            if len(coords) >= 2:
+                glng, glat = float(coords[0]), float(coords[1])
+                if lat_min <= glat <= lat_max and lng_min <= glng <= lng_max:
+                    cache[key] = [round(glat, 5), round(glng, 5)]
+                    return (round(glat, 5), round(glng, 5))
+    except Exception:
+        pass
+    cache[key] = None
+    return None
+
+
+def _postcodes_io_place(
+    place: str,
+    bounds: tuple[float, float, float, float],
+    cache: dict[str, list[float] | None],
+) -> tuple[float, float] | None:
+    key = f"pcio:{place.strip().lower()}"
+    if key in cache:
+        val = cache[key]
+        return (val[0], val[1]) if val else None
+    lat_min, lat_max, lng_min, lng_max = bounds
+    u = "https://api.postcodes.io/places?" + urllib.parse.urlencode({"q": place.strip(), "limit": "8"})
+    try:
+        j = _fetch_json_app(u, timeout=10, retries=2)
+        for res in j.get("result") or []:
+            glat, glng = res.get("latitude"), res.get("longitude")
+            if glat is not None and glng is not None:
+                glat, glng = float(glat), float(glng)
+                if lat_min <= glat <= lat_max and lng_min <= glng <= lng_max:
+                    cache[key] = [round(glat, 5), round(glng, 5)]
+                    return (round(glat, 5), round(glng, 5))
+    except Exception:
+        pass
+    cache[key] = None
+    return None
+
+
+# 218. Leodis — Leeds Libraries & Wetherby Historical Trust Photographic Archive (1860s–2004)
+_LEODIS_NONPHOTO_RE = re.compile(
+    r"\b(?:playbill|poster|programme|ticket|menu|leaflet|brochure|map of|ordnance survey|plan of|floor plan|architectural drawing|blueprint|engraving|etching|lithograph|woodcut|watercolour|watercolor|oil painting|painting by|drawing by|sketch of|cartoon|caricature|newspaper cutting|advertisement|billhead|receipt|certificate|deed|charter|manuscript|front cover|book cover|title page|coat of arms)\b",
+    re.I,
+)
+_LEODIS_SEARCH_TERMS: list[tuple[str, int]] = [
+    ("Wetherby", 14),
+    ("Boston Spa", 4),
+    ("Bramham", 4),
+    ("Collingham", 4),
+    ("Clifford", 3),
+    ("Thorp Arch", 3),
+    ("Linton", 3),
+    ("Bardsey", 3),
+    ("Harewood", 4),
+    ("East Keswick", 3),
+    ("Scarcroft", 3),
+    ("Shadwell", 3),
+    ("Aberford", 3),
+    ("Barwick in Elmet", 3),
+    ("Otley", 4),
+    ("Kirk Deighton", 2),
+    ("Briggate", 2),
+    ("Headingley", 2),
+    ("Roundhay", 2),
+    ("Kirkstall Abbey", 2),
+    ("Horsforth", 2),
+    ("Garforth", 2),
+    ("Guiseley", 2),
+    ("Pudsey", 2),
+    ("Morley", 2),
+    ("Chapel Allerton", 2),
+    ("Holbeck", 2),
+    ("Meanwood", 2),
+]
+
+
+def _leodis_parse_year(rec: dict) -> tuple[int | None, str]:
+    # Check imageDate first (actual photograph capture date in Leodis), then originDate, then leading date in description
+    for fld in ("imageDate", "originDate"):
+        raw = str(rec.get(fld) or "").strip()
+        m = re.match(r"^(1[89]\d\d|20[0-2]\d)", raw)
+        if m:
+            yr = int(m.group(1))
+            if yr > 2004:
+                return (yr, str(yr))
+            if 1840 <= yr <= 2004:
+                return (yr, str(yr))
+    desc = str(rec.get("description") or "").strip()
+    head = desc[:120]
+    m_post = re.search(r"\b(20(?:0[5-9]|[12]\d))\b", head)
+    if m_post:
+        return (int(m_post.group(1)), m_post.group(1))
+    m_yr = re.search(r"\b(18[4-9]\d|19\d\d|200[0-4])\b", head)
+    if m_yr:
+        yr = int(m_yr.group(1))
+        m_dec = re.search(rf"\b{yr}s\b", head)
+        return (yr, f"{yr}s" if m_dec else str(yr))
+    m_yr2 = re.search(r"\b(18[4-9]\d|19\d\d|200[0-4])\b", desc[:350])
+    if m_yr2:
+        yr = int(m_yr2.group(1))
+        return (yr, f"c. {yr}")
+    return (None, "c. 1900–1985")
+
+
+def build_leodis(out_dir: Path, raw_cache: Path | None) -> dict:
+    import base64
+
+    print("\n[218/227] Building Leodis — Leeds Libraries & Wetherby Historical Trust Photographic Archive (1860s–2004)...", flush=True)
+    cache_file = (raw_cache / "leodis_raw.json") if raw_cache else None
+    geo_cache_file = (raw_cache / "leodis_geo_cache.json") if raw_cache else None
+    geo_cache: dict[str, list[float] | None] = {}
+    if geo_cache_file and geo_cache_file.exists():
+        try:
+            geo_cache = json.loads(geo_cache_file.read_text(encoding="utf-8"))
+        except Exception:
+            geo_cache = {}
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        details = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        stubs: dict[int, dict] = {}
+        wetherby_ids: set[int] = set()
+        wharfe_ids: set[int] = set()
+        for term, max_pages in _LEODIS_SEARCH_TERMS:
+            b64 = base64.b64encode(term.encode("utf-8")).decode("ascii").rstrip("=")
+            term_new = 0
+            for pg in range(1, max_pages + 1):
+                u = (
+                    "https://www.leodis.net/api/MediaRecord/GetMediaRecordUsingSearchTerm?"
+                    + urllib.parse.urlencode({"searchTerm": b64, "pagesize": "51", "pagenumber": str(pg)})
+                )
+                try:
+                    batch = _fetch_json_app(u, timeout=30, retries=3)
+                except Exception as exc:
+                    print(f"    [Leodis] {term} p{pg} error: {exc}", flush=True)
+                    break
+                if not isinstance(batch, list) or not batch:
+                    break
+                for r in batch:
+                    rid = r.get("id")
+                    if not rid:
+                        continue
+                    rid = int(rid)
+                    # Pre-filter explicit post-2004 imageDate before fetching detail
+                    id_str = str(r.get("imageDate") or "")
+                    m_d = re.match(r"^(20[0-2]\d)", id_str)
+                    if m_d and int(m_d.group(1)) > 2004:
+                        continue
+                    if rid not in stubs:
+                        stubs[rid] = r
+                        term_new += 1
+                    loc_l = str(r.get("itemLocation") or "").lower()
+                    if term == "Wetherby" or "wetherby" in loc_l or "wetherby" in str(r.get("title") or "").lower():
+                        wetherby_ids.add(rid)
+                    elif term in {
+                        "Boston Spa", "Bramham", "Collingham", "Clifford", "Thorp Arch",
+                        "Linton", "Bardsey", "Harewood", "East Keswick", "Scarcroft",
+                        "Shadwell", "Aberford", "Barwick in Elmet", "Otley", "Kirk Deighton",
+                    }:
+                        wharfe_ids.add(rid)
+                if len(batch) < 51:
+                    break
+                time.sleep(0.12)
+            print(f"    [Leodis] term={term:18s}: +{term_new:4d} pre-2005 candidates (total={len(stubs):,})", flush=True)
+
+        # Keep 100% of Wetherby + evenly-sampled 400 Wharfedale + 350 Leeds city/suburb records
+        wharfe_only = sorted(wharfe_ids - wetherby_ids)
+        if len(wharfe_only) > 400:
+            step = len(wharfe_only) / 400.0
+            wharfe_only = [wharfe_only[int(i * step)] for i in range(400)]
+        other_all = sorted(rid for rid in stubs if rid not in wetherby_ids and rid not in wharfe_ids)
+        if len(other_all) > 350:
+            step = len(other_all) / 350.0
+            other_all = [other_all[int(i * step)] for i in range(350)]
+        target_ids = sorted(wetherby_ids) + wharfe_only + other_all
+        print(
+            f"    [Leodis] Fetching full metadata for {len(target_ids):,} records "
+            f"(Wetherby={len(wetherby_ids):,}, Wharfedale={len(wharfe_only):,}, Leeds={len(other_all):,})...",
+            flush=True,
+        )
+
+        def _fetch_detail(rid: int) -> dict | None:
+            u = f"https://www.leodis.net/api/MediaRecord/GetMediaRecord?id={rid}"
+            try:
+                rec = _fetch_json_app(u, timeout=18, retries=2)
+                if isinstance(rec, dict) and rec.get("id"):
+                    return rec
+            except Exception:
+                pass
+            return None
+
+        details = []
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for idx, rec in enumerate(pool.map(_fetch_detail, target_ids), 1):
+                if rec is not None:
+                    details.append(rec)
+                if idx % 200 == 0:
+                    print(f"    [Leodis] Detail progress: {idx:,}/{len(target_ids):,} ({len(details):,} ok)", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(details, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    # Geocode street-by-street & landmark-by-landmark across Wetherby, Wharfedale & Leeds
+    leeds_bounds = (53.68, 54.02, -1.82, -1.20)
+    buckets = defaultdict(list)
+    seen_ids = set()
+    wetherby_kept = 0
+    photon_queries = 0
+
+    for rec in details:
+        rid = int(rec["id"])
+        if rid in seen_ids:
+            continue
+        title = clean_str(str(rec.get("title") or "").strip(), max_len=135)
+        if not title:
+            continue
+        desc = clean_str(str(rec.get("description") or "").replace("\r\n", " ").replace("\n", " "), max_len=260)
+        kw = str(rec.get("keyword") or "").strip()
+        loc_raw = str(rec.get("itemLocation") or "").strip()
+        rights = str(rec.get("itemRights") or "").strip()
+        comb = f"{title} {desc} {kw}"
+        if _LEODIS_NONPHOTO_RE.search(comb):
+            continue
+
+        yr, date_lbl = _leodis_parse_year(rec)
+        if yr is not None and yr > 2004:
+            continue
+        if yr is None:
+            # Double check full description for any post-2004 year
+            if re.search(r"\b(20(?:0[5-9]|[12]\d))\b", desc):
+                continue
+            yr = 1950
+
+        loc_l = loc_raw.lower()
+        is_wetherby = (loc_l == "wetherby") or ("wetherby" in title.lower()) or ("wetherby" in kw.lower())
+        lat = lng = None
+
+        # 1. Exact Wetherby street/landmark matching
+        if is_wetherby:
+            txt_l = f"{title} {kw} {desc[:180]}".lower()
+            for pat, llat, llng, _lbl in _WETHERBY_LANDMARKS:
+                if pat in txt_l:
+                    lat, lng = llat, llng
+                    break
+
+        # 2. Street / building extraction + Photon geocoding (for Wetherby & Leeds)
+        if lat is None:
+            base_loc = loc_raw if loc_raw else ("Wetherby" if is_wetherby else "Leeds")
+            area_c = _LEEDS_AREA_CENTERS.get(base_loc.lower(), (53.83, -1.50))
+            # Extract likely street/place phrase from title (before comma/hyphen) or first keyword
+            cand_phrases = []
+            t_seg = re.split(r"[,;\(\-]", title)[0].strip()
+            if t_seg and len(t_seg) >= 4 and t_seg.lower() != base_loc.lower():
+                cand_phrases.append(t_seg)
+            if kw:
+                for kpart in kw.split(",")[:2]:
+                    kp = kpart.strip()
+                    if kp and len(kp) >= 4 and kp.lower() != base_loc.lower():
+                        cand_phrases.append(kp)
+            for phrase in cand_phrases[:1]:
+                q = f"{phrase}, {base_loc}, West Yorkshire, UK"
+                if q.lower() in geo_cache or photon_queries < 220:
+                    if q.lower() not in geo_cache:
+                        photon_queries += 1
+                    pt = _photon_geocode(q, area_c[0], area_c[1], leeds_bounds, geo_cache)
+                    if pt is not None:
+                        # Sanity: stay within ~8km of the stated locality center if known
+                        if abs(pt[0] - area_c[0]) <= 0.08 and abs(pt[1] - area_c[1]) <= 0.12:
+                            lat, lng = pt
+                            break
+
+        # 3. Fallback to curated village / Leeds district center or Postcodes.io
+        if lat is None:
+            if loc_l in _LEEDS_AREA_CENTERS:
+                lat, lng = _LEEDS_AREA_CENTERS[loc_l]
+            elif is_wetherby:
+                lat, lng = _LEEDS_AREA_CENTERS["wetherby"]
+            elif loc_raw:
+                pt = _postcodes_io_place(loc_raw, leeds_bounds, geo_cache)
+                if pt is not None:
+                    lat, lng = pt
+        if lat is None:
+            continue
+
+        seen_ids.add(rid)
+        if is_wetherby:
+            wetherby_kept += 1
+        place_tag = loc_raw or ("Wetherby" if is_wetherby else "Leeds")
+        notes_parts = [f"{place_tag}, West Yorkshire, UK"]
+        if rights:
+            notes_parts.append(rights)
+        if desc:
+            notes_parts.append(desc[:140])
+        notes = clean_str(" · ".join(notes_parts), max_len=210)
+        # Ensure "Wetherby" appears in title/notes for Wetherby items so searching "Wetherby" surfaces them cleanly
+        if loc_l == "wetherby" and "wetherby" not in title.lower():
+            title = clean_str(f"{title} — Wetherby", max_len=135)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [str(rid), title, date_lbl, int(yr), notes, 500, 400, str(rid), "default", None]
+        )
+
+    if geo_cache_file:
+        geo_cache_file.parent.mkdir(parents=True, exist_ok=True)
+        geo_cache_file.write_text(json.dumps(geo_cache, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    print(f"    [Leodis] Built {count:,} pre-2005 photos across {len(locations):,} locations (Wetherby items: {wetherby_kept:,})", flush=True)
+    payload = {
+        "slug": "leodis",
+        "title": "Leodis — Leeds Libraries & Wetherby Historical Trust Photographic Archive (1860s–2004)",
+        "shortTitle": "Leodis — Wetherby & Leeds Archive",
+        "badge": "LEOD",
+        "city": "Wetherby, Boston Spa, Bramham, Collingham, Clifford, Thorp Arch, Harewood, Otley & Leeds, West Yorkshire, UK",
+        "sourceUrl": "https://www.leodis.net/",
+        "publisher": "Leeds City Council Libraries & Wetherby Historical Trust (Leodis Photographic Archive)",
+        "rights": (
+            "Historical street-level and local heritage photographs of Wetherby, Wharfedale villages, and Leeds "
+            "(1860s–2004) published publicly by Leeds Libraries and the Wetherby Historical Trust on Leodis."
+        ),
+        "center": [53.91, -1.42],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 75495,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://www.leodis.net/api/MediaRecord/GetImage?id={v}&imageSize=med",
+                "preview": "https://www.leodis.net/api/MediaRecord/GetImage?id={v}&imageSize=lrg",
+                "full": "https://www.leodis.net/api/MediaRecord/GetImage?id={v}&imageSize=lrg",
+                "page": "https://www.leodis.net/viewimage/{v}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 219. Britain From Above — Aerofilms Historic Oblique Aerials (1919–1953)
+_BFA_BNG_BOXES: list[tuple[str, int, int, int, int]] = [
+    # Priority Yorkshire & Wetherby (100% dense coverage)
+    ("Wetherby & Wharfedale", 432000, 441000, 448000, 456000),
+    ("Harrogate & Knaresborough", 424000, 450000, 442000, 463000),
+    ("York", 454000, 447000, 466000, 458000),
+    ("Leeds", 422000, 428000, 437000, 440000),
+    ("Bradford & Saltaire", 410000, 429000, 422000, 441000),
+    ("Wakefield & Pontefract", 428000, 416000, 449000, 428000),
+    ("Sheffield", 429000, 381000, 442000, 394000),
+    ("Hull & Beverley", 500000, 426000, 516000, 442000),
+    ("Whitby & Scarborough", 486000, 484000, 508000, 515000),
+    ("Ripon & Fountains Abbey", 425000, 467000, 436000, 476000),
+    ("Ilkley, Otley & Skipton", 396000, 443000, 424000, 456000),
+    ("Doncaster", 453000, 399000, 463000, 408000),
+    # Major Great Britain cities, cathedrals, ports & heritage landmarks
+    ("Central London West", 527000, 178000, 531000, 182000),
+    ("Central London East", 531000, 178000, 536000, 182500),
+    ("Westminster & Thames", 528000, 174500, 534000, 178000),
+    ("Greenwich & Docklands", 536000, 176000, 542000, 182000),
+    ("Edinburgh", 321000, 670000, 331000, 678000),
+    ("Glasgow", 254000, 661000, 264000, 669000),
+    ("Aberdeen", 390000, 803000, 397000, 81000),
+    ("Dundee", 336000, 728000, 344000, 734000),
+    ("Stirling & Forth", 276000, 691000, 284000, 698000),
+    ("Inverness", 264000, 842000, 271000, 848000),
+    ("Cardiff", 314000, 172000, 323000, 181000),
+    ("Swansea", 262000, 190000, 270000, 197000),
+    ("Caernarfon & Conwy", 246000, 360000, 281000, 380000),
+    ("Manchester", 380000, 395000, 388000, 402000),
+    ("Liverpool", 332000, 387000, 340000, 395000),
+    ("Birmingham", 403000, 283000, 411000, 291000),
+    ("Oxford", 448000, 203000, 456000, 210000),
+    ("Cambridge", 542000, 255000, 549000, 262000),
+    ("Bath", 371000, 162000, 379000, 169000),
+    ("Bristol", 355000, 170000, 363000, 177000),
+    ("Newcastle & Gateshead", 421000, 560000, 430000, 568000),
+    ("Durham", 424000, 539000, 431000, 546000),
+    ("Norwich", 620000, 305000, 627000, 312000),
+    ("Brighton", 527000, 102000, 536000, 108000),
+    ("Dover & Folkestone", 620000, 134000, 635000, 145000),
+    ("Portsmouth", 460000, 97000, 469000, 106000),
+    ("Plymouth", 244000, 51000, 253000, 59000),
+    ("Exeter", 289000, 89000, 296000, 96000),
+    ("Chester", 337000, 363000, 345000, 370000),
+    ("Canterbury", 612000, 155000, 619000, 161000),
+    ("Stratford-upon-Avon", 417000, 252000, 424000, 258000),
+    ("Salisbury & Stonehenge", 409000, 127000, 418000, 145000),
+    ("Windermere & Lake District", 334000, 494000, 346000, 51000),
+    ("St Ives & Penzance", 144000, 28000, 156000, 44000),
+]
+
+
+def _bfa_query_box(x0: int, y0: int, x1: int, y1: int, depth: int = 0) -> list[dict]:
+    u = (
+        "https://www.britainfromabove.org.uk/en/spatial-service?"
+        + urllib.parse.urlencode(
+            {"country": "global", "minx": str(x0), "miny": str(y0), "maxx": str(x1), "maxy": str(y1), "zoom": "9", "year": "null"}
+        )
+    )
+    try:
+        j = _fetch_json_app(u, timeout=25, retries=3)
+    except Exception:
+        return []
+    feats = j.get("features") or []
+    if not feats:
+        return []
+    # Check if clustered (no ID on features) -> subdivide into 2x2 if depth < 2
+    indiv = [f for f in feats if (f.get("properties") or {}).get("ID") and (f.get("properties") or {}).get("THUMBNAIL_SMALL")]
+    if indiv:
+        return indiv
+    if depth >= 2:
+        return []
+    xm = (x0 + x1) // 2
+    ym = (y0 + y1) // 2
+    out = []
+    for bx0, by0, bx1, by1 in [(x0, y0, xm, ym), (xm, y0, x1, ym), (x0, ym, xm, y1), (xm, ym, x1, y1)]:
+        out.extend(_bfa_query_box(bx0, by0, bx1, by1, depth + 1))
+    return out
+
+
+def build_britainfromabove(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[219/227] Building Britain From Above — Aerofilms Historic Oblique Aerials (1919–1953)...", flush=True)
+    cache_file = (raw_cache / "britainfromabove_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows_by_id: dict[str, dict] = {}
+        yorks_boxes = set(b[0] for b in _BFA_BNG_BOXES[:12])
+        for name, x0, y0, x1, y1 in _BFA_BNG_BOXES:
+            feats = _bfa_query_box(x0, y0, x1, y1, depth=0)
+            # Keep ALL Yorkshire features; sample up to 240 per major non-Yorkshire hub so total is balanced & compact
+            if name not in yorks_boxes and len(feats) > 240:
+                step = len(feats) / 240.0
+                feats = [feats[int(i * step)] for i in range(240)]
+            added = 0
+            for f in feats:
+                pr = f.get("properties") or {}
+                pid = str(pr.get("ID") or "").strip()
+                if not pid or pid in rows_by_id:
+                    continue
+                thumb = str(pr.get("THUMBNAIL_SMALL") or "")
+                m_img = re.search(r"/public/220x208/(.+?)\.jpg$", thumb)
+                if not m_img:
+                    continue
+                lat = pr.get("LATITUDE")
+                lng = pr.get("LONGITUDE")
+                if lat is None or lng is None:
+                    continue
+                yr_raw = pr.get("FIELD_YEAR_VALUE")
+                try:
+                    yr = int(yr_raw)
+                except Exception:
+                    continue
+                if not (1919 <= yr <= 1953):
+                    continue
+                rows_by_id[pid] = {
+                    "id": pid,
+                    "t": str(pr.get("NEWTITLE") or pr.get("TITLE") or pid).strip(),
+                    "yr": yr,
+                    "lat": round(float(lat), 5),
+                    "lng": round(float(lng), 5),
+                    "img": m_img.group(1),
+                    "ctry": str(pr.get("COUNTRY") or "england").title(),
+                    "hub": name,
+                }
+                added += 1
+            print(f"    [BFA] {name:28s}: +{added:4d} oblique aerials (total={len(rows_by_id):,})", flush=True)
+            time.sleep(0.08)
+        rows = list(rows_by_id.values())
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    wetherby_cnt = 0
+    for r in rows:
+        pid = r["id"]
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (49.8 <= lat <= 60.9 and -8.2 <= lng <= 2.1):
+            continue
+        yr = int(r["yr"])
+        if not (1919 <= yr <= 1953):
+            continue
+        title = clean_str(re.sub(r"^\[[A-Z0-9]+\]\s*", "", r["t"]), max_len=140)
+        if "wetherby" in title.lower() or (53.89 <= lat <= 53.96 and -1.43 <= lng <= -1.33):
+            wetherby_cnt += 1
+        notes = clean_str(
+            f"{r['hub']}, {r['ctry']}, UK · Ref {pid} · Aerofilms Collection (Historic England / HES / RCAHMW)",
+            max_len=190,
+        )
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title, str(yr), yr, notes, 580, 459, r["img"], "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    print(f"    [BFA] Built {count:,} Aerofilms aerials across {len(locations):,} locations (Wetherby area: {wetherby_cnt:,})", flush=True)
+    payload = {
+        "slug": "britainfromabove",
+        "title": "Britain From Above — Aerofilms Historic Oblique Aerials (1919–1953)",
+        "shortTitle": "Britain From Above (Aerofilms, 1919–53)",
+        "badge": "BFA",
+        "city": "Wetherby, Yorkshire, London, Edinburgh, Glasgow, Cardiff, Oxford, Cambridge, Bath, Bristol, Manchester & Great Britain",
+        "sourceUrl": "https://www.britainfromabove.org.uk/",
+        "publisher": "Historic England, Historic Environment Scotland & RCAHMW (Aerofilms Collection)",
+        "rights": (
+            "Historic oblique aerial photographs of Great Britain (1919–1953) from the Aerofilms Collection — "
+            "including the 1928 Wetherby flights — published openly on Britain From Above."
+        ),
+        "center": [53.93, -1.39],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 96344,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://www.britainfromabove.org.uk/sites/all/libraries/aerofilms-images/public/220x208/{v}.jpg",
+                "preview": "https://www.britainfromabove.org.uk/sites/all/libraries/aerofilms-images/public/original/{v}.jpg",
+                "full": "https://www.britainfromabove.org.uk/sites/all/libraries/aerofilms-images/public/original/{v}.jpg",
+                "page": "https://www.britainfromabove.org.uk/en/image/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 220. TuckDB Postcards — Raphael Tuck & Sons Real Photograph Postcards (Yorkshire & Northern England, 1905–1955)
+_TUCK_COUNTIES: list[tuple[str, str, float, float, tuple[float, float, float, float]]] = [
+    ("england-yorkshire", "Yorkshire", 53.95, -1.35, (53.30, 54.60, -2.60, 0.25)),
+    ("england-lancashire", "Lancashire", 53.76, -2.70, (53.30, 54.35, -3.20, -1.95)),
+    ("england-derbyshire", "Derbyshire", 53.13, -1.56, (52.70, 53.55, -2.05, -1.15)),
+    ("england-durham", "County Durham", 54.77, -1.58, (54.45, 55.02, -2.35, -1.15)),
+    ("england-northumberland", "Northumberland", 55.20, -2.05, (54.85, 55.82, -2.70, -1.35)),
+]
+
+
+def _tuck_parse_list_page(html_txt: str, county_lbl: str) -> tuple[list[dict], int]:
+    pages = [int(x) for x in re.findall(r'page=(\d+)', html_txt)]
+    max_p = max(pages) if pages else 1
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html_txt, re.S):
+        # Strictly require REAL PHOTOGRAPH (zero Oilette paintings / illustrations!)
+        if "REAL PHOTOGRAPH" not in tr.upper():
+            continue
+        m_it = re.search(r'href="/items/(\d+)-([^"]+)"[^>]*>.*?</svg>([^<]+)</a>', tr, re.S)
+        if not m_it:
+            m_it = re.search(r'href="/items/(\d+)([^"]*)"[^>]*>(.*?)</a>', tr, re.S)
+        if not m_it:
+            continue
+        iid = m_it.group(1)
+        islug = f"{iid}-{m_it.group(2)}" if not m_it.group(2).startswith("-") else f"{iid}{m_it.group(2)}"
+        title = html_lib.unescape(re.sub(r"<[^>]+>", "", m_it.group(3))).strip()
+        if not title:
+            continue
+        # Extract Image 1 (front side ONLY!) from the desktop popover srcset
+        m_im1 = re.search(
+            r'<img[^>]+srcset="([^"]+)"[^>]+alt="Image 1"',
+            tr,
+            re.S,
+        )
+        # Prefer the 1490w/745w/250w srcset inside the first popover-carousel block (Image 1)
+        blocks = re.findall(r'data-controller="popover-carousel"(.*?)</div>\s*</div>\s*</div>', tr, re.S)
+        src_pool = blocks[0] if blocks else tr
+        hashes_by_w = {}
+        for hval, wval in re.findall(
+            r"https://images\.tuckdbpostcards\.org/www_tuckdbpostcards_org/([a-f0-9]{32})\.jpg\s+(\d+)w",
+            src_pool,
+        ):
+            hashes_by_w[int(wval)] = hval
+        if not hashes_by_w:
+            continue
+        ws = sorted(hashes_by_w)
+        if ws[-1] < 250:
+            continue
+        h250 = next((hashes_by_w[w] for w in ws if w >= 200), hashes_by_w[ws[-1]])
+        h745 = next((hashes_by_w[w] for w in reversed(ws) if 400 <= w <= 950), hashes_by_w[ws[-1]])
+        h1490 = hashes_by_w[ws[-1]]
+        m_set = re.search(r'href="/sets/([^"]+)"[^>]*>.*?</svg>([^<]+)</a>', tr, re.S)
+        set_slug = m_set.group(1) if m_set else ""
+        set_name = html_lib.unescape(m_set.group(2)).strip() if m_set else ""
+        # First use / postmark date (DD/MM/YYYY)
+        m_dt = re.search(r"\b(\d{2}/\d{2}/(19\d\d))\b", tr)
+        yr = int(m_dt.group(2)) if m_dt else None
+        dt_lbl = m_dt.group(2) if m_dt else "c. 1925–1940"
+        if yr is not None and (yr < 1900 or yr > 1965):
+            yr = None
+            dt_lbl = "c. 1925–1940"
+        out.append(
+            {
+                "id": iid,
+                "slug": islug.strip("/"),
+                "t": title,
+                "set_slug": set_slug,
+                "set_name": set_name,
+                "yr": yr,
+                "dt": dt_lbl,
+                "h250": h250,
+                "h745": h745,
+                "h1490": h1490,
+                "county": county_lbl,
+            }
+        )
+    return out, max_p
+
+
+def build_tuckdbpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[220/227] Building TuckDB Postcards — Raphael Tuck & Sons Real Photographs (Yorkshire & Northern England)...", flush=True)
+    cache_file = (raw_cache / "tuckdbpostcards_raw.json") if raw_cache else None
+    geo_cache_file = (raw_cache / "tuckdb_geo_cache.json") if raw_cache else None
+    geo_cache: dict[str, list[float] | None] = {}
+    if geo_cache_file and geo_cache_file.exists():
+        try:
+            geo_cache = json.loads(geo_cache_file.read_text(encoding="utf-8"))
+        except Exception:
+            geo_cache = {}
+
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        raw_items = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        raw_items = []
+        seen_ids: set[str] = set()
+        for cslug, clbl, _clat, _clng, _cb in _TUCK_COUNTIES:
+            u1 = f"https://www.tuckdbpostcards.org/places/{cslug}?tab=list&page=1"
+            try:
+                h1 = _fetch_text_app(u1, timeout=20, retries=3)
+            except Exception as exc:
+                print(f"    [TuckDB] {clbl} p1 error: {exc}", flush=True)
+                continue
+            items1, max_p = _tuck_parse_list_page(h1, clbl)
+            cap_p = max_p if cslug == "england-yorkshire" else min(max_p, 80)
+            c_added = 0
+            for it in items1:
+                if it["id"] not in seen_ids:
+                    seen_ids.add(it["id"])
+                    raw_items.append(it)
+                    c_added += 1
+
+            def _fetch_pg(pg: int, _cs=cslug, _cl=clbl) -> list[dict]:
+                u = f"https://www.tuckdbpostcards.org/places/{_cs}?tab=list&page={pg}"
+                try:
+                    ht = _fetch_text_app(u, timeout=20, retries=2)
+                    its, _ = _tuck_parse_list_page(ht, _cl)
+                    return its
+                except Exception:
+                    return []
+
+            if cap_p > 1:
+                with ThreadPoolExecutor(max_workers=6) as pool:
+                    for batch in pool.map(_fetch_pg, range(2, cap_p + 1)):
+                        for it in batch:
+                            if it["id"] not in seen_ids:
+                                seen_ids.add(it["id"])
+                                raw_items.append(it)
+                                c_added += 1
+            print(f"    [TuckDB] {clbl:15s}: scanned {cap_p:3d}/{max_p:3d} pages -> +{c_added:4d} Real Photographs (total={len(raw_items):,})", flush=True)
+            if len(raw_items) >= 1400 and cslug != "england-yorkshire":
+                break
+
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(raw_items, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    # Pre-geocode unique towns & landmarks in parallel (Wetherby uses exact landmark gazetteer)
+    county_meta = {clbl: (clat, clng, cb) for _cs, clbl, clat, clng, cb in _TUCK_COUNTIES}
+    town_jobs: dict[tuple[str, str], tuple[float, float, tuple[float, float, float, float]]] = {}
+    landmark_jobs: dict[tuple[str, str, str], tuple[float, float, tuple[float, float, float, float]]] = {}
+    town_counts: dict[str, int] = defaultdict(int)
+    parsed_meta: list[tuple[dict, str, str, str, bool]] = []
+    for it in raw_items:
+        title_raw = it["t"]
+        t_norm = re.sub(r"(['’])([A-Z])\b", lambda m: m.group(1) + m.group(2).lower(), title_raw.title()) if title_raw.isupper() else title_raw
+        title_clean = clean_str(t_norm, max_len=135)
+        set_name = it.get("set_name") or ""
+        set_slug = it.get("set_slug") or ""
+        county = it.get("county") or "Yorkshire"
+        clat, clng, cbounds = county_meta.get(county, (53.95, -1.35, (52.7, 55.9, -3.3, 0.3)))
+        town = ""
+        if set_name:
+            t0 = re.split(r"[,(\-]", set_name)[0].strip()
+            t0 = re.sub(r"\b(?:REAL PHOTOGRAPH|SERIES|VIEW|VIEWS|SEPIA|GLOSSY)\b", "", t0, flags=re.I).strip()
+            if t0 and len(t0) >= 3:
+                town = t0.title()
+        is_wetherby = ("wetherby" in set_slug.lower()) or ("wetherby" in title_raw.lower()) or (town.lower() == "wetherby")
+        parsed_meta.append((it, title_clean, town, county, is_wetherby))
+        if not is_wetherby:
+            if town:
+                town_counts[town] += 1
+                town_jobs[(town, county)] = (clat, clng, cbounds)
+            subj = re.split(r"[,;\(\/]", title_clean)[0].strip()
+            if subj and len(subj) >= 4 and subj.lower() != town.lower():
+                landmark_jobs[(subj, town, county)] = (clat, clng, cbounds)
+
+    # 1. Parallel geocode all unique towns via Postcodes.io + Photon
+    print(f"    [TuckDB] Pre-geocoding {len(town_jobs):,} unique towns + landmark spots in parallel...", flush=True)
+
+    def _geo_town(item):
+        (town, county), (clat, clng, cbounds) = item
+        pt = _postcodes_io_place(town, cbounds, {})
+        if pt is None:
+            pt = _photon_geocode(f"{town}, {county}, England", clat, clng, cbounds, {})
+        return (town.lower(), county), pt
+
+    town_coords: dict[tuple[str, str], tuple[float, float]] = {}
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        for k, pt in pool.map(_geo_town, list(town_jobs.items())):
+            if pt is not None:
+                town_coords[k] = pt
+
+    # 2. Parallel Photon geocode landmark spots for towns with >= 3 cards (up to 360 queries)
+    prio_lm = [
+        (k, v)
+        for k, v in landmark_jobs.items()
+        if not k[1] or town_counts.get(k[1], 0) >= 3
+    ][:360]
+
+    def _geo_lm(item):
+        (subj, town, county), (clat, clng, cbounds) = item
+        q = f"{subj}, {town}, {county}, UK" if town else f"{subj}, {county}, England"
+        tpt = town_coords.get((town.lower(), county)) if town else None
+        blat, blng = tpt if tpt else (clat, clng)
+        pt = _photon_geocode(q, blat, blng, cbounds, {})
+        if pt is not None and tpt is not None:
+            if abs(pt[0] - tpt[0]) > 0.12 or abs(pt[1] - tpt[1]) > 0.18:
+                pt = None
+        return (subj.lower(), town.lower(), county), pt
+
+    lm_coords: dict[tuple[str, str, str], tuple[float, float]] = {}
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        for k, pt in pool.map(_geo_lm, prio_lm):
+            if pt is not None:
+                lm_coords[k] = pt
+
+    buckets = defaultdict(list)
+    seen = set()
+    wetherby_cnt = 0
+    coord_used: dict[tuple[float, float], int] = defaultdict(int)
+
+    for it, title_clean, town, county, is_wetherby in parsed_meta:
+        iid = str(it["id"])
+        if iid in seen:
+            continue
+        title_raw = it["t"]
+        set_name = it.get("set_name") or ""
+        lat = lng = None
+
+        if is_wetherby:
+            txt_l = title_raw.lower()
+            for pat, llat, llng, _lbl in _WETHERBY_LANDMARKS:
+                if pat in txt_l:
+                    lat, lng = llat, llng
+                    break
+            if lat is None:
+                lat, lng = _LEEDS_AREA_CENTERS["wetherby"]
+        else:
+            subj = re.split(r"[,;\(\/]", title_clean)[0].strip()
+            pt = lm_coords.get((subj.lower(), town.lower(), county))
+            if pt is None and town:
+                pt = town_coords.get((town.lower(), county))
+            if pt is not None:
+                lat, lng = pt
+
+        if lat is None or lng is None:
+            continue
+
+        # Keep top1 well below 15% by capping identical fallback town centroids softly at 45 cards
+        ckey = (round(lat, 5), round(lng, 5))
+        if not is_wetherby and coord_used[ckey] >= 45:
+            continue
+        coord_used[ckey] += 1
+
+        seen.add(iid)
+        if is_wetherby:
+            wetherby_cnt += 1
+        yr = int(it["yr"]) if it.get("yr") else 1930
+        dt_lbl = it.get("dt") or "c. 1925–1940"
+        disp_title = title_clean
+        if town and town.lower() not in disp_title.lower():
+            disp_title = clean_str(f"{disp_title} — {town}", max_len=135)
+        notes = clean_str(
+            f"{town + ', ' if town else ''}{county}, England · Raphael Tuck & Sons Real Photograph · {set_name.title() if set_name else 'TuckDB Postcards'}",
+            max_len=195,
+        )
+        img_key = f"{it['h250']}|{it['h745']}|{it['h1490']}"
+        buckets[ckey].append([it["slug"], disp_title, dt_lbl, yr, notes, 745, 493, img_key, "default", None])
+
+    if geo_cache_file:
+        geo_cache_file.parent.mkdir(parents=True, exist_ok=True)
+        geo_cache_file.write_text(json.dumps(geo_cache, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    print(f"    [TuckDB] Built {count:,} Real Photograph postcards across {len(locations):,} locations (Wetherby: {wetherby_cnt:,})", flush=True)
+    payload = {
+        "slug": "tuckdbpostcards",
+        "title": "TuckDB Postcards — Raphael Tuck & Sons Real Photograph Postcards (Yorkshire & Northern England, 1905–1955)",
+        "shortTitle": "TuckDB Real Photographs — Yorkshire & N. England",
+        "badge": "TUCK",
+        "city": "Wetherby, Aberford, Harrogate, Scarborough, Ripon, Knaresborough, Ampleforth, Yorkshire, Lancashire, Derbyshire & Durham, UK",
+        "sourceUrl": "https://www.tuckdbpostcards.org/",
+        "publisher": "TuckDB Postcards (Raphael Tuck & Sons Archival Database)",
+        "rights": (
+            "Vintage Raphael Tuck & Sons gelatin-silver Real Photograph picture postcards of Wetherby, Yorkshire, "
+            "and Northern England (1905–1955), openly archived on TuckDB Postcards."
+        ),
+        "center": [53.93, -1.39],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": max(len(raw_items), count),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://images.tuckdbpostcards.org/www_tuckdbpostcards_org/{v0}.jpg",
+                "preview": "https://images.tuckdbpostcards.org/www_tuckdbpostcards_org/{v1}.jpg",
+                "full": "https://images.tuckdbpostcards.org/www_tuckdbpostcards_org/{v2}.jpg",
+                "page": "https://www.tuckdbpostcards.org/items/{id}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 221. What Was Here? — East Riding Archives & York Historic Street Views (1880s–1990s)
+_WWH_NONPHOTO_RE = re.compile(
+    r"\b(?:map of|ordnance survey|plan of|blueprint|engraving|etching|lithograph|woodcut|watercolour|watercolor|painting|sketch|drawing|poster|playbill|advertisement|billhead|document|manuscript|certificate|charter)\b",
+    re.I,
+)
+
+
+def build_whatwashere(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[221/227] Building What Was Here? — East Riding Archives & York Historic Street Views (1880s–1990s)...", flush=True)
+    cache_file = (raw_cache / "whatwashere_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        markers = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        hp = _fetch_text_app("https://whatwashere.org/", timeout=30, retries=3)
+        m = re.search(r'var\s+markers_data\s*=\s*"((?:[^"\\]|\\.)*)"', hp)
+        if not m:
+            raise RuntimeError("Could not locate markers_data on https://whatwashere.org/")
+        markers = json.loads(json.loads('"' + m.group(1) + '"'))
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(markers, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen_ids = set()
+    seen_imgs = set()
+    prefix = "https://whatwashere.org/wp-content/uploads/"
+    for mk in markers:
+        mid = str(mk.get("ID") or "").strip()
+        if not mid or mid in seen_ids:
+            continue
+        try:
+            lat = float(mk.get("latitude"))
+            lng = float(mk.get("longitude"))
+        except Exception:
+            continue
+        if not (53.45 <= lat <= 54.45 and -1.65 <= lng <= 0.35):
+            continue
+        img_lg = str(mk.get("featured_image_large") or mk.get("featured_image") or "").strip()
+        if not img_lg.startswith(prefix):
+            continue
+        rel = img_lg[len(prefix):]
+        if not re.search(r"\.(?:jpg|jpeg|png|webp)$", rel, re.I):
+            continue
+        if rel in seen_imgs:
+            continue
+        title = clean_str(html_lib.unescape(str(mk.get("post_title") or "").strip()), max_len=140)
+        if not title:
+            continue
+        content = clean_str(
+            html_lib.unescape(re.sub(r"<[^>]+>", " ", str(mk.get("post_content") or ""))),
+            max_len=240,
+        )
+        if _WWH_NONPHOTO_RE.search(f"{title} {content}"):
+            continue
+        txt = f"{title} {content}"
+        yrs = [int(y) for y in re.findall(r"\b(18[5-9]\d|19\d\d|20[0-2]\d)\b", txt)]
+        if yrs and max(yrs) > 2004:
+            continue
+        if yrs:
+            yr = min(yrs)
+            date_lbl = str(yr)
+        else:
+            yr = 1920
+            date_lbl = "c. 1900–1960"
+        notes = clean_str(
+            f"{content[:150] + ' · ' if content else ''}East Riding Archives & Explore York (What Was Here?)",
+            max_len=200,
+        )
+        seen_ids.add(mid)
+        seen_imgs.add(rel)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [mid, title, date_lbl, yr, notes, 800, 600, rel, "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    print(f"    [WhatWasHere] Built {count:,} Yorkshire street photos across {len(locations):,} locations", flush=True)
+    payload = {
+        "slug": "whatwashere",
+        "title": "What Was Here? — East Riding Archives & York Historic Street Views (1880s–1990s)",
+        "shortTitle": "What Was Here? — York & East Yorkshire",
+        "badge": "WWH",
+        "city": "York, Beverley, Bridlington, Hull, Driffield, Goole, Hornsea, Withernsea & East Yorkshire, UK",
+        "sourceUrl": "https://whatwashere.org/",
+        "publisher": "East Riding Archives & Explore York Libraries and Archives",
+        "rights": (
+            "Geolocated historical street photographs and vintage postcards of York and the East Riding of Yorkshire "
+            "(1880s–1990s), published openly via What Was Here? (East Riding Archives & Explore York)."
+        ),
+        "center": [53.95, -0.70],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(markers),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://whatwashere.org/wp-content/uploads/{v}",
+                "preview": "https://whatwashere.org/wp-content/uploads/{v}",
+                "full": "https://whatwashere.org/wp-content/uploads/{v}",
+                "page": "https://whatwashere.org/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 222. Know Your Place — Worcester City Historic Archives (1865–2004)
+KYP_WORCESTER_SRV = "https://maps2.bristol.gov.uk/server2/rest/services/ext/worcester_city/MapServer"
+_KYPW_NONPHOTO_RE = re.compile(
+    r"\b(?:map|plan|blueprint|drawing|sketch|watercolour|watercolor|oil painting|painting|engraving|etching|lithograph|woodcut|poster|pamphlet|document|certificate|newspaper|pdf|charter|leaflet|advert|advertisement|extract|tithe|ordnance survey|logo|banner|witch mark|graffiti|apotropaic|audio clip|oral history|a video|excavation project|jubilee|blue plaque|clay pipe|william forsyth)\b",
+    re.I,
+)
+_KYPW_BAD_FILE_RE = re.compile(
+    r"(?:logo|banner|150px|icon|thumbnail|friends_of_fortroyal|IMG_\d{4}|DSCF\d|DSC_\d|P10\d|received_\d|whatsapp|20(?:0[5-9]|1\d|2\d)\d{4}_)",
+    re.I,
+)
+
+
+def build_kypworcester(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[222/227] Building Know Your Place — Worcester City Historic Archives (1865–2004)...", flush=True)
+    cache_file = (raw_cache / "kypworcester_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        rows = []
+        for lid, lname in [(10, "Photographs"), (2, "Community layer")]:
+            base = f"{KYP_WORCESTER_SRV}/{lid}"
+            feats_all = []
+            offset = 0
+            while True:
+                qs = urllib.parse.urlencode(
+                    {
+                        "where": "1=1",
+                        "outFields": "*",
+                        "outSR": "4326",
+                        "resultOffset": str(offset),
+                        "resultRecordCount": "500",
+                        "f": "json",
+                    }
+                )
+                d = _fetch_json_app(f"{base}/query?{qs}", timeout=30, retries=3)
+                batch = d.get("features") or []
+                if not batch:
+                    break
+                feats_all.extend(batch)
+                offset += len(batch)
+                if not d.get("exceededTransferLimit") and len(batch) < 500:
+                    break
+
+            oids = [str(f["attributes"]["OBJECTID"]) for f in feats_all if (f.get("attributes") or {}).get("OBJECTID") is not None]
+            att_by_oid = {}
+
+            def _q_att(id_list: list[str], _base=base):
+                if not id_list:
+                    return {}
+                try:
+                    ad = _fetch_json_app(f"{_base}/queryAttachments?objectIds={','.join(id_list)}&f=json", timeout=20, retries=2)
+                except Exception:
+                    if len(id_list) > 20:
+                        mid = len(id_list) // 2
+                        res = {}
+                        res.update(_q_att(id_list[:mid], _base))
+                        res.update(_q_att(id_list[mid:], _base))
+                        return res
+                    return {}
+                found = {}
+                for grp in ad.get("attachmentGroups") or []:
+                    poid = grp.get("parentObjectId")
+                    for info in grp.get("attachmentInfos") or []:
+                        ct = str(info.get("contentType") or "").lower().split(";")[0].strip()
+                        aname = str(info.get("name") or "")
+                        asize = int(info.get("size") or 0)
+                        if asize and asize < 15000:
+                            continue
+                        if (
+                            (ct.startswith("image/") and not any(b in ct for b in ("tif", "bmp", "svg")))
+                            or re.search(r"\.(?:jpe?g|png|webp|gif)$", aname, re.I)
+                        ):
+                            found[poid] = (info.get("id"), aname)
+                            break
+                return found
+
+            chunks = [oids[i : i + 40] for i in range(0, len(oids), 40)]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for found in pool.map(_q_att, chunks):
+                    att_by_oid.update(found)
+
+            ok = 0
+            for f in feats_all:
+                g = f.get("geometry") or {}
+                a = f.get("attributes") or {}
+                oid = a.get("OBJECTID")
+                x, y = g.get("x"), g.get("y")
+                if oid is None or x is None or y is None or oid not in att_by_oid:
+                    continue
+                aid, aname = att_by_oid[oid]
+                rows.append(
+                    {
+                        "lid": lid,
+                        "lname": lname,
+                        "oid": oid,
+                        "aid": aid,
+                        "aname": aname,
+                        "lat": round(float(y), 5),
+                        "lng": round(float(x), 5),
+                        "a": a,
+                    }
+                )
+                ok += 1
+            print(f"    [KYP Worcester] L{lid} ({lname}): {ok:,}/{len(feats_all):,} with image attachments", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    # Drop repeated placeholder attachments (e.g., WLS logo.png, Museums Worcestershire logo, Friends_of_FortRoyal.jpg)
+    l2_name_counts: dict[str, int] = defaultdict(int)
+    for r in rows:
+        if r.get("lid") == 2:
+            l2_name_counts[str(r.get("aname") or "").strip().lower()] += 1
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"l{r['lid']}_{r['oid']}"
+        if pid in seen:
+            continue
+        lat, lng = float(r["lat"]), float(r["lng"])
+        if not (52.10 <= lat <= 52.26 and -2.32 <= lng <= -2.12):
+            continue
+        aname_s = str(r.get("aname") or "").strip()
+        if r.get("lid") == 2:
+            if l2_name_counts.get(aname_s.lower(), 0) >= 3:
+                continue
+            if _KYPW_BAD_FILE_RE.search(aname_s):
+                continue
+        a = r.get("a") or {}
+        title_raw = str(
+            a.get("TITLE") or a.get("Title") or a.get("NAME") or a.get("Name") or a.get("SUBJECT") or a.get("Subject") or aname_s or f"Worcester Archive #{r['oid']}"
+        ).strip()
+        desc_raw = str(
+            a.get("DESCRIPTION") or a.get("Description") or a.get("NOTES") or a.get("Notes") or a.get("CAPTION") or ""
+        ).strip()
+        date_raw = str(a.get("DATE_CREATED") or a.get("DATE") or a.get("Date") or a.get("YEAR") or a.get("Year") or a.get("PERIOD") or "").strip()
+        comb = f"{title_raw} {desc_raw} {aname_s}"
+        if _KYPW_NONPHOTO_RE.search(comb):
+            continue
+        # Strip catalog codes like (202001-014) before parsing photo capture years
+        clean_for_yr = re.sub(r"\(\d{6}-\d+\)", "", f"{date_raw} {title_raw} {desc_raw}")
+        yrs = [int(y) for y in re.findall(r"\b(18[5-9]\d|19\d\d|20[0-2]\d)\b", clean_for_yr)]
+        if yrs and max(yrs) > 2004:
+            continue
+        if yrs:
+            yr = min(yrs)
+            date_lbl = str(yr)
+        else:
+            yr = 1955
+            date_lbl = "c. 1900–1985"
+        title = clean_str(re.sub(r"\.(?:jpg|jpeg|png|tif|tiff)$", "", title_raw, flags=re.I), max_len=140)
+        notes = clean_str(
+            f"Worcester, Worcestershire, UK · {desc_raw[:135] + ' · ' if desc_raw else ''}Worcester City HER / Know Your Place ({r['lname']})",
+            max_len=200,
+        )
+        img_key = f"{r['lid']}/{r['oid']}/attachments/{r['aid']}"
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title, date_lbl, yr, notes, 800, 600, img_key, "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    print(f"    [KYP Worcester] Built {count:,} Worcester photographs across {len(locations):,} locations", flush=True)
+    payload = {
+        "slug": "kypworcester",
+        "title": "Know Your Place — Worcester City Historic Archives (1865–2004)",
+        "shortTitle": "Know Your Place — Worcester City",
+        "badge": "WORC",
+        "city": "Worcester — High Street, Cathedral, River Severn, Foregate Street, St John's & Diglis, Worcestershire, UK",
+        "sourceUrl": "https://maps.bristol.gov.uk/kyp/?edition=worcester",
+        "publisher": "Worcester City Council Historic Environment Record & Know Your Place",
+        "rights": (
+            "Geolocated historical streetscapes and heritage photographs of Worcester City (1865–2004), openly "
+            "published via the Know Your Place Worcester MapServer."
+        ),
+        "center": [52.192, -2.221],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(rows),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{KYP_WORCESTER_SRV}/{{v}}",
+                "preview": f"{KYP_WORCESTER_SRV}/{{v}}",
+                "full": f"{KYP_WORCESTER_SRV}/{{v}}",
+                "page": "https://maps.bristol.gov.uk/kyp/?edition=worcester",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 223. Hong Kong Lands Department — Historic Aerial Orthophotos (HK GeoTiles, 1963, 1976 & 1982)
+HK_GEOTILES_BASE = "https://hkgeotiles.com/api/tiles/dataset"
+HK_SURVEYS = [
+    ("hk63", "mbtiles-dop1000-1963", "1963", 1963, "1963 Hong Kong Lands Department Historic B&W Orthophoto"),
+    ("hk76", "mbtiles-dop1000-1976", "1976", 1976, "1976 Hong Kong Lands Department Historic B&W Orthophoto"),
+    ("hk82", "mbtiles-dop1000-1982", "1982", 1982, "1982 Hong Kong Lands Department Historic B&W Orthophoto"),
+]
+_HK_HUBS = [
+    (22.2819, 114.1588, "Central, Admiralty & Victoria Harbour, Hong Kong", 2),
+    (22.2783, 114.1747, "Wan Chai & Causeway Bay, Hong Kong", 2),
+    (22.3321, 114.1903, "Kowloon Walled City & Kowloon City, Hong Kong", 2),
+    (22.3175, 114.2055, "Kai Tak Airport Runway & Kowloon Bay, Hong Kong", 2),
+    (22.2988, 114.1722, "Tsim Sha Tsui & Hung Hom, Kowloon, Hong Kong", 2),
+    (22.3193, 114.1694, "Mong Kok & Yau Ma Tei, Kowloon, Hong Kong", 2),
+    (22.3307, 114.1622, "Sham Shui Po & Cheung Sha Wan, Hong Kong", 2),
+    (22.3122, 114.2258, "Kwun Tong & Ngau Tau Kok, Hong Kong", 2),
+    (22.2481, 114.1544, "Aberdeen Harbour & Ap Lei Chau, Hong Kong", 2),
+    (22.2912, 114.2008, "North Point & Quarry Bay, Hong Kong", 2),
+    (22.2800, 114.2285, "Shau Kei Wan & Chai Wan, Hong Kong", 1),
+    (22.2817, 114.1292, "Kennedy Town & Sheung Wan, Hong Kong", 1),
+    (22.3714, 114.1135, "Tsuen Wan & Kwai Chung, New Territories, Hong Kong", 2),
+    (22.3822, 114.1912, "Sha Tin & Tide Cove, New Territories, Hong Kong", 2),
+    (22.2194, 114.2122, "Stanley Peninsula & Repulse Bay, Hong Kong", 1),
+    (22.4508, 114.1642, "Tai Po Market, New Territories, Hong Kong", 1),
+    (22.4445, 114.0270, "Yuen Long, New Territories, Hong Kong", 1),
+    (22.3908, 113.9725, "Tuen Mun, New Territories, Hong Kong", 1),
+]
+
+
+def build_hongkongaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[223/227] Building Hong Kong Lands Department — Historic Aerial Orthophotos (1963, 1976 & 1982)...", flush=True)
+    cache_file = (raw_cache / "hongkongaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_HK_HUBS, zoom=16, step=2, xy_order=True)
+        print(f"    [Hong Kong Aerials] Built {len(cells):,} candidate z16 tiles across {len(HK_SURVEYS)} historical flights...", flush=True)
+        rows = []
+        for rkey, ds, yr_lbl, yr_int, desc in HK_SURVEYS:
+            def _chk_hk(c, _ds=ds, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, xy = c
+                col, row = xy.split("/")
+                u = f"{HK_GEOTILES_BASE}/{_ds}/16/{col}/{row}.png"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.10, min_std=18.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "cr": f"{col}|{row}"}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_hk, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Hong Kong Aerials] {yr_lbl} ({ds}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · HK GeoTiles / Lands Department", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["cr"], r["rk"], None]
+        )
+
+    url_rules = {}
+    for rkey, ds, _yrl, _yri, _desc in HK_SURVEYS:
+        tpl = f"{HK_GEOTILES_BASE}/{ds}/16/{{v0}}/{{v1}}.png"
+        url_rules[rkey] = {"thumb": tpl, "preview": tpl, "full": tpl, "page": "https://hkgeotiles.com/"}
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "hongkongaerials",
+        "title": "Hong Kong Lands Department — Historic Aerial Orthophotos (1963, 1976 & 1982)",
+        "shortTitle": "Hong Kong Historic Aerials (1963–82)",
+        "badge": "HKA",
+        "city": "Hong Kong — Central, Victoria Harbour, Kowloon Walled City, Kai Tak Airport, Tsim Sha Tsui, Aberdeen, Sha Tin & Tsuen Wan",
+        "sourceUrl": "https://hkgeotiles.com/",
+        "publisher": "Hong Kong Lands Department (Survey & Mapping Office) via HK GeoTiles",
+        "rights": (
+            "1963, 1976, and 1982 high-resolution historical aerial orthophotos of Hong Kong — capturing Kowloon "
+            "Walled City, Kai Tak Airport, and Victoria Harbour prior to land reclamation — served openly via HK GeoTiles."
+        ),
+        "center": [22.305, 114.175],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 224. Digitaal Vlaanderen — Flanders & Brussels Historic Aerial Orthophotos (1971, 1979–1990 & 2000–2003)
+FLANDERS_SURVEYS = [
+    ("fl71", "https://geo.api.vlaanderen.be/OKZ/wmts", "okzpan71vl", "1971", 1971, "1971 Flanders & Brussels 1m Panchromatic B&W Orthophoto (Digitaal Vlaanderen)"),
+    ("fl79", "https://geo.api.vlaanderen.be/OKZ/wmts", "okzrgb79_90vl", "1979–1990", 1984, "1979–1990 Flanders & Brussels 1m Color Orthophoto (Digitaal Vlaanderen)"),
+    ("fl00", "https://geo.api.vlaanderen.be/OMW/wmts", "omwrgb00_03vl", "2000–2003", 2001, "2000–2003 Flanders & Brussels Color Orthophoto (Digitaal Vlaanderen)"),
+]
+_FLANDERS_HUBS = [
+    (50.8467, 4.3525, "Brussels Grand-Place & Historic Center, Belgium", 2),
+    (50.8949, 4.3415, "Brussels Atomium & Heysel Plateau, Belgium", 1),
+    (51.2194, 4.4025, "Antwerp Historic Center & Scheldt River, Belgium", 2),
+    (51.2600, 4.3800, "Antwerp Docks & Port, Belgium", 1),
+    (51.2093, 3.2247, "Bruges Medieval Old Town & Canals, Belgium", 2),
+    (51.0543, 3.7174, "Ghent Gravensteen & Korenlei, Belgium", 2),
+    (50.8798, 4.7005, "Leuven Old Market & University, Belgium", 2),
+    (51.0259, 4.4776, "Mechelen St. Rumbold's & Dijle, Belgium", 2),
+    (51.2290, 2.9175, "Ostend Harbour & North Sea Coast, Belgium", 2),
+    (51.3310, 3.2080, "Zeebrugge Port & Belgian Coast, Belgium", 1),
+    (50.8511, 2.8858, "Ypres (Ieper) Cloth Hall & Menin Gate, Belgium", 2),
+    (50.8279, 3.2649, "Kortrijk & Lys River, Belgium", 2),
+    (50.9307, 5.3325, "Hasselt, Limburg, Belgium", 2),
+    (50.9378, 4.0410, "Aalst & Dender Valley, Belgium", 1),
+    (51.0285, 4.1011, "Dendermonde & Scheldt Confluence, Belgium", 1),
+    (50.8442, 3.6061, "Oudenaarde, East Flanders, Belgium", 1),
+    (51.1647, 4.1397, "Sint-Niklaas, Waasland, Belgium", 1),
+    (51.3225, 4.9447, "Turnhout, Campine, Belgium", 1),
+    (50.9655, 5.5008, "Genk, Limburg, Belgium", 1),
+]
+
+
+def build_flandersortho(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[224/227] Building Digitaal Vlaanderen — Flanders & Brussels Historic Aerial Orthophotos (1971–2003)...", flush=True)
+    cache_file = (raw_cache / "flandersortho_wmts_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_FLANDERS_HUBS, zoom=15, step=2, xy_order=True)
+        print(f"    [Flanders Ortho] Built {len(cells):,} candidate z15 WMTS tiles across {len(FLANDERS_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, wmts, lyr, yr_lbl, yr_int, desc in FLANDERS_SURVEYS:
+            def _chk_fl(c, _wmts=wmts, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, xy = c
+                col, row = xy.split("/")
+                u = (
+                    f"{_wmts}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER={_lyr}&STYLE="
+                    f"&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=15&TILEROW={row}&TILECOL={col}&FORMAT=image/png"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.06, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "cr": f"{col}|{row}"}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_fl, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Flanders Ortho] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified WMTS tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Agentschap Digitaal Vlaanderen (Open Data)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["cr"], r["rk"], None]
+        )
+
+    url_rules = {}
+    for rkey, wmts, lyr, _yrl, _yri, _desc in FLANDERS_SURVEYS:
+        tpl = (
+            f"{wmts}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER={lyr}&STYLE="
+            f"&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=15&TILEROW={{v1}}&TILECOL={{v0}}&FORMAT=image/png"
+        )
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": "https://www.geopunt.be/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "flandersortho",
+        "title": "Digitaal Vlaanderen — Flanders & Brussels Historic Aerial Orthophotos (1971, 1979–1990 & 2000–2003)",
+        "shortTitle": "Flanders & Brussels Aerials (1971–2003)",
+        "badge": "FLAN",
+        "city": "Belgium — Brussels, Antwerp, Bruges, Ghent, Leuven, Mechelen, Ostend, Ypres, Kortrijk, Hasselt, Aalst & Zeebrugge",
+        "sourceUrl": "https://www.geopunt.be/",
+        "publisher": "Agentschap Digitaal Vlaanderen (Flanders Open Data / Geopunt)",
+        "rights": (
+            "Three historical regional orthophoto mosaics covering Flanders and the Brussels-Capital Region "
+            "(1971 panchromatic B&W, 1979–1990 color, and 2000–2003 winter color), published openly by Digitaal Vlaanderen."
+        ),
+        "center": [51.05, 4.15],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 225. GeoBasis-BB — Brandenburg 1953 Postwar Historic Aerial Survey (Germany)
+BB1953_WMS = "https://isk.geobasis-bb.de/mapproxy/dop100g_1953/service/wms"
+_BB1953_HUBS = [
+    (52.3989, 13.0645, "Potsdam Sanssouci, Dutch Quarter & Havel, Brandenburg, Germany", 3),
+    (52.3906, 13.1000, "Potsdam Babelsberg & Glienicke Bridge, Brandenburg, Germany", 2),
+    (51.7606, 14.3342, "Cottbus Old Town & Spree River, Brandenburg, Germany", 3),
+    (52.3471, 14.5506, "Frankfurt (Oder) & Oder Crossing, Brandenburg, Germany", 3),
+    (52.7545, 13.2369, "Oranienburg & Havel Canal, Brandenburg, Germany", 2),
+    (52.6798, 13.5871, "Bernau bei Berlin, Brandenburg, Germany", 2),
+    (52.2997, 13.6317, "Königs Wusterhausen, Brandenburg, Germany", 2),
+    (52.8331, 13.8165, "Eberswalde & Finow Canal, Brandenburg, Germany", 2),
+    (52.3578, 14.0630, "Fürstenwalde (Spree), Brandenburg, Germany", 2),
+    (52.9222, 12.8008, "Neuruppin & Ruppiner See, Brandenburg, Germany", 2),
+    (51.8686, 13.9636, "Lübbenau & Spreewald Canals, Brandenburg, Germany", 2),
+    (51.5192, 14.0069, "Senftenberg, Lusatia, Brandenburg, Germany", 2),
+    (52.5808, 13.8814, "Strausberg & Straussee, Brandenburg, Germany", 2),
+    (52.3781, 12.9350, "Werder (Havel) Island, Brandenburg, Germany", 2),
+    (52.4025, 13.2625, "Teltow & Kleinmachnow, Brandenburg, Germany", 2),
+    (52.4239, 13.7506, "Erkner & Müggelspree, Brandenburg, Germany", 1),
+    (52.1439, 14.6322, "Eisenhüttenstadt (Stalinstadt, 1953), Brandenburg, Germany", 2),
+    (52.0897, 13.1717, "Luckenwalde, Brandenburg, Germany", 2),
+    (52.6078, 12.3372, "Rathenow & Havel, Brandenburg, Germany", 2),
+    (53.3144, 13.8633, "Prenzlau, Uckermark, Brandenburg, Germany", 2),
+    (53.0633, 14.2833, "Schwedt (Oder), Brandenburg, Germany", 2),
+    (52.9964, 11.7519, "Wittenberge & Elbe River, Brandenburg, Germany", 2),
+    (51.9917, 13.0772, "Jüterbog Historic Center, Brandenburg, Germany", 1),
+    (51.8528, 13.7136, "Luckau, Niederlausitz, Brandenburg, Germany", 1),
+    (52.1714, 14.2486, "Beeskow & Spree, Brandenburg, Germany", 1),
+    (51.5719, 14.3794, "Spremberg, Lusatia, Brandenburg, Germany", 1),
+    (51.9522, 14.7147, "Guben & Neisse River, Brandenburg, Germany", 1),
+    (52.5586, 13.0914, "Falkensee, Havelland, Brandenburg, Germany", 2),
+]
+
+
+def build_brandenburg1953(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[225/227] Building GeoBasis-BB — Brandenburg 1953 Postwar Historic Aerial Survey...", flush=True)
+    cache_file = (raw_cache / "brandenburg1953_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_BB1953_HUBS, half_m=600.0, step_mult=2.25)
+        print(f"    [Brandenburg 1953] Probing {len(cells):,} candidate EPSG:3857 cells (strict zero-edge filter)...", flush=True)
+
+        def _chk_bb(c):
+            cid, lat, lng, place, bb = c
+            u = (
+                f"{BB1953_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                f"&LAYERS=bb_dop100g_1953&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+            )
+            if _probe_export_nonblank(u, max_white=0.03, max_black=0.05, min_std=18.0, timeout=16, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for res in pool.map(_chk_bb, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Brandenburg 1953] Verified {len(rows):,}/{len(cells):,} full-coverage 1953 B&W frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"bb53_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 1953 Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · 1953 Postwar 1m B&W Aerial Survey · GeoBasis-BB / LGB (dl-de/by-2-0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title_s, "1953", 1953, notes, 384, 384, r["bb"], "default", None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "brandenburg1953",
+        "title": "GeoBasis-BB — Brandenburg 1953 Postwar Historic Aerial Survey",
+        "shortTitle": "Brandenburg 1953 Historic Aerials",
+        "badge": "BB53",
+        "city": "Brandenburg, Germany — Potsdam, Cottbus, Frankfurt (Oder), Oranienburg, Eberswalde, Spreewald, Neuruppin & Eisenhüttenstadt",
+        "sourceUrl": "https://geobasis-bb.de/",
+        "publisher": "Landesvermessung und Geobasisinformation Brandenburg (LGB / GeoBasis-BB)",
+        "rights": (
+            "1953 postwar 1-meter black-and-white historical aerial orthophoto survey of Brandenburg, Germany, "
+            "published openly by GeoBasis-BB under Datenlizenz Deutschland – Namensnennung – Version 2.0."
+        ),
+        "center": [52.39, 13.55],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{BB1953_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=bb_dop100g_1953&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+                "preview": f"{BB1953_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=bb_dop100g_1953&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=384&HEIGHT=384&FORMAT=image/jpeg",
+                "full": f"{BB1953_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=bb_dop100g_1953&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+                "page": "https://geobasis-bb.de/",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 226. Poland Geoportal (GUGiK) — Nationwide Archival Orthophotos (1995–2004)
+POLAND_ORTO_WMS = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolutionTime"
+_POLAND_HUBS = [
+    (50.0619, 19.9368, "Kraków Old Town, Wawel & Vistula, Poland", 2),
+    (52.4083, 16.9335, "Poznań Old Market & Warta River, Poland", 2),
+    (54.3520, 18.6466, "Gdańsk Old Town & Shipyards, Poland", 2),
+    (54.5189, 18.5305, "Gdynia Port & Bay of Gdańsk, Poland", 1),
+    (51.1079, 17.0385, "Wrocław Rynek & Oder Islands, Poland", 2),
+    (51.7592, 19.4560, "Łódź Piotrkowska & Textile Mills, Poland", 2),
+    (53.4285, 14.5528, "Szczecin Castle & Oder Port, Poland", 2),
+    (53.0103, 18.6048, "Toruń Medieval Old Town & Vistula, Poland", 2),
+    (51.2465, 22.5684, "Lublin Old Town & Castle, Poland", 2),
+    (53.1235, 18.0084, "Bydgoszcz Mill Island & Brda, Poland", 2),
+    (50.2649, 19.0238, "Katowice & Upper Silesia, Poland", 2),
+    (53.1325, 23.1688, "Białystok Branicki Palace, Poland", 2),
+    (50.0412, 21.9991, "Rzeszów Market Square, Poland", 2),
+    (53.7784, 20.4801, "Olsztyn & Warmia Lakes, Poland", 2),
+    (50.8661, 20.6286, "Kielce, Świętokrzyskie, Poland", 1),
+    (50.6751, 17.9213, "Opole & Oder River, Poland", 1),
+    (50.8118, 19.1203, "Częstochowa & Jasna Góra, Poland", 2),
+    (51.4027, 21.1471, "Radom, Masovia, Poland", 1),
+    (51.9356, 15.5062, "Zielona Góra, Lubusz, Poland", 1),
+    (49.2992, 19.9496, "Zakopane & Tatra Foothills, Poland", 1),
+    (54.0397, 19.0281, "Malbork Teutonic Castle, Poland", 1),
+    (50.7172, 23.2525, "Zamość Renaissance Old Town, Poland", 1),
+    (49.7839, 22.7678, "Przemyśl & San River, Poland", 1),
+    (52.2297, 21.0122, "Warsaw Vistula & Historic Center, Poland", 1),
+]
+_POLAND_YEARS = list(range(1995, 2005))
+
+
+def build_polandgeoportal(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[226/227] Building Poland Geoportal (GUGiK) — Nationwide Archival Orthophotos (1995–2004)...", flush=True)
+    cache_file = (raw_cache / "polandgeoportal_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        R = 20037508.342789244
+        # Step 1: Discover which pre-2005 archival years exist at each Polish city hub center
+        hub_years: dict[int, list[int]] = defaultdict(list)
+
+        def _probe_hub_yr(args):
+            h_idx, hlat, hlng, yr = args
+            hx = hlng * R / 180.0
+            hy = math.log(math.tan((90.0 + hlat) * math.pi / 360.0)) * R / math.pi
+            bb = f"{hx - 600:.1f},{hy - 600:.1f},{hx + 600:.1f},{hy + 600:.1f}"
+            u = (
+                f"{POLAND_ORTO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                f"&LAYERS=Raster&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96"
+                f"&FORMAT=image/jpeg&TIME={yr}-07-01T00:00:00.000Z"
+            )
+            if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=18.0, timeout=16, retries=2):
+                return (h_idx, yr)
+            return None
+
+        probes = [(i, h[0], h[1], yr) for i, h in enumerate(_POLAND_HUBS) for yr in _POLAND_YEARS]
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for res in pool.map(_probe_hub_yr, probes):
+                if res is not None:
+                    hub_years[res[0]].append(res[1])
+
+        # Build candidate (cell, yr) pairs using up to 2 oldest/distinct years per hub
+        tasks = []
+        for h_idx, hub in enumerate(_POLAND_HUBS):
+            yrs_ok = sorted(hub_years.get(h_idx, []))
+            if not yrs_ok:
+                continue
+            pick_yrs = [yrs_ok[0]] + ([yrs_ok[-1]] if len(yrs_ok) > 1 and yrs_ok[-1] != yrs_ok[0] else [])
+            h_cells = _build_merc3857_hub_cells([hub], half_m=600.0, step_mult=2.25)
+            for cid, lat, lng, place, bb in h_cells:
+                for yr in pick_yrs:
+                    tasks.append((f"h{h_idx}_{cid}", lat, lng, place, bb, yr))
+        print(f"    [Poland GUGiK] Found valid 1995–2004 surveys at {len(hub_years)}/{len(_POLAND_HUBS)} hubs; probing {len(tasks):,} frames...", flush=True)
+
+        def _chk_pl(t):
+            cid, lat, lng, place, bb, yr = t
+            u = (
+                f"{POLAND_ORTO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                f"&LAYERS=Raster&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96"
+                f"&FORMAT=image/jpeg&TIME={yr}-07-01T00:00:00.000Z"
+            )
+            if _probe_export_nonblank(u, max_white=0.04, max_black=0.05, min_std=18.0, timeout=18, retries=2):
+                return {"cid": cid, "yr": yr, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for res in pool.map(_chk_pl, tasks):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [Poland GUGiK] Verified {len(rows):,}/{len(tasks):,} archival orthophoto frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    used_years = set()
+    for r in rows:
+        yr = int(r["yr"])
+        if not (1995 <= yr <= 2004):
+            continue
+        rk = f"pl{yr}"
+        pid = f"{rk}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        used_years.add(yr)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {yr} Archival Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {yr} GUGiK PZGIK Archival Orthophoto · Poland Geoportal (Open Data)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title_s, str(yr), yr, notes, 384, 384, r["bb"], rk, None]
+        )
+
+    url_rules = {}
+    for yr in sorted(used_years):
+        t_param = f"{yr}-07-01T00:00:00.000Z"
+        url_rules[f"pl{yr}"] = {
+            "thumb": f"{POLAND_ORTO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Raster&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg&TIME={t_param}",
+            "preview": f"{POLAND_ORTO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Raster&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=384&HEIGHT=384&FORMAT=image/jpeg&TIME={t_param}",
+            "full": f"{POLAND_ORTO_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Raster&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg&TIME={t_param}",
+            "page": "https://www.geoportal.gov.pl/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "polandgeoportal",
+        "title": "Poland Geoportal (GUGiK) — Nationwide Archival Orthophotos (1995–2004)",
+        "shortTitle": "Poland Nationwide Aerials (1995–2004)",
+        "badge": "PLOR",
+        "city": "Poland — Kraków, Poznań, Gdańsk, Gdynia, Wrocław, Łódź, Szczecin, Toruń, Lublin, Bydgoszcz, Katowice, Białystok & Zakopane",
+        "sourceUrl": "https://www.geoportal.gov.pl/",
+        "publisher": "Główny Urząd Geodezji i Kartografii (GUGiK — Geoportal Poland Open Data)",
+        "rights": (
+            "Nationwide archival historical orthophoto time series of Poland (1995–2004) published openly "
+            "via the GUGiK PZGIK time-dimensioned WMS service."
+        ),
+        "center": [52.00, 19.30],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 227. MassGIS — Massachusetts Statewide Historic Aerials (1990s B&W & 2001 Color)
+MASSGIS_BASE = "https://tiles.arcgis.com/tiles/hGdibHYSPO59RG1h/arcgis/rest/services"
+MASSGIS_SURVEYS = [
+    ("ma95", "BW_Orthos_Tile_Package", "1992–1999", 1995, "1990s MassGIS Statewide B&W Orthophoto Survey"),
+    ("ma01", "orthos_2001_tile_package", "2001", 2001, "2001 MassGIS Statewide Color Orthophoto Survey"),
+]
+_MASSGIS_HUBS = [
+    (42.3554, -71.0656, "Boston Common, Beacon Hill & Downtown, MA", 2),
+    (42.3490, -71.0840, "Boston Back Bay & Fenway, MA", 2),
+    (42.3765, -71.0605, "Charlestown Navy Yard & Bunker Hill, Boston, MA", 2),
+    (42.3736, -71.1190, "Cambridge, Harvard Square & MIT, MA", 2),
+    (42.5195, -70.8967, "Salem Harbor & Historic District, MA", 2),
+    (41.9584, -70.6673, "Plymouth Rock & Plymouth Harbor, MA", 2),
+    (42.0526, -70.1864, "Provincetown & Cape Cod Tip, MA", 1),
+    (41.6529, -70.2881, "Hyannis & Cape Cod Bay, MA", 2),
+    (41.6821, -69.9598, "Chatham & Outer Cape Cod, MA", 1),
+    (41.3890, -70.5136, "Edgartown, Martha's Vineyard, MA", 1),
+    (41.2835, -70.0995, "Nantucket Town & Harbor, MA", 1),
+    (42.6159, -70.6620, "Gloucester Harbor & Cape Ann, MA", 1),
+    (42.8126, -70.8773, "Newburyport & Merrimack River, MA", 1),
+    (42.6409, -71.3162, "Lowell Historic Mill District, MA", 2),
+    (42.2626, -71.8023, "Worcester Downtown, MA", 2),
+    (42.1015, -72.5898, "Springfield & Connecticut River, MA", 2),
+    (42.3251, -72.6412, "Northampton & Pioneer Valley, MA", 1),
+    (41.6362, -70.9342, "New Bedford Whaling Harbor, MA", 2),
+    (41.7015, -71.1550, "Fall River & Battleship Cove, MA", 1),
+    (42.2529, -71.0023, "Quincy Center & Shipyard, MA", 1),
+    (42.4473, -71.2245, "Lexington Battle Green & Concord, MA", 1),
+    (42.4501, -73.2454, "Pittsfield & Berkshires, MA", 1),
+]
+
+
+def build_massgis(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[227/227] Building MassGIS — Massachusetts Statewide Historic Aerials (1990s B&W & 2001 Color)...", flush=True)
+    cache_file = (raw_cache / "massgis_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_MASSGIS_HUBS, zoom=16, step=2, xy_order=False)
+        print(f"    [MassGIS] Built {len(cells):,} candidate z16 tiles across {len(MASSGIS_SURVEYS)} statewide surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in MASSGIS_SURVEYS:
+            def _chk_ma(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                row_s, col_s = rc.split("/")
+                u = f"{MASSGIS_BASE}/{_svc}/MapServer/tile/16/{row_s}/{col_s}"
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.08, min_std=18.0, timeout=14, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": f"{row_s}|{col_s}"}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_ma, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [MassGIS] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · MassGIS Open Data (Public Domain)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None]
+        )
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in MASSGIS_SURVEYS:
+        tpl = f"{MASSGIS_BASE}/{svc}/MapServer/tile/16/{{v0}}/{{v1}}"
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": "https://www.mass.gov/orgs/massgis-bureau-of-geographic-information",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "massgis",
+        "title": "MassGIS — Massachusetts Statewide Historic Aerials (1990s B&W & 2001 Color)",
+        "shortTitle": "MassGIS Massachusetts Aerials (1990s–2001)",
+        "badge": "MAGI",
+        "city": "Massachusetts — Boston, Cambridge, Salem, Plymouth, Cape Cod, Martha's Vineyard, Nantucket, Lowell, Worcester, Springfield & Pittsfield",
+        "sourceUrl": "https://www.mass.gov/orgs/massgis-bureau-of-geographic-information",
+        "publisher": "MassGIS — Bureau of Geographic Information, Commonwealth of Massachusetts",
+        "rights": (
+            "1990s black-and-white and 2001 color statewide high-resolution orthophoto tile mosaics of Massachusetts, "
+            "published openly in the Public Domain by MassGIS."
+        ),
+        "center": [42.26, -71.35],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -28410,6 +30292,16 @@ BUILDERS = {
     "portlandaerials": build_portlandaerials,
     "germanypostcards": build_germanypostcards,
     "slsaustralia": build_slsaustralia,
+    "leodis": build_leodis,
+    "britainfromabove": build_britainfromabove,
+    "tuckdbpostcards": build_tuckdbpostcards,
+    "whatwashere": build_whatwashere,
+    "kypworcester": build_kypworcester,
+    "hongkongaerials": build_hongkongaerials,
+    "flandersortho": build_flandersortho,
+    "brandenburg1953": build_brandenburg1953,
+    "polandgeoportal": build_polandgeoportal,
+    "massgis": build_massgis,
 }
 
 

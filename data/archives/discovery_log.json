@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T07:13:41Z",
+  "updatedAt": "2026-12-06T20:10:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2560,6 +2560,113 @@
       "url": "https://webgis.regione.sardegna.it/",
       "status": "rejected",
       "reason": "Sardinia 1954 (raster:ortofoto_1954_1955) visually caught with baked-in center copyright text watermark ('Ortofoto © IGM Tutti i diritti riservati'); Geneva SITG historic aerials are uncached dynamic MapServer exports taking 4.4s–7.7s per tile; National Library of Scotland Commons build failed concentration gate (top1=29.3% > 15% from Edinburgh street & France centroid dumps) and visual inspection caught modern Causewayside Library Geograph photos and an Ordnance Survey map; Belgium NGI WMTS returned blank transparent tiles over Brussels/Antwerp due to partial block coverage; Imperial War Museums insource queries returned modern 2012–2019 museum-visitor photos while its GLAM category had 0 nearcoord results; Lithuania 1944 WWII reconnaissance orthophoto (2.65 m/px) was soft with film edge markings and deferred in favor of sharper archives."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Leodis — Leeds Libraries & Wetherby Historical Trust Archive (1840–2004)",
+      "slug": "leodis",
+      "url": "https://www.leodis.net/",
+      "status": "added",
+      "geolocatedCount": 1214,
+      "uniqueLocationCount": 134,
+      "notes": "Direct primary-source Leeds Libraries & Wetherby Historical Trust photographic archive (1840–2004) covering Wetherby (405 explicit Wetherby photos, 524 in Wetherby/Wharfedale bbox — Market Place, High Street, Wetherby Bridge, Station, Westgate, Racecourse, Walton, Boston Spa, Collingham, Bramham, Thorp Arch, Bardsey, Spofforth, Harewood) plus Leeds & West Yorkshire. 24/24 Chromium loads verified in 1.6s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Britain From Above — Aerofilms Historic UK Oblique Aerials (1920–1953)",
+      "slug": "britainfromabove",
+      "url": "https://www.britainfromabove.org.uk/",
+      "status": "added",
+      "geolocatedCount": 9341,
+      "uniqueLocationCount": 8528,
+      "notes": "Historic England / HES / RCAHMW Aerofilms Collection (1920–1953) oblique historical aerial photographs across 8,528 UK locations including 32 explicit Wetherby/Wharfedale frames (Wetherby 1928 town center, Racecourse, Wharfe Bridge, Bramham Park, Harewood, Tadcaster, Knaresborough) and 3,713 Yorkshire aerials plus London, Manchester, Liverpool, Edinburgh, Cardiff & coastal towns. 24/24 Chromium loads verified in 3.5s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "TuckDB Postcards — Raphael Tuck & Sons Real Photographs (Yorkshire & Northern England, 1902–1960)",
+      "slug": "tuckdbpostcards",
+      "url": "https://www.tuckdbpostcards.org/",
+      "status": "added",
+      "geolocatedCount": 776,
+      "uniqueLocationCount": 153,
+      "notes": "Raphael Tuck & Sons Real Photograph topographical postcards (1902–1960, strictly real photographs, zero paintings/Oilettes) across 153 Northern England locations including 14 Wetherby 1935 Real Photographs (Market Place, Bridge, Church, River Wharfe, High Street) plus Yorkshire, Lancashire, Derbyshire, Durham & Northumberland. 24/24 Chromium loads verified in 1.6s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "What Was Here? — East Riding Archives & Explore York (1861–1961)",
+      "slug": "whatwashere",
+      "url": "https://www.whatwashere.org/",
+      "status": "added",
+      "geolocatedCount": 1217,
+      "uniqueLocationCount": 994,
+      "notes": "GPS-pinned historic Yorkshire photographs (1861–1961) from East Riding Archives and Explore York covering York, Beverley, Bridlington, Scarborough, Hull, Driffield, Hornsea, Withernsea, Pocklington, Goole & Yorkshire Wolds villages. 24/24 Chromium loads verified in 2.5s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Know Your Place — Worcester City Historic Archives (1854–2002)",
+      "slug": "kypworcester",
+      "url": "https://maps.bristol.gov.uk/kyp/?edition=worcester",
+      "status": "added",
+      "geolocatedCount": 351,
+      "uniqueLocationCount": 351,
+      "notes": "Worcester City Council Historic Environment Record & Know Your Place archival streetscapes and vintage community photographs (1854–2002) covering High Street, Angel Place, Worcester Cathedral, River Severn, Foregate Street, St John's & Diglis (strictly filtered for logos, oral-history placeholders, and modern shots). 24/24 Chromium loads verified in 28.4s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Hong Kong Lands Department — Historic Aerial Orthophotos (1963, 1976 & 1982)",
+      "slug": "hongkongaerials",
+      "url": "https://hkgeotiles.com/",
+      "status": "added",
+      "geolocatedCount": 618,
+      "uniqueLocationCount": 249,
+      "notes": "Hong Kong Lands Department Survey & Mapping Office 1963, 1976 & 1982 historical aerial orthophotos via HK GeoTiles capturing pre-reclamation Victoria Harbour, Kowloon Walled City, Kai Tak Airport, Central, Tsim Sha Tsui, Aberdeen, Sha Tin & Tsuen Wan. 24/24 Chromium loads verified in 0.4s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Digitaal Vlaanderen — Flanders & Brussels Historic Aerial Orthophotos (1971, 1979–1990 & 2000–2003)",
+      "slug": "flandersortho",
+      "url": "https://www.geopunt.be/",
+      "status": "added",
+      "geolocatedCount": 916,
+      "uniqueLocationCount": 318,
+      "notes": "Agentschap Digitaal Vlaanderen open-data pre-cached WMTS (GoogleMapsVL z15) historical orthophotos spanning 1971 B&W, 1979–1990 color & 2000–2003 color mosaics across Brussels, Antwerp, Bruges, Ghent, Leuven, Mechelen, Ostend, Ypres, Kortrijk, Hasselt, Aalst & Zeebrugge, Belgium. 24/24 Chromium loads verified in 1.7s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "GeoBasis-BB — Brandenburg 1953 Postwar Historic Aerial Survey (Germany)",
+      "slug": "brandenburg1953",
+      "url": "https://geoportal.brandenburg.de/",
+      "status": "added",
+      "geolocatedCount": 512,
+      "uniqueLocationCount": 512,
+      "notes": "Landesvermessung und Geobasisinformation Brandenburg (GeoBasis-BB) 1953 1m postwar B&W aerial orthophoto survey covering Potsdam, Cottbus, Frankfurt (Oder), Oranienburg, Brandenburg an der Havel, Eberswalde, Neuruppin, Spreewald, Eisenhüttenstadt & Lusatia. 24/24 Chromium loads verified in 2.3s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Poland Geoportal (GUGiK) — Nationwide Archival Orthophotos (1996–2004)",
+      "slug": "polandgeoportal",
+      "url": "https://www.geoportal.gov.pl/",
+      "status": "added",
+      "geolocatedCount": 490,
+      "uniqueLocationCount": 314,
+      "notes": "Head Office of Geodesy and Cartography (GUGiK PZGIK) nationwide archival orthophotos (1996–2004) covering Kraków, Gdańsk, Wrocław, Poznań, Łódź, Szczecin, Lublin, Toruń, Katowice, Białystok, Częstochowa & Zakopane, Poland. 24/24 Chromium loads verified in 12.2s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "MassGIS — Massachusetts Statewide Historic Aerial Orthophotos (1990s B&W & 2001 Color)",
+      "slug": "massgis",
+      "url": "https://www.mass.gov/orgs/massgis-bureau-of-geographic-information",
+      "status": "added",
+      "geolocatedCount": 690,
+      "uniqueLocationCount": 358,
+      "notes": "MassGIS Bureau of Geographic Information statewide 1992–1999 B&W and 2001 color cached orthophoto tiles covering Boston, Cambridge, Worcester, Springfield, Lowell, Salem, Plymouth, New Bedford, Fall River, Cape Cod, Martha's Vineyard, Nantucket & the Berkshires. 24/24 Chromium loads verified in 0.3s."
+    },
+    {
+      "date": "2026-12-06",
+      "name": "Turn 29 Rejected UK, European, Asian & North American Candidates (Regione Veneto WMS, Picture Sheffield, Kirklees Image Archive, Grand Lyon, Explore York, KYP Devon, Francis Frith, Historypin, Historic England APE, PDOK Netherlands, Hessen/Sachsen/BW/Niedersachsen/SH/RLP, Trentino, Galicia/Valencia/Aragon, Tyrol/Styria/Upper Austria, NZ Wellington/Auckland, Canada Calgary/Edmonton/Vancouver, US MD/MI/OH/TX)",
+      "url": "https://idt2.regione.veneto.it/",
+      "status": "rejected",
+      "reason": "Regione Veneto WMS (1954gai/1983venezia) visually confirmed as yellow vector flight-index footprints on white rather than raster imagery; Picture Sheffield and Kirklees Image Archive only serve tiny 135x102 thumbnails; Grand Lyon has no pre-2005 orthophoto layers (ortho_2009+); Explore York had 0 Wetherby hits and no open WP REST API; KYP Devon Community layer had only 26 features (<250); Francis Frith is commercially watermarked; Historic England APE uses SmartFrame protected viewer; remaining state/national GIS endpoints returned 403/404/500/503/timeouts or post-2004-only imagery."
     }
   ]
 }

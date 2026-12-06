@@ -236,6 +236,16 @@
     portlandaerials: { label: "PortlandMaps / City of Portland, Oregon — Historic Aerial Photography (1936–2004)", center: { lat: 45.532, lng: -122.668 }, zoom: 12 },
     germanypostcards: { label: "Historic Vintage Postcards of Germany (1890s–1970s)", center: { lat: 51.16, lng: 10.45 }, zoom: 6 },
     slsaustralia: { label: "State Library of South Australia — Historic Photography Archive (1860s–1970s)", center: { lat: -34.92, lng: 138.60 }, zoom: 7 },
+    leodis: { label: "Leodis — Leeds Libraries & Wetherby Historical Trust Photographic Archive (1860s–2004)", center: { lat: 53.91, lng: -1.42 }, zoom: 11 },
+    britainfromabove: { label: "Britain From Above — Aerofilms Historic Oblique Aerials (1919–1953)", center: { lat: 53.93, lng: -1.39 }, zoom: 6 },
+    tuckdbpostcards: { label: "TuckDB Postcards — Raphael Tuck & Sons Real Photograph Postcards (Yorkshire & Northern England, 1905–1955)", center: { lat: 53.93, lng: -1.39 }, zoom: 8 },
+    whatwashere: { label: "What Was Here? — East Riding Archives & York Historic Street Views (1880s–1990s)", center: { lat: 53.95, lng: -0.70 }, zoom: 9 },
+    kypworcester: { label: "Know Your Place — Worcester City Historic Archives (1865–2004)", center: { lat: 52.192, lng: -2.221 }, zoom: 13 },
+    hongkongaerials: { label: "Hong Kong Lands Department — Historic Aerial Orthophotos (1963, 1976 & 1982)", center: { lat: 22.305, lng: 114.175 }, zoom: 12 },
+    flandersortho: { label: "Digitaal Vlaanderen — Flanders & Brussels Historic Aerial Orthophotos (1971, 1979–1990 & 2000–2003)", center: { lat: 51.05, lng: 4.15 }, zoom: 9 },
+    brandenburg1953: { label: "GeoBasis-BB — Brandenburg 1953 Postwar Historic Aerial Survey", center: { lat: 52.39, lng: 13.55 }, zoom: 8 },
+    polandgeoportal: { label: "Poland Geoportal (GUGiK) — Nationwide Archival Orthophotos (1995–2004)", center: { lat: 52.00, lng: 19.30 }, zoom: 6 },
+    massgis: { label: "MassGIS — Massachusetts Statewide Historic Aerials (1990s B&W & 2001 Color)", center: { lat: 42.26, lng: -71.35 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -457,6 +467,16 @@
     portlandaerials: { background: "#1f853b", borderColor: "#135926", glyphColor: "#fff" },
     germanypostcards: { background: "#997114", borderColor: "#664a0b", glyphColor: "#fff" },
     slsaustralia: { background: "#7d269c", borderColor: "#531869", glyphColor: "#fff" },
+    leodis: { background: "#174d97", borderColor: "#0e3266", glyphColor: "#fff" },
+    britainfromabove: { background: "#186295", borderColor: "#0e4063", glyphColor: "#fff" },
+    tuckdbpostcards: { background: "#9a1e2e", borderColor: "#66121d", glyphColor: "#fff" },
+    whatwashere: { background: "#97215c", borderColor: "#63143c", glyphColor: "#fff" },
+    kypworcester: { background: "#1f7a4a", borderColor: "#124f2f", glyphColor: "#fff" },
+    hongkongaerials: { background: "#168478", borderColor: "#0d574f", glyphColor: "#fff" },
+    flandersortho: { background: "#9a6413", borderColor: "#66410b", glyphColor: "#fff" },
+    brandenburg1953: { background: "#25379e", borderColor: "#172369", glyphColor: "#fff" },
+    polandgeoportal: { background: "#a62319", borderColor: "#6e1610", glyphColor: "#fff" },
+    massgis: { background: "#7d2890", borderColor: "#52185f", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -709,7 +729,17 @@
           this._col === "balearicsaerials" ||
           this._col === "portlandaerials" ||
           this._col === "germanypostcards" ||
-          this._col === "slsaustralia") &&
+          this._col === "slsaustralia" ||
+          this._col === "leodis" ||
+          this._col === "britainfromabove" ||
+          this._col === "tuckdbpostcards" ||
+          this._col === "whatwashere" ||
+          this._col === "kypworcester" ||
+          this._col === "hongkongaerials" ||
+          this._col === "flandersortho" ||
+          this._col === "brandenburg1953" ||
+          this._col === "polandgeoportal" ||
+          this._col === "massgis") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -971,6 +1001,16 @@
       case "portlandaerials": return "PortlandMaps Open Data";
       case "germanypostcards": return "Wikimedia Commons Vintage Postcards";
       case "slsaustralia": return "State Library of South Australia (Commons)";
+      case "leodis": return "Leodis (Leeds Libraries / Wetherby)";
+      case "britainfromabove": return "Britain From Above (Aerofilms)";
+      case "tuckdbpostcards": return "TuckDB Postcards (Raphael Tuck)";
+      case "whatwashere": return "What Was Here? (East Riding & York)";
+      case "kypworcester": return "Know Your Place (Worcester)";
+      case "hongkongaerials": return "HK GeoTiles (Lands Dept.)";
+      case "flandersortho": return "Digitaal Vlaanderen (Geopunt)";
+      case "brandenburg1953": return "GeoBasis-BB (LGB Brandenburg)";
+      case "polandgeoportal": return "Poland Geoportal (GUGiK)";
+      case "massgis": return "MassGIS Open Data";
       default: return "Library Record";
     }
   }
@@ -1090,7 +1130,7 @@
   }
 
   const basePhotos = allPhotos;
-  const ARCHIVE_CACHE_VERSION = "20261206a";
+  const ARCHIVE_CACHE_VERSION = "20261206b";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
