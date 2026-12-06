@@ -222,7 +222,7 @@ A static Google Maps explorer uniting **2,191,543 geolocated historical photogra
 - **Bibliothèque nationale de France (BnF / Gallica — Historic Photography Archive, 1850s–1950s)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_nationale_de_France)) — 260 Public Domain archival photographs and glass-plate press negatives (1853–1945) from BnF / Gallica, Agence Rol, Agence Meurisse, Eugène Atget & Charles Marville covering Paris, France & international expeditions
 - **GeoSampa Prefeitura de São Paulo (2004 Historic Orthophoto — MDC 2004)** ([GeoSampa](https://geosampa.prefeitura.sp.gov.br/)) — 259 open municipal GIS 2004 true-color orthophoto frames covering Centro Histórico, Avenida Paulista, Parque Ibirapuera, Pinheiros, Ipiranga & Interlagos, São Paulo, Brazil
 
-Use the archive dropdown in the header to filter and fly to any city, click any cluster to zoom in, or click any pin to view archival metadata, attribution, Prev/Next navigation, and full-size scans.
+Use the archive dropdown in the header to filter and fly to any city, click any cluster to zoom in, or click any pin to view archival metadata, attribution, Prev/Next navigation, and full-size scans. Archives load lazily on demand from a compact spatial index (`manifest.json` + `overview.json`, ~320 KB gzipped) with large collections (≥ 8 MB) spatially sharded under `data/archives/shards/` and bounded by an LRU in-memory cache.
 
 ## Setup
 
@@ -247,7 +247,8 @@ Use the archive dropdown in the header to filter and fly to any city, click any 
   ```sh
   python3 scripts/fetch_opensfhistory.py --format json
   ```
-- **External open-data archives** (`data/archives/*.json` — 217 global open-data archives):
+- **External open-data archives** (`data/archives/` — 217 global open-data archives with automatic spatial sharding & `overview.json` indexing):
   ```sh
   python3 scripts/fetch_archives.py
+  python3 scripts/fetch_archives.py --index-only   # Rebuild shards & spatial overview index only
   ```

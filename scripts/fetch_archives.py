@@ -28434,6 +28434,11 @@ def main():
         default=None,
         help="Optional directory to cache raw upstream downloads",
     )
+    parser.add_argument(
+        "--index-only",
+        action="store_true",
+        help="Skip upstream fetching and only rebuild spatial shards, manifest.json, and overview.json",
+    )
     args = parser.parse_args()
 
     manifest_path = args.out_dir / "manifest.json"
@@ -28446,23 +28451,34 @@ def main():
         except Exception:
             pass
 
-    for slug in args.archives:
-        summary = BUILDERS[slug](args.out_dir, args.raw_cache)
-        existing_by_slug[slug] = summary
+    if not args.index_only:
+        for slug in args.archives:
+            summary = BUILDERS[slug](args.out_dir, args.raw_cache)
+            existing_by_slug[slug] = summary
 
-    ordered = [existing_by_slug[s] for s in BUILDERS.keys() if s in existing_by_slug]
-    manifest = {
-        "generatedAt": now_iso(),
-        "totalGeolocated": sum(a["geolocatedCount"] for a in ordered),
-        "totalLocations": sum(a["uniqueLocationCount"] for a in ordered),
-        "archives": ordered,
-    }
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"\nWrote {manifest_path}: {manifest['totalGeolocated']:,} total geolocated photos "
-        f"across {manifest['totalLocations']:,} locations in {len(ordered)} archives."
-    )
+        ordered = [existing_by_slug[s] for s in BUILDERS.keys() if s in existing_by_slug]
+        manifest = {
+            "generatedAt": now_iso(),
+            "totalGeolocated": sum(a["geolocatedCount"] for a in ordered),
+            "totalLocations": sum(a["uniqueLocationCount"] for a in ordered),
+            "archives": ordered,
+        }
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        print(
+            f"\nWrote {manifest_path}: {manifest['totalGeolocated']:,} total geolocated photos "
+            f"across {manifest['totalLocations']:,} locations in {len(ordered)} archives."
+        )
+
+    # Build spatial shards (for archives >= 8 MB), enriched manifest.json, and overview.json
+    import sys as _sys
+    _scripts_dir = str(Path(__file__).resolve().parent)
+    if _scripts_dir not in _sys.path:
+        _sys.path.insert(0, _scripts_dir)
+    from build_spatial_index import build_spatial_index
+
+    build_spatial_index(args.out_dir)
 
 
 if __name__ == "__main__":
     main()
+

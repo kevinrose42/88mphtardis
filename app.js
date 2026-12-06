@@ -1089,10 +1089,14 @@
     sfData.locations = null;
   }
 
-  let unfilteredGroupsIndex = null;
+  const basePhotos = allPhotos;
+  const ARCHIVE_CACHE_VERSION = "20261206a";
+  const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
+  const LAZY_LOAD_MIN_ZOOM = 8;
+
   const colPhotoCounts = new Map();
-  for (let i = 0; i < allPhotos.length; i++) {
-    const c = allPhotos[i]._col;
+  for (let i = 0; i < basePhotos.length; i++) {
+    const c = basePhotos[i]._col;
     colPhotoCounts.set(c, (colPhotoCounts.get(c) || 0) + 1);
   }
 
@@ -1119,14 +1123,44 @@
     if (p._alignment) g.hasAligned = true;
   }
 
-  function hydrateExternalArchive(arc) {
+  // Lazy / on-demand external archive & spatial shard registry
+  const manifestBySlug = new Map();
+  const unitsBySlug = new Map(); // slug -> unitMeta[]
+  const unitMetaById = new Map(); // unitId -> { id, slug, file, bbox, count, locs, sizeBytes }
+  const loadedUnits = new Map(); // unitId -> { id, slug, photos, groups, photoCount, lastUsedAt }
+  const loadingUnits = new Set();
+  const failedUnits = new Set();
+  const pendingUnitQueue = [];
+  const pendingUnitSet = new Set();
+  let overviewCells = [];
+  let manifestTotalPhotos = 0;
+  let manifestTotalLocations = 0;
+  let manifestLoaded = false;
+  let totalLoadedExternalPhotos = 0;
+  let activeFetchWorkers = 0;
+  let lazyLoadTimer = null;
+  let lazyRefreshTimer = null;
+
+  function bboxIntersects(bbox, south, west, north, east, spansWorld) {
+    if (!bbox) return true;
+    if (bbox[2] < south || bbox[0] > north) return false;
+    if (spansWorld) return true;
+    return bbox[3] >= west && bbox[1] <= east;
+  }
+
+  function hydrateArchiveUnit(unitId, arc) {
     if (!arc || !arc.slug || !Array.isArray(arc.locations)) return 0;
+    if (loadedUnits.has(unitId)) {
+      loadedUnits.get(unitId).lastUsedAt = Date.now();
+      return 0;
+    }
     const slug = arc.slug;
-    if (loadedArchiveSlugs.has(slug)) return 0;
     loadedArchiveSlugs.add(slug);
     const rawLocations = arc.locations;
     const { locations: _dropLocations, ...arcMeta } = arc;
-    externalArchiveMeta.set(slug, arcMeta);
+    if (!externalArchiveMeta.has(slug)) {
+      externalArchiveMeta.set(slug, arcMeta);
+    }
     if (!COLLECTION_META[slug]) {
       COLLECTION_META[slug] = {
         label: arcMeta.title || arcMeta.shortTitle || slug,
@@ -1135,12 +1169,10 @@
       };
     }
 
-    totalCatalogCount += Number(arcMeta.totalCatalogPhotos || arcMeta.geolocatedCount || 0);
-
-    let added = 0;
-    const seenInArchive = new Set();
-    const mapByCoord = unfilteredGroupsIndex ? unfilteredGroupsIndex.mapByCoord : null;
-    const groups = unfilteredGroupsIndex ? unfilteredGroupsIndex.groups : null;
+    const photos = [];
+    const mapByCoord = new Map();
+    const groups = [];
+    const seenInUnit = new Set();
 
     for (let li = 0; li < rawLocations.length; li++) {
       const loc = rawLocations[li];
@@ -1152,8 +1184,8 @@
       for (let i = 0; i < items.length; i++) {
         const row = items[i];
         const pid = String(row[0]);
-        if (seenInArchive.has(pid)) continue;
-        seenInArchive.add(pid);
+        if (seenInUnit.has(pid)) continue;
+        seenInUnit.add(pid);
 
         const title = row[1] || pid;
         const yearLabel = row[2] || "Undated";
@@ -1174,17 +1206,21 @@
           ruleKey,
           pageToken
         );
-        allPhotos.push(photo);
-        if (mapByCoord) {
-          addPhotoToGroupIndex(mapByCoord, groups, photo);
-        }
-        added++;
+        photos.push(photo);
+        addPhotoToGroupIndex(mapByCoord, groups, photo);
       }
     }
-    if (added > 0) {
-      colPhotoCounts.set(slug, (colPhotoCounts.get(slug) || 0) + added);
-    }
-    return added;
+
+    loadedUnits.set(unitId, {
+      id: unitId,
+      slug,
+      photos,
+      groups,
+      photoCount: photos.length,
+      lastUsedAt: Date.now(),
+    });
+    totalLoadedExternalPhotos += photos.length;
+    return photos.length;
   }
 
   const rawAlignments = (window.STREETVIEW_ALIGNMENTS && window.STREETVIEW_ALIGNMENTS.byPhotoId) || {};
@@ -1592,13 +1628,21 @@
   let selectedCol = "all";
   let showingAlignedOnly = false;
   let archivesStillLoading = 0;
-  unfilteredGroupsIndex = buildGroupIndex(allPhotos);
-  let unfilteredGroupsCache = unfilteredGroupsIndex.groups;
-  let activeGroups = unfilteredGroupsCache;
+  const baseGroupsIndex = buildGroupIndex(basePhotos);
+  const baseGroups = baseGroupsIndex.groups;
+  let activeGroups = baseGroups;
 
   const statsEl = document.getElementById("stats");
   const colSelectEl = document.getElementById("collection-select");
   const filterAlignedBtn = document.getElementById("filter-aligned-btn");
+
+  function getAtlasTotalPhotos() {
+    return basePhotos.length + manifestTotalPhotos;
+  }
+
+  function getAtlasTotalLocations() {
+    return baseGroups.length + manifestTotalLocations;
+  }
 
   function updateDropdownCounts() {
     if (!colSelectEl) return;
@@ -1613,7 +1657,7 @@
       }
     } else {
       counts = colPhotoCounts;
-      poolLen = allPhotos.length;
+      poolLen = getAtlasTotalPhotos();
     }
     for (let i = 0; i < colSelectEl.options.length; i++) {
       const opt = colSelectEl.options[i];
@@ -1621,11 +1665,11 @@
       const meta = COLLECTION_META[slug];
       const base = (meta && meta.label) || slug;
       if (slug === "all") {
-        const suffix = archivesStillLoading > 0 ? "…" : "";
+        const suffix = !manifestLoaded && archivesStillLoading > 0 ? "…" : "";
         opt.textContent = `${base} (${poolLen.toLocaleString()}${suffix})`;
       } else {
         const n = counts.get(slug) || 0;
-        if (n === 0 && archivesStillLoading > 0 && !showingAlignedOnly && slug !== "menlo-park" && slug !== "santa-cruz" && slug !== "opensfhistory") {
+        if (n === 0 && !manifestLoaded && !showingAlignedOnly && slug !== "menlo-park" && slug !== "santa-cruz" && slug !== "opensfhistory") {
           opt.textContent = `${base} (loading…)`;
         } else {
           opt.textContent = `${base} (${n.toLocaleString()})`;
@@ -1636,10 +1680,12 @@
 
   function updateStats(photoCount, locCount) {
     if (!statsEl) return;
-    const loadingNote =
-      archivesStillLoading > 0
-        ? ` · loading ${archivesStillLoading} more archive${archivesStillLoading === 1 ? "" : "s"}…`
-        : "";
+    let loadingNote = "";
+    if (!manifestLoaded && archivesStillLoading > 0) {
+      loadingNote = " · loading archive index…";
+    } else if (loadingUnits.size > 0) {
+      loadingNote = ` · loading ${loadingUnits.size} local archive${loadingUnits.size === 1 ? "" : "s"}…`;
+    }
     if (selectedCol === "all" && !showingAlignedOnly) {
       statsEl.textContent = `${photoCount.toLocaleString()} geolocated photos across ${locCount.toLocaleString()} locations (of ${totalCatalogCount.toLocaleString()} cataloged)${loadingNote}`;
     } else {
@@ -1647,7 +1693,7 @@
     }
   }
   updateDropdownCounts();
-  updateStats(allPhotos.length, activeGroups.length);
+  updateStats(getAtlasTotalPhotos(), getAtlasTotalLocations());
 
   await loadMaps(window.GOOGLE_MAPS_API_KEY);
   const { Map: GoogleMap, InfoWindow } = await google.maps.importLibrary("maps");
@@ -1660,6 +1706,56 @@
     gestureHandling: "greedy",
   });
   const info = new InfoWindow();
+
+  function getCurrentPaddedBounds(padRatio = 0.2) {
+    const mapBounds = map.getBounds();
+    if (!mapBounds) return null;
+    const ne = mapBounds.getNorthEast();
+    const sw = mapBounds.getSouthWest();
+    const latPad = Math.max((ne.lat() - sw.lat()) * padRatio, 0.002);
+    const south = sw.lat() - latPad;
+    const north = ne.lat() + latPad;
+    const rawLngSpan = ne.lng() - sw.lng();
+    const spansWorld = sw.lng() > ne.lng() || rawLngSpan >= 340;
+    const lngPad = Math.max(Math.abs(rawLngSpan) * padRatio, 0.002);
+    const west = sw.lng() - lngPad;
+    const east = ne.lng() + lngPad;
+    return { south, north, west, east, spansWorld };
+  }
+
+  function evictLruUnitsIfNeeded() {
+    if (totalLoadedExternalPhotos <= MAX_LOADED_EXTERNAL_PHOTOS) return;
+    const vb = getCurrentPaddedBounds(0.35);
+
+    while (totalLoadedExternalPhotos > MAX_LOADED_EXTERNAL_PHOTOS && loadedUnits.size > 1) {
+      let oldestOffscreen = null;
+      let oldestAny = null;
+
+      loadedUnits.forEach((u) => {
+        const isSelected = selectedCol !== "all" && u.slug === selectedCol;
+        const meta = unitMetaById.get(u.id);
+        const inView =
+          vb && meta && meta.bbox
+            ? bboxIntersects(meta.bbox, vb.south, vb.west, vb.north, vb.east, vb.spansWorld)
+            : false;
+
+        if (!inView && !isSelected) {
+          if (!oldestOffscreen || u.lastUsedAt < oldestOffscreen.lastUsedAt) {
+            oldestOffscreen = u;
+          }
+        } else if (!inView) {
+          if (!oldestAny || u.lastUsedAt < oldestAny.lastUsedAt) {
+            oldestAny = u;
+          }
+        }
+      });
+
+      const victim = oldestOffscreen || oldestAny;
+      if (!victim) break;
+      loadedUnits.delete(victim.id);
+      totalLoadedExternalPhotos = Math.max(0, totalLoadedExternalPhotos - victim.photoCount);
+    }
+  }
 
   let renderedMarkers = [];
   function clearRenderedMarkers() {
@@ -1709,19 +1805,24 @@
     el.textContent = formatClusterCount(count);
     const centerLat = cell.sumLat / count;
     const centerLng = cell.sumLng / count;
+    const locTotal = cell.locTotal || cell.groups.length;
     const marker = new AdvancedMarkerElement({
       map,
       position: { lat: centerLat, lng: centerLng },
       content: el,
-      title: `${count.toLocaleString()} photos across ${cell.groups.length.toLocaleString()} locations (click to zoom in)`,
+      title: `${count.toLocaleString()} photos across ${locTotal.toLocaleString()} locations (click to zoom in)`,
       zIndex: cell.hasAligned ? 500 : 150,
     });
     marker.addListener("click", () => {
       const spanLat = cell.maxLat - cell.minLat;
       const spanLng = cell.maxLng - cell.minLng;
-      if (spanLat < 0.00025 && spanLng < 0.00025) {
+      const targetZoom =
+        cell.overviewCount > 0
+          ? Math.min(18, Math.max((map.getZoom() || 2) + 3, 11))
+          : Math.min(18, (map.getZoom() || 12) + 2);
+      if (spanLat < 0.002 && spanLng < 0.002) {
         map.panTo({ lat: centerLat, lng: centerLng });
-        map.setZoom(Math.min(18, (map.getZoom() || 12) + 2));
+        map.setZoom(targetZoom);
       } else {
         const b = new google.maps.LatLngBounds(
           { lat: cell.minLat, lng: cell.minLng },
@@ -1733,22 +1834,13 @@
     renderedMarkers.push(marker);
   }
 
-  // Viewport-culled spatial grid clustering (keeps <= ~180 AdvancedMarkerElement DOM nodes live at all zoom levels)
+  // Viewport-culled spatial grid clustering (merging loaded groups + unloaded overview summary cells)
   function renderViewportMarkers() {
     clearRenderedMarkers();
-    const mapBounds = map.getBounds();
-    if (!mapBounds || activeGroups.length === 0) return;
+    const vb = getCurrentPaddedBounds(0.2);
+    if (!vb) return;
 
-    const ne = mapBounds.getNorthEast();
-    const sw = mapBounds.getSouthWest();
-    const latPad = Math.max((ne.lat() - sw.lat()) * 0.2, 0.002);
-    const south = sw.lat() - latPad;
-    const north = ne.lat() + latPad;
-    const rawLngSpan = ne.lng() - sw.lng();
-    const spansWorld = sw.lng() > ne.lng() || rawLngSpan >= 340;
-    const lngPad = Math.max(Math.abs(rawLngSpan) * 0.2, 0.002);
-    const west = sw.lng() - lngPad;
-    const east = ne.lng() + lngPad;
+    const { south, north, west, east, spansWorld } = vb;
     const zoom = map.getZoom() || 3;
 
     const visible = [];
@@ -1762,9 +1854,22 @@
         visible.push(g);
       }
     }
-    if (visible.length === 0) return;
 
-    if (visible.length <= 180 || zoom >= 17) {
+    const visibleOverview = [];
+    if (!showingAlignedOnly && overviewCells.length > 0) {
+      for (let i = 0; i < overviewCells.length; i++) {
+        const oc = overviewCells[i];
+        if (loadedUnits.has(oc.unitId)) continue;
+        if (selectedCol !== "all" && oc.slug !== selectedCol) continue;
+        if (oc.maxLat < south || oc.minLat > north) continue;
+        if (!spansWorld && (oc.maxLng < west || oc.minLng > east)) continue;
+        visibleOverview.push(oc);
+      }
+    }
+
+    if (visible.length === 0 && visibleOverview.length === 0) return;
+
+    if (visibleOverview.length === 0 && (visible.length <= 180 || zoom >= 17)) {
       for (let i = 0; i < visible.length; i++) {
         addPinMarker(visible[i]);
       }
@@ -1784,6 +1889,8 @@
       if (!cell) {
         cell = {
           groups: [],
+          overviewCount: 0,
+          locTotal: 0,
           photoCount: 0,
           sumLat: 0,
           sumLng: 0,
@@ -1797,6 +1904,7 @@
       }
       const w = g.photos.length;
       cell.groups.push(g);
+      cell.locTotal += 1;
       cell.photoCount += w;
       cell.sumLat += g.lat * w;
       cell.sumLng += g.lng * w;
@@ -1807,8 +1915,41 @@
       if (g.hasAligned) cell.hasAligned = true;
     }
 
+    for (let i = 0; i < visibleOverview.length; i++) {
+      const oc = visibleOverview[i];
+      const cx = Math.floor((oc.wx * scale) / CELL_PX);
+      const cy = Math.floor((oc.wy * scale) / CELL_PX);
+      const key = `${cx}:${cy}`;
+      let cell = cells.get(key);
+      if (!cell) {
+        cell = {
+          groups: [],
+          overviewCount: 0,
+          locTotal: 0,
+          photoCount: 0,
+          sumLat: 0,
+          sumLng: 0,
+          minLat: oc.minLat,
+          maxLat: oc.maxLat,
+          minLng: oc.minLng,
+          maxLng: oc.maxLng,
+          hasAligned: false,
+        };
+        cells.set(key, cell);
+      }
+      cell.overviewCount += 1;
+      cell.locTotal += oc.locs;
+      cell.photoCount += oc.count;
+      cell.sumLat += oc.lat * oc.count;
+      cell.sumLng += oc.lng * oc.count;
+      if (oc.minLat < cell.minLat) cell.minLat = oc.minLat;
+      if (oc.maxLat > cell.maxLat) cell.maxLat = oc.maxLat;
+      if (oc.minLng < cell.minLng) cell.minLng = oc.minLng;
+      if (oc.maxLng > cell.maxLng) cell.maxLng = oc.maxLng;
+    }
+
     cells.forEach((cell) => {
-      if (cell.groups.length === 1) {
+      if (cell.overviewCount === 0 && cell.groups.length === 1) {
         addPinMarker(cell.groups[0]);
       } else {
         addClusterMarker(cell);
@@ -1816,27 +1957,227 @@
     });
   }
 
-  map.addListener("idle", renderViewportMarkers);
+  function scheduleLazyRefresh() {
+    if (lazyRefreshTimer !== null) return;
+    lazyRefreshTimer = setTimeout(() => {
+      lazyRefreshTimer = null;
+      applyCollectionAndFilters(false, false);
+    }, 120);
+  }
+
+  function scheduleLazyLoadForView(delayMs = 130) {
+    if (lazyLoadTimer !== null) clearTimeout(lazyLoadTimer);
+    lazyLoadTimer = setTimeout(() => {
+      lazyLoadTimer = null;
+      ensureArchivesForCurrentView();
+    }, delayMs);
+  }
+
+  function enqueueUnits(unitIds, prioritize = false) {
+    let addedAny = false;
+    for (let i = 0; i < unitIds.length; i++) {
+      const uid = unitIds[i];
+      if (!unitMetaById.has(uid)) continue;
+      if (loadedUnits.has(uid)) {
+        loadedUnits.get(uid).lastUsedAt = Date.now();
+        continue;
+      }
+      if (loadingUnits.has(uid) || failedUnits.has(uid)) continue;
+      if (pendingUnitSet.has(uid)) {
+        if (prioritize) {
+          const idx = pendingUnitQueue.indexOf(uid);
+          if (idx > 0) {
+            pendingUnitQueue.splice(idx, 1);
+            pendingUnitQueue.unshift(uid);
+          }
+        }
+        continue;
+      }
+      pendingUnitSet.add(uid);
+      if (prioritize) {
+        pendingUnitQueue.unshift(uid);
+      } else {
+        pendingUnitQueue.push(uid);
+      }
+      addedAny = true;
+    }
+    if (addedAny) {
+      drainUnitQueue();
+    }
+  }
+
+  function drainUnitQueue() {
+    const MAX_CONCURRENCY = 4;
+    while (activeFetchWorkers < MAX_CONCURRENCY && pendingUnitQueue.length > 0) {
+      const uid = pendingUnitQueue.shift();
+      pendingUnitSet.delete(uid);
+      if (loadedUnits.has(uid) || loadingUnits.has(uid) || failedUnits.has(uid)) continue;
+      const meta = unitMetaById.get(uid);
+      if (!meta || !meta.file) continue;
+
+      activeFetchWorkers++;
+      loadingUnits.add(uid);
+      updateStats(lastDisplayPhotoCount, lastDisplayLocCount);
+
+      fetch(`${meta.file}?v=${ARCHIVE_CACHE_VERSION}`)
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+        .then((arc) => {
+          hydrateArchiveUnit(uid, arc);
+          evictLruUnitsIfNeeded();
+          scheduleLazyRefresh();
+        })
+        .catch((err) => {
+          failedUnits.add(uid);
+          console.warn(`Archive unit ${uid} failed to load:`, err);
+        })
+        .finally(() => {
+          loadingUnits.delete(uid);
+          activeFetchWorkers--;
+          updateStats(lastDisplayPhotoCount, lastDisplayLocCount);
+          if (pendingUnitQueue.length > 0) {
+            drainUnitQueue();
+          } else if (loadingUnits.size === 0) {
+            scheduleLazyRefresh();
+          }
+        });
+    }
+  }
+
+  function ensureArchivesForCurrentView() {
+    if (!manifestLoaded) return;
+    const now = Date.now();
+    const vb = getCurrentPaddedBounds(0.18);
+    const zoom = map.getZoom() || 2;
+
+    loadedUnits.forEach((u) => {
+      if (selectedCol !== "all" && u.slug === selectedCol) {
+        u.lastUsedAt = now;
+        return;
+      }
+      const meta = unitMetaById.get(u.id);
+      if (vb && meta && meta.bbox && bboxIntersects(meta.bbox, vb.south, vb.west, vb.north, vb.east, vb.spansWorld)) {
+        u.lastUsedAt = now;
+      }
+    });
+
+    if (showingAlignedOnly) return;
+
+    // 1. Explicitly selected external archive
+    if (selectedCol !== "all" && unitsBySlug.has(selectedCol)) {
+      const slugUnits = unitsBySlug.get(selectedCol);
+      if (slugUnits.length === 1) {
+        enqueueUnits([slugUnits[0].id], true);
+        return;
+      }
+      const inViewIds = [];
+      for (let i = 0; i < slugUnits.length; i++) {
+        const u = slugUnits[i];
+        if (!vb || bboxIntersects(u.bbox, vb.south, vb.west, vb.north, vb.east, vb.spansWorld)) {
+          inViewIds.push(u.id);
+        }
+      }
+      if (inViewIds.length > 0 && inViewIds.length <= 8) {
+        enqueueUnits(inViewIds, true);
+      } else if (inViewIds.length === 0) {
+        const hasAnyLoaded = slugUnits.some((u) => loadedUnits.has(u.id));
+        if (!hasAnyLoaded) {
+          const mEntry = manifestBySlug.get(selectedCol);
+          const cLat = mEntry && mEntry.center ? mEntry.center[0] : 0;
+          const cLng = mEntry && mEntry.center ? mEntry.center[1] : 0;
+          const sorted = slugUnits.slice().sort((a, b) => {
+            const da = Math.hypot((a.bbox[0] + a.bbox[2]) / 2 - cLat, (a.bbox[1] + a.bbox[3]) / 2 - cLng);
+            const db = Math.hypot((b.bbox[0] + b.bbox[2]) / 2 - cLat, (b.bbox[1] + b.bbox[3]) / 2 - cLng);
+            return da - db;
+          });
+          enqueueUnits(sorted.slice(0, 2).map((u) => u.id), true);
+        }
+      }
+      return;
+    }
+
+    // 2. Viewport-driven lazy loading in "All Archives" mode when zoomed in
+    if (selectedCol === "all" && vb && zoom >= LAZY_LOAD_MIN_ZOOM && overviewCells.length > 0) {
+      const candidateCounts = new Map();
+      for (let i = 0; i < overviewCells.length; i++) {
+        const oc = overviewCells[i];
+        if (loadedUnits.has(oc.unitId) || loadingUnits.has(oc.unitId) || failedUnits.has(oc.unitId)) {
+          continue;
+        }
+        if (oc.maxLat < vb.south || oc.minLat > vb.north) continue;
+        if (!vb.spansWorld && (oc.maxLng < vb.west || oc.minLng > vb.east)) continue;
+        candidateCounts.set(oc.unitId, (candidateCounts.get(oc.unitId) || 0) + oc.count);
+      }
+
+      if (candidateCounts.size > 0) {
+        const ranked = Array.from(candidateCounts.entries()).sort((a, b) => b[1] - a[1]);
+        const minCount = zoom >= 12 ? 1 : zoom >= 10 ? 5 : 20;
+        const maxBurst = zoom >= 12 ? 18 : zoom >= 10 ? 10 : 6;
+        const toLoad = [];
+        for (let i = 0; i < ranked.length && toLoad.length < maxBurst; i++) {
+          const [uid, visCnt] = ranked[i];
+          const meta = unitMetaById.get(uid);
+          if (visCnt >= minCount || (zoom >= 10 && meta && meta.sizeBytes <= 1500000)) {
+            toLoad.push(uid);
+          }
+        }
+        if (toLoad.length > 0) {
+          enqueueUnits(toLoad, false);
+        }
+      }
+    }
+  }
+
+  map.addListener("idle", () => {
+    renderViewportMarkers();
+    scheduleLazyLoadForView(130);
+  });
+
+  let lastDisplayPhotoCount = getAtlasTotalPhotos();
+  let lastDisplayLocCount = getAtlasTotalLocations();
 
   function applyCollectionAndFilters(flyToRegion = false, closePopup = true) {
     if (closePopup) info.close();
-    let filteredCount;
+    let displayPhotos;
+    let displayLocs;
+
     if (selectedCol === "all" && !showingAlignedOnly) {
-      if (!unfilteredGroupsCache) unfilteredGroupsCache = buildGroups(allPhotos);
-      activeGroups = unfilteredGroupsCache;
-      filteredCount = allPhotos.length;
+      const merged = baseGroups.slice();
+      loadedUnits.forEach((u) => {
+        for (let i = 0; i < u.groups.length; i++) merged.push(u.groups[i]);
+      });
+      activeGroups = merged;
+      displayPhotos = getAtlasTotalPhotos();
+      displayLocs = getAtlasTotalLocations();
+    } else if (!showingAlignedOnly && manifestBySlug.has(selectedCol)) {
+      const slugUnits = unitsBySlug.get(selectedCol) || [];
+      const merged = [];
+      for (let ui = 0; ui < slugUnits.length; ui++) {
+        const u = loadedUnits.get(slugUnits[ui].id);
+        if (!u) continue;
+        for (let i = 0; i < u.groups.length; i++) merged.push(u.groups[i]);
+      }
+      activeGroups = merged;
+      const mEntry = manifestBySlug.get(selectedCol);
+      displayPhotos = mEntry ? mEntry.geolocatedCount : 0;
+      displayLocs = mEntry ? mEntry.uniqueLocationCount : merged.length;
     } else {
-      const filtered = allPhotos.filter((p) => {
+      const filtered = basePhotos.filter((p) => {
         if (showingAlignedOnly && !p._alignment) return false;
         if (selectedCol !== "all" && p._col !== selectedCol) return false;
         return true;
       });
       activeGroups = buildGroups(filtered);
-      filteredCount = filtered.length;
+      displayPhotos = filtered.length;
+      displayLocs = activeGroups.length;
     }
 
+    lastDisplayPhotoCount = displayPhotos;
+    lastDisplayLocCount = displayLocs;
     updateDropdownCounts();
-    updateStats(filteredCount, activeGroups.length);
+    updateStats(displayPhotos, displayLocs);
 
     if (flyToRegion) {
       if (showingAlignedOnly && activeGroups.length > 0) {
@@ -1864,6 +2205,7 @@
         if (filterAlignedBtn) filterAlignedBtn.setAttribute("aria-pressed", "false");
       }
       applyCollectionAndFilters(true);
+      ensureArchivesForCurrentView();
     });
   }
 
@@ -1883,61 +2225,113 @@
     });
   }
 
-  // Progressively load external historical photo archives across 6 continents
+  // Load lightweight spatial manifest + overview cluster index (< 1.2 MB raw, ~320 KB gzipped)
+  // Full archive/shard JSONs load lazily on demand as the user zooms into regions or selects archives.
   async function loadExternalArchives() {
-    let refreshTimer = null;
-    const scheduleRefresh = () => {
-      if (refreshTimer !== null) return;
-      refreshTimer = setTimeout(() => {
-        refreshTimer = null;
-        applyCollectionAndFilters(false, false);
-      }, 450);
-    };
+    archivesStillLoading = 1;
+    updateDropdownCounts();
+    updateStats(lastDisplayPhotoCount, lastDisplayLocCount);
 
     try {
-      const resp = await fetch("data/archives/manifest.json?v=20261202k");
-      if (!resp.ok) return;
-      const manifest = await resp.json();
-      const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
-      if (entries.length === 0) return;
-
-      archivesStillLoading = entries.length;
-      updateDropdownCounts();
-      updateStats(
-        selectedCol === "all" && !showingAlignedOnly ? allPhotos.length : activeGroups.reduce((s, g) => s + g.photos.length, 0),
-        activeGroups.length
-      );
-
-      let nextIdx = 0;
-      const CONCURRENCY = 8;
-      const worker = async () => {
-        while (nextIdx < entries.length) {
-          const entry = entries[nextIdx++];
-          try {
-            const r = await fetch(`${entry.file}?v=20261202k`);
-            if (!r.ok) continue;
-            const arc = await r.json();
-            hydrateExternalArchive(arc);
-          } catch (err) {
-            console.warn(`Archive ${entry.slug} failed to load:`, err);
-          } finally {
-            archivesStillLoading = Math.max(0, archivesStillLoading - 1);
-            if (archivesStillLoading > 0) {
-              scheduleRefresh();
-            }
-          }
-        }
-      };
-
-      await Promise.all(
-        Array.from({ length: Math.min(CONCURRENCY, entries.length) }, () => worker())
-      );
-
-      if (refreshTimer !== null) {
-        clearTimeout(refreshTimer);
-        refreshTimer = null;
+      const [mResp, ovResp] = await Promise.all([
+        fetch(`data/archives/manifest.json?v=${ARCHIVE_CACHE_VERSION}`),
+        fetch(`data/archives/overview.json?v=${ARCHIVE_CACHE_VERSION}`).catch(() => null),
+      ]);
+      if (!mResp.ok) {
+        archivesStillLoading = 0;
+        updateStats(lastDisplayPhotoCount, lastDisplayLocCount);
+        return;
       }
+      const manifest = await mResp.json();
+      const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
+
+      manifestTotalPhotos = 0;
+      manifestTotalLocations = 0;
+
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const slug = entry.slug;
+        if (!slug) continue;
+        manifestBySlug.set(slug, entry);
+        manifestTotalPhotos += entry.geolocatedCount || 0;
+        manifestTotalLocations += entry.uniqueLocationCount || 0;
+        totalCatalogCount += Number(entry.totalCatalogPhotos || entry.geolocatedCount || 0);
+        colPhotoCounts.set(slug, entry.geolocatedCount || 0);
+        if (!COLLECTION_META[slug]) {
+          COLLECTION_META[slug] = {
+            label: entry.title || entry.shortTitle || slug,
+            center: entry.center ? { lat: entry.center[0], lng: entry.center[1] } : { lat: 22.0, lng: 5.0 },
+            zoom: entry.zoom || 12,
+          };
+        }
+
+        const slugUnits = [];
+        if (entry.sharded && Array.isArray(entry.shards) && entry.shards.length > 0) {
+          for (let si = 0; si < entry.shards.length; si++) {
+            const s = entry.shards[si];
+            const uMeta = {
+              id: s.id,
+              slug,
+              file: s.file,
+              bbox: s.bbox || entry.bbox,
+              count: s.count || 0,
+              locs: s.locs || 0,
+              sizeBytes: s.sizeBytes || 0,
+            };
+            slugUnits.push(uMeta);
+            unitMetaById.set(uMeta.id, uMeta);
+          }
+        } else if (entry.file) {
+          const uMeta = {
+            id: slug,
+            slug,
+            file: entry.file,
+            bbox: entry.bbox,
+            count: entry.geolocatedCount || 0,
+            locs: entry.uniqueLocationCount || 0,
+            sizeBytes: entry.sizeBytes || 0,
+          };
+          slugUnits.push(uMeta);
+          unitMetaById.set(uMeta.id, uMeta);
+        }
+        unitsBySlug.set(slug, slugUnits);
+      }
+
+      if (ovResp && ovResp.ok) {
+        const ov = await ovResp.json();
+        const ovUnits = Array.isArray(ov.units) ? ov.units : [];
+        const ovSlugs = Array.isArray(ov.unitSlug) ? ov.unitSlug : [];
+        const rawCells = Array.isArray(ov.cells) ? ov.cells : [];
+        const parsed = new Array(rawCells.length);
+        for (let i = 0; i < rawCells.length; i++) {
+          const c = rawCells[i];
+          const lat = c[1];
+          const lng = c[2];
+          const sinLat = Math.sin((lat * Math.PI) / 180);
+          const wy = 256 * (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI));
+          const wx = 256 * ((lng + 180) / 360);
+          parsed[i] = {
+            unitId: ovUnits[c[0]],
+            slug: ovSlugs[c[0]],
+            lat,
+            lng,
+            wx,
+            wy,
+            count: c[3],
+            locs: c[4],
+            minLat: c[5],
+            minLng: c[6],
+            maxLat: c[7],
+            maxLng: c[8],
+          };
+        }
+        overviewCells = parsed;
+      }
+
+      manifestLoaded = true;
+      archivesStillLoading = 0;
       applyCollectionAndFilters(false, false);
+      ensureArchivesForCurrentView();
     } catch (err) {
       archivesStillLoading = 0;
       console.warn("External archives manifest unavailable:", err);
