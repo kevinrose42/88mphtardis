@@ -246,6 +246,9 @@
     brandenburg1953: { label: "GeoBasis-BB — Brandenburg 1953 Postwar Historic Aerial Survey", center: { lat: 52.39, lng: 13.55 }, zoom: 8 },
     polandgeoportal: { label: "Poland Geoportal (GUGiK) — Nationwide Archival Orthophotos (1995–2004)", center: { lat: 52.00, lng: 19.30 }, zoom: 6 },
     massgis: { label: "MassGIS — Massachusetts Statewide Historic Aerials (1990s B&W & 2001 Color)", center: { lat: 42.26, lng: -71.35 }, zoom: 8 },
+    cantabriaaerials: { label: "Gobierno de Cantabria (Mapas Cantabria) — Historic Aerial Orthophotos of Cantabria, Spain (1945–2001)", center: { lat: 43.25, lng: -4.02 }, zoom: 9 },
+    alsaceaerials: { label: "DataGrandEst / CIGAL — Historic Aerial Orthophotos of Alsace, France (1950–1998)", center: { lat: 48.28, lng: 7.48 }, zoom: 9 },
+    dcgisaerials: { label: "DC GIS (OCTO) — Historic Aerial Orthophotos of Washington, D.C. (1927–2002)", center: { lat: 38.905, lng: -77.02 }, zoom: 12 },
   };
 
   const PIN_COLORS = {
@@ -477,6 +480,9 @@
     brandenburg1953: { background: "#25379e", borderColor: "#172369", glyphColor: "#fff" },
     polandgeoportal: { background: "#a62319", borderColor: "#6e1610", glyphColor: "#fff" },
     massgis: { background: "#7d2890", borderColor: "#52185f", glyphColor: "#fff" },
+    cantabriaaerials: { background: "#b54217", borderColor: "#782b0e", glyphColor: "#fff" },
+    alsaceaerials: { background: "#1f42a6", borderColor: "#142a6b", glyphColor: "#fff" },
+    dcgisaerials: { background: "#167a96", borderColor: "#0d5163", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -739,7 +745,10 @@
           this._col === "flandersortho" ||
           this._col === "brandenburg1953" ||
           this._col === "polandgeoportal" ||
-          this._col === "massgis") &&
+          this._col === "massgis" ||
+          this._col === "cantabriaaerials" ||
+          this._col === "alsaceaerials" ||
+          this._col === "dcgisaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1011,6 +1020,9 @@
       case "brandenburg1953": return "GeoBasis-BB (LGB Brandenburg)";
       case "polandgeoportal": return "Poland Geoportal (GUGiK)";
       case "massgis": return "MassGIS Open Data";
+      case "cantabriaaerials": return "Mapas Cantabria (INSPIRE)";
+      case "alsaceaerials": return "DataGrandEst / CIGAL";
+      case "dcgisaerials": return "Open Data DC (DC GIS)";
       default: return "Library Record";
     }
   }
@@ -1130,7 +1142,7 @@
   }
 
   const basePhotos = allPhotos;
-  const ARCHIVE_CACHE_VERSION = "20261206b";
+  const ARCHIVE_CACHE_VERSION = "20261210a";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 

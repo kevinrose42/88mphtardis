@@ -30074,6 +30074,343 @@ def build_massgis(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 228. Gobierno de Cantabria (Mapas Cantabria / INSPIRE) — Historic Aerial Orthophotos (1945–2001)
+CANTABRIA_BASE = "https://geoservicios.cantabria.es/inspire/rest/services"
+CANTABRIA_SURVEYS = [
+    ("ct45", "Ortofoto_45_46_WebMercator", "1945–1946", 1945, "1945–46 Vuelo Americano Serie A B&W Orthophoto"),
+    ("ct56", "Ortofoto_56_57_WebMercator", "1956–1957", 1956, "1956–57 Vuelo Americano Serie B B&W Orthophoto"),
+    ("ct77", "Ortofoto_77_86_WebMercator", "1977–1986", 1981, "1977–86 Interministerial B&W Aerial Survey"),
+    ("ct88", "Ortofoto_80_90_WebMercator", "1988–1991", 1989, "1988–91 Regional Cadastre B&W Orthophoto"),
+    ("ct01", "Ortofoto_2001_WebMercator", "2001", 2001, "2001 Regional Color Orthophoto"),
+]
+_CANTABRIA_HUBS = [
+    (43.4623, -3.8099, "Santander", 3),
+    (43.4380, -3.8450, "Camargo & El Astillero", 2),
+    (43.3494, -4.0479, "Torrelavega", 2),
+    (43.3827, -3.2186, "Castro-Urdiales", 2),
+    (43.4126, -3.4126, "Laredo", 2),
+    (43.4437, -3.4578, "Santoña", 1),
+    (43.3905, -4.1074, "Santillana del Mar", 1),
+    (43.3869, -4.2904, "Comillas", 1),
+    (43.3853, -4.3983, "San Vicente de la Barquera", 1),
+    (43.0012, -4.1391, "Reinosa & Campoo", 2),
+    (43.1536, -4.6231, "Potes & Liébana", 1),
+    (43.4316, -4.0445, "Suances", 1),
+    (43.4813, -3.5236, "Noja & Isla", 1),
+    (43.3075, -4.2333, "Cabezón de la Sal", 1),
+    (43.2614, -4.0653, "Los Corrales de Buelna", 1),
+    (43.3428, -3.7436, "Liérganes & Miera", 1),
+    (43.3964, -3.4494, "Colindres", 1),
+    (43.2572, -3.4647, "Ramales de la Victoria", 1),
+]
+
+
+def build_cantabriaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[228/230] Building Gobierno de Cantabria — Historic Aerial Orthophotos of Cantabria, Spain (1945–2001)...", flush=True)
+    cache_file = (raw_cache / "cantabriaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_CANTABRIA_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [Cantabria] Built {len(cells):,} candidate EPSG:3857 cells across {len(CANTABRIA_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in CANTABRIA_SURVEYS:
+            def _chk_ct(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (42.75 <= lat <= 43.55 and -4.85 <= lng <= -3.10):
+                    return None
+                u = (
+                    f"{CANTABRIA_BASE}/{_svc}/MapServer/export"
+                    f"?bbox={bb}&bboxSR=3857&imageSR=3857&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_ct, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Cantabria] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Gobierno de Cantabria / Mapas Cantabria (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in CANTABRIA_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{CANTABRIA_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{CANTABRIA_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{CANTABRIA_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://mapas.cantabria.es/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "cantabriaaerials",
+        "title": "Gobierno de Cantabria (Mapas Cantabria) — Historic Aerial Orthophotos of Cantabria, Spain (1945–2001)",
+        "shortTitle": "Cantabria Spain Historic Aerials (1945–2001)",
+        "badge": "CANT",
+        "city": "Cantabria, Spain — Santander, Torrelavega, Castro-Urdiales, Laredo, Santoña, Santillana del Mar, Comillas, San Vicente de la Barquera, Reinosa & Potes",
+        "sourceUrl": "https://mapas.cantabria.es/",
+        "publisher": "Gobierno de Cantabria — Dirección General de Ordenación del Territorio y Urbanismo (Mapas Cantabria / INSPIRE)",
+        "rights": (
+            "Five historical aerial orthophoto surveys of Cantabria spanning 1945–1946 (Vuelo Americano Serie A), "
+            "1956–1957 (Serie B), 1977–1986, 1988–1991, and 2001, openly published via Mapas Cantabria INSPIRE REST services (CC BY 4.0)."
+        ),
+        "center": [43.25, -4.02],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 229. DataGrandEst / CIGAL (Région Grand Est) — Historic Aerial Orthophotos of Alsace, France (1950–1998)
+ALSACE_WMS = "https://www.datagrandest.fr/geoserver/geograndest/wms"
+ALSACE_SURVEYS = [
+    ("al50", "CIGAL_ORTHO_HISTO_1950_51_ALS_TIF_CC48", "1950–1951", 1950, "1950–51 Postwar B&W Historical Orthophoto"),
+    ("al56", "CIGAL_ORTHO_HISTO_1956_ALS_TIF_CC48", "1956–1962", 1958, "1956–62 B&W Historical Orthophoto"),
+    ("al97", "CIGAL_ORTHORVB_1997_1998_ALSACE_TIF_A_C48", "1997–1998", 1998, "1997–98 Color Regional Orthophoto"),
+]
+_ALSACE_HUBS = [
+    (48.5818, 7.7509, "Strasbourg", 3),
+    (48.0794, 7.3585, "Colmar", 2),
+    (47.7508, 7.3359, "Mulhouse", 3),
+    (48.8156, 7.7905, "Haguenau", 2),
+    (48.2594, 7.4542, "Sélestat", 2),
+    (48.4622, 7.4820, "Obernai", 1),
+    (48.7417, 7.3622, "Saverne", 1),
+    (49.0372, 7.9442, "Wissembourg", 1),
+    (48.1667, 7.2972, "Riquewihr", 1),
+    (48.1951, 7.3183, "Ribeauvillé", 1),
+    (48.0428, 7.3061, "Eguisheim", 1),
+    (48.1389, 7.2614, "Kaysersberg", 1),
+    (47.9078, 7.2104, "Guebwiller", 1),
+    (47.8117, 7.1014, "Thann", 1),
+    (48.0181, 7.5289, "Neuf-Brisach", 1),
+    (48.5422, 7.4922, "Molsheim", 1),
+    (48.4086, 7.4494, "Barr", 1),
+    (48.4222, 7.6611, "Erstein", 1),
+    (47.5889, 7.5614, "Saint-Louis & Huningue", 2),
+    (47.6231, 7.2378, "Altkirch", 1),
+]
+
+
+def build_alsaceaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[229/230] Building DataGrandEst / CIGAL — Historic Aerial Orthophotos of Alsace, France (1950–1998)...", flush=True)
+    cache_file = (raw_cache / "alsaceaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_ALSACE_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [Alsace] Built {len(cells):,} candidate EPSG:3857 cells across {len(ALSACE_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in ALSACE_SURVEYS:
+            def _chk_al(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (47.42 <= lat <= 49.10 and 6.84 <= lng <= 8.25):
+                    return None
+                u = (
+                    f"{ALSACE_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:3857&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=16.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_al, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Alsace] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · DataGrandEst / CIGAL (Licence Ouverte 2.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in ALSACE_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{ALSACE_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{ALSACE_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=480&HEIGHT=480&FORMAT=image/jpeg",
+            "full": f"{ALSACE_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+            "page": "https://www.datagrandest.fr/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "alsaceaerials",
+        "title": "DataGrandEst / CIGAL — Historic Aerial Orthophotos of Alsace, France (1950–1998)",
+        "shortTitle": "Alsace France Historic Aerials (1950–1998)",
+        "badge": "ALSA",
+        "city": "Alsace, France — Strasbourg, Colmar, Mulhouse, Haguenau, Sélestat, Obernai, Saverne, Wissembourg, Riquewihr, Ribeauvillé, Guebwiller, Thann & Neuf-Brisach",
+        "sourceUrl": "https://www.datagrandest.fr/",
+        "publisher": "Région Grand Est — DataGrandEst / CIGAL (IGN BD ORTHO Historique)",
+        "rights": (
+            "Three historical aerial orthophoto surveys of Alsace (Bas-Rhin & Haut-Rhin) spanning 1950–1951, 1956–1962, "
+            "and 1997–1998, openly published via DataGrandEst GeoServer WMS (Licence Ouverte 2.0)."
+        ),
+        "center": [48.28, 7.48],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 230. DC GIS (OCTO) — Historic Aerial Orthophotos of Washington, D.C. (1927–2002)
+DCGIS_BASE = "https://imagery.dcgis.dc.gov/dcgis/rest/services"
+DCGIS_SURVEYS = [
+    ("dc27", "Ortho/Ortho_1927", "1927", 1927, "1927 Historic B&W Aerial Survey"),
+    ("dc95", "Ortho/Ortho_1995", "1995", 1995, "1995 High-Resolution Color Orthophoto"),
+    ("dc99", "Ortho/Ortho_1999", "1999", 1999, "1999 High-Resolution Color Orthophoto"),
+    ("dc02", "Ortho/Ortho_2002", "2002", 2002, "2002 High-Resolution Color Orthophoto"),
+]
+_DCGIS_HUBS = [
+    (38.8895, -77.0260, "National Mall & Smithsonian", 2),
+    (38.8899, -77.0040, "U.S. Capitol & Capitol Hill", 2),
+    (38.8985, -77.0365, "White House & Downtown DC", 2),
+    (38.9076, -77.0680, "Georgetown & Potomac Waterfront", 2),
+    (38.8950, -77.0500, "Foggy Bottom & Lincoln Memorial", 1),
+    (38.9100, -77.0434, "Dupont Circle & Embassy Row", 2),
+    (38.9230, -77.0380, "Adams Morgan & Columbia Heights", 2),
+    (38.9165, -77.0220, "U Street, Shaw & Howard University", 2),
+    (38.9020, -77.0050, "Union Station & NoMa", 2),
+    (38.8765, -76.9980, "Navy Yard & Southwest Waterfront", 2),
+    (38.8648, -76.9897, "Anacostia & Barry Farm", 2),
+    (38.8420, -76.9960, "Congress Heights & St. Elizabeths", 2),
+    (38.8899, -76.9718, "RFK Stadium & Kingman Park", 2),
+    (38.9333, -76.9946, "Brookland & Catholic University", 2),
+    (38.9380, -77.0580, "Cleveland Park & Rock Creek Park", 2),
+    (38.9520, -77.0810, "Tenleytown & Friendship Heights", 2),
+    (38.9550, -77.0260, "Petworth & Brightwood", 2),
+    (38.9740, -77.0180, "Takoma & Walter Reed", 2),
+    (38.9010, -76.9340, "Deanwood & Kenilworth", 2),
+    (38.8840, -76.9430, "Benning & Fort Dupont", 2),
+]
+
+
+def build_dcgisaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[230/230] Building DC GIS (OCTO) — Historic Aerial Orthophotos of Washington, D.C. (1927–2002)...", flush=True)
+    cache_file = (raw_cache / "dcgisaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_DCGIS_HUBS, half_m=360.0, step_mult=2.25)
+        print(f"    [DC GIS] Built {len(cells):,} candidate EPSG:3857 cells across {len(DCGIS_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in DCGIS_SURVEYS:
+            def _chk_dc(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (38.79 <= lat <= 39.00 and -77.12 <= lng <= -76.90):
+                    return None
+                u = (
+                    f"{DCGIS_BASE}/{_svc}/ImageServer/exportImage"
+                    f"?bbox={bb}&bboxSR=3857&imageSR=3857&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.04, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_dc, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [DC GIS] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · DC GIS / OCTO (Open Data DC / CC0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in DCGIS_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{DCGIS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{DCGIS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{DCGIS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://opendata.dc.gov/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "dcgisaerials",
+        "title": "DC GIS (OCTO) — Historic Aerial Orthophotos of Washington, D.C. (1927–2002)",
+        "shortTitle": "Washington, D.C. Historic Aerials (1927–2002)",
+        "badge": "DCA",
+        "city": "Washington, D.C. — National Mall, U.S. Capitol, White House, Georgetown, Foggy Bottom, Dupont Circle, Capitol Hill, Navy Yard, Union Station, Anacostia, Brookland, Howard University & Rock Creek Park",
+        "sourceUrl": "https://opendata.dc.gov/",
+        "publisher": "District of Columbia Office of the Chief Technology Officer (OCTO / DC GIS)",
+        "rights": (
+            "Four historical aerial orthophoto surveys of Washington, D.C. spanning 1927, 1995, 1999, and 2002, "
+            "openly published via DC GIS ArcGIS ImageServer (CC0 / Public Domain Open Data DC)."
+        ),
+        "center": [38.905, -77.02],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -30302,6 +30639,9 @@ BUILDERS = {
     "brandenburg1953": build_brandenburg1953,
     "polandgeoportal": build_polandgeoportal,
     "massgis": build_massgis,
+    "cantabriaaerials": build_cantabriaaerials,
+    "alsaceaerials": build_alsaceaerials,
+    "dcgisaerials": build_dcgisaerials,
 }
 
 

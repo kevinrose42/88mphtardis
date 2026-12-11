@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-06T20:10:00Z",
+  "updatedAt": "2026-12-11T01:03:46Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2667,6 +2667,43 @@
       "url": "https://idt2.regione.veneto.it/",
       "status": "rejected",
       "reason": "Regione Veneto WMS (1954gai/1983venezia) visually confirmed as yellow vector flight-index footprints on white rather than raster imagery; Picture Sheffield and Kirklees Image Archive only serve tiny 135x102 thumbnails; Grand Lyon has no pre-2005 orthophoto layers (ortho_2009+); Explore York had 0 Wetherby hits and no open WP REST API; KYP Devon Community layer had only 26 features (<250); Francis Frith is commercially watermarked; Historic England APE uses SmartFrame protected viewer; remaining state/national GIS endpoints returned 403/404/500/503/timeouts or post-2004-only imagery."
+    },
+    {
+      "date": "2026-12-10",
+      "name": "Gobierno de Cantabria (Mapas Cantabria) — Historic Aerial Orthophotos of Cantabria, Spain (1945–2001)",
+      "slug": "cantabriaaerials",
+      "url": "https://mapas.cantabria.es/",
+      "status": "added",
+      "geolocatedCount": 911,
+      "uniqueLocationCount": 257,
+      "notes": "Five historical aerial orthophoto surveys of Cantabria spanning 1945–1946 (Vuelo Americano Serie A), 1956–1957 (Serie B), 1977–1986, 1988–1991, and 2001 via Mapas Cantabria INSPIRE REST services (CC BY 4.0). Covers Santander, Torrelavega, Castro-Urdiales, Laredo, Santoña, Santillana del Mar, Comillas, San Vicente de la Barquera, Reinosa & Potes. 24/24 Chromium loads verified (358ms avg)."
+    },
+    {
+      "date": "2026-12-10",
+      "name": "DataGrandEst / CIGAL — Historic Aerial Orthophotos of Alsace, France (1950–1998)",
+      "slug": "alsaceaerials",
+      "url": "https://www.datagrandest.fr/",
+      "status": "added",
+      "geolocatedCount": 714,
+      "uniqueLocationCount": 300,
+      "notes": "Three historical aerial orthophoto surveys of Alsace (Bas-Rhin & Haut-Rhin) spanning 1950–1951, 1956–1962, and 1997–1998 via DataGrandEst GeoServer WMS (Licence Ouverte 2.0). Covers Strasbourg, Colmar, Mulhouse, Haguenau, Sélestat, Obernai, Saverne, Wissembourg, Riquewihr, Ribeauvillé, Guebwiller, Thann & Neuf-Brisach. 24/24 Chromium loads verified."
+    },
+    {
+      "date": "2026-12-10",
+      "name": "DC GIS (OCTO) — Historic Aerial Orthophotos of Washington, D.C. (1927–2002)",
+      "slug": "dcgisaerials",
+      "url": "https://opendata.dc.gov/",
+      "status": "added",
+      "geolocatedCount": 1324,
+      "uniqueLocationCount": 355,
+      "notes": "Four historical aerial orthophoto surveys of Washington, D.C. spanning 1927 B&W, 1995, 1999, and 2002 via DC GIS ArcGIS ImageServer exportImage (CC0 / Public Domain Open Data DC). Covers National Mall, Capitol Hill, White House, Georgetown, Foggy Bottom, Dupont Circle, Navy Yard, Anacostia, Brookland, Howard University & Rock Creek Park. 24/24 Chromium loads verified (170ms avg)."
+    },
+    {
+      "date": "2026-12-10",
+      "name": "Turn 30 Rejected Candidates (K-samsök non-SMVK 31k photos, Wien Museum Online API, GeoInformation Bremen WMS, Asturias WMS, Wikimedia Commons Nordiska museet / Tropenmuseum / KITLV / Matson / Vancouver / McCord, Curatescape mixed modern regional sites)",
+      "url": "https://kulturarvsdata.se/ksamsok/api",
+      "status": "rejected",
+      "reason": "K-samsök non-SMVK geolocated photos are overwhelmingly SHFA modern petroglyph documentation (already rejected); Wien Museum Online API is non-public (HTTP 400 and Terms restrict third-party API reuse); GeoInformation Bremen WMS paths returned HTTP 404; Asturias WMS timed out / failed DNS; Wikimedia Commons Nordiska museet (0/10 pre-2000) consisted of modern 2011–2016 photos of the museum building, while Tropenmuseum (114), KITLV (38), Matson (46), Vancouver (25) & McCord (150 est. pre-2000) fell below the >=250–500 geolocated gate; Curatescape regional sites (Discover Indiana, Rhode Tour, Story of Butte) contained 30%+ modern 2015–2024 street/Google Street View shots."
     }
   ]
 }
