@@ -11,13 +11,13 @@
    "title": "Santa Cruz Public Libraries - Photograph Collection",
    "url": "https://photos.app.goo.gl/XmBhLr6D7ck8fCUu6",
    "total": 2163,
-   "geotagged": 2137
+   "geotagged": 2136
   },
   {
    "title": "Santa Cruz Public Libraries - Postcard Collection",
    "url": "https://photos.app.goo.gl/KVwZhnmEhSdExCZWA",
    "total": 1188,
-   "geotagged": 1175
+   "geotagged": 1174
   },
   {
    "title": "Santa Cruz Public Libraries - Snapshot Stories",
@@ -96893,53 +96893,6 @@
    }
   },
   {
-   "id": "AF1QipNjF8CFYiIycFaygVDRzFoayGFY_n57tCvDLAb9",
-   "album": "Santa Cruz Public Libraries - Photograph Collection",
-   "url": "https://lh3.googleusercontent.com/pw/AP1GczPLk_8L3l8KJNGoS5_o1-s3SHWm8xWwO2w3MvPKQpslyzwuWUga6FkpA-Ejb7m-A9f9N5AZPETh3JvP6dbj6CU_j0gSaLUb2fueEsFzfFAC1BcGpkc",
-   "width": 600,
-   "height": 462,
-   "lat": 36.985,
-   "lng": -121.999,
-   "description": "Josephine McCrackin's House",
-   "date": "1910-01-01",
-   "info": {
-    "identifier": "LH-0130",
-    "item_id": 9395,
-    "page": 202,
-    "item_page_url": "https://history.santacruzpl.org/omeka/items/show/9395",
-    "original_image_url": "https://history.santacruzpl.org/omeka/files/original/935c4b25f3477fc9dc1c40e71d0203be.jpg",
-    "dimensions": {
-     "display": "600 x 462",
-     "width": 600,
-     "height": 462
-    },
-    "title": "Josephine McCrackin's House",
-    "description": "Back of photo: \"Josephine McCrackin's House\"",
-    "type": "PHOTO",
-    "item_type": "Still Image",
-    "original_format": "B&W",
-    "physical_dimensions": "6\"x4\"",
-    "coverage": "Santa Cruz (City)",
-    "rights": "This photograph is the property of the Santa Cruz Public Libraries, California.\nRestrictions on Use",
-    "collection": "Photograph Collection",
-    "tags": [
-     "Homes"
-    ],
-    "subjects": [
-     "Houses",
-     "McCrackin, Josephine"
-    ],
-    "citation": "\u201cJosephine McCrackin's House.\u201d SCPL Local History. https://history.santacruzpl.org/omeka/items/show/9395. Accessed 11 Nov. 2026.",
-    "publisher": "Santa Cruz Public Libraries",
-    "format": "Image",
-    "language": "En",
-    "location_confidence": "85%",
-    "year_confidence": "80%",
-    "how_location_was_determined": "The photo shows Josephine Clifford McCrackin's Gedenkheim residence framed across the picket fence and front yard on Pacheco Avenue in Santa Cruz.",
-    "how_year_was_determined": "The house was constructed in 1909 for McCrackin, matching this early twentieth-century exterior portrait of the property."
-   }
-  },
-  {
    "id": "AF1QipNlM2DxxhrazFvitk_cOwXMh2ngTkEcoMGPe_Vl",
    "album": "Santa Cruz Public Libraries - Photograph Collection",
    "url": "https://lh3.googleusercontent.com/pw/AP1GczMXfzb4Y-njjqsrd9Hry_8sJUVezyjmhwrMgxLevIC3CVEQo4d4P6kygf_HYrKuFjivqCA644UNkBTrEZuq1RjmcB1hNHNQ-24Rqp24zxK7G11_8yA",
@@ -162465,56 +162418,6 @@
     ],
     "language": "EN",
     "file_index": 1,
-    "file_count": 2,
-    "location_confidence": "98%",
-    "year_confidence": "90%",
-    "how_location_was_determined": "The photo was taken from the sundeck of the Casa Blanca Hotel at 101 Main Street and Beach Street looking east toward the Santa Cruz Casino and Main Beach.",
-    "how_year_was_determined": "This Mike Roberts Color Card (SC470) from an Ektachrome by Ken Stone belongs to the same late 1940s series as SC423 (1949) and shows late 1940s cars along Beach Street."
-   }
-  },
-  {
-   "id": "AF1QipM9HzoCV0JQd_XkUZMRPhcz2Q9-ispVwNYOFx0w",
-   "album": "Santa Cruz Public Libraries - Postcard Collection",
-   "url": "https://lh3.googleusercontent.com/pw/AP1GczMRrAldX_WptEBKjqPXuAlT1cZp7cX01ClerzVCnT42Pi2Vw7Rj-6_8EWrafzkG5Dd2sBtHZNi_fAldaHyusCkfzWCCzSA_sPZcJfUUPyc6ugFafbw",
-   "width": 547,
-   "height": 345,
-   "lat": 36.9634,
-   "lng": -122.0223,
-   "description": "Casa Blanca Hotel",
-   "date": "1949-01-01",
-   "info": {
-    "identifier": "PC-V1-033",
-    "item_id": 3788,
-    "page": 60,
-    "item_page_url": "https://history.santacruzpl.org/omeka/items/show/3788",
-    "original_image_url": "https://history.santacruzpl.org/omeka/files/original/c3cff054c80914818a5c2f593f90e5b5.jpg",
-    "dimensions": [
-     {
-      "display": "548 x 348",
-      "width": 548,
-      "height": 348
-     },
-     {
-      "display": "547 x 345",
-      "width": 547,
-      "height": 345
-     }
-    ],
-    "title": "Casa Blanca Hotel",
-    "description": "From Back: \"View from the sundeck of the Casa Blanca Hotel overlooking the famous Santa Cruz Beach and Casino. Located close to the home-like accommodations of the Casa Blanca are swimming, dancing, and fishing for your vacation enjoyment.\"",
-    "creator": "Stone, Ken",
-    "type": "POSTCARD",
-    "item_type": "Still Image",
-    "original_format": "POSTCARD",
-    "physical_dimensions": "3 1/2 x 5 1/2",
-    "coverage": "Santa Cruz (City)",
-    "rights": "This postcard is the property of the Santa Cruz Public Libraries, California.",
-    "collection": "Postcard Collection",
-    "tags": [
-     "Hotels Camps Etc."
-    ],
-    "language": "EN",
-    "file_index": 2,
     "file_count": 2,
     "location_confidence": "98%",
     "year_confidence": "90%",
