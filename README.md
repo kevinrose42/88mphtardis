@@ -255,19 +255,8 @@ Use the archive dropdown in the header to filter and fly to any city, click any 
    python3 -m http.server 8000   # then open http://localhost:8000
    ```
 
-## Refreshing the photo data
+## Shared Data Store
 
-- **Google Photos albums** (`data/photos.json`):
-  ```sh
-  pip install exifread
-  python3 scripts/fetch_album.py
-  ```
-- **OpenSFHistory** (`data/opensfhistory.json` — incrementally reuses cached metadata):
-  ```sh
-  python3 scripts/fetch_opensfhistory.py --format json
-  ```
-- **External open-data archives** (`data/archives/` — 236 global open-data archives with automatic spatial sharding & `overview.json` indexing):
-  ```sh
-  python3 scripts/fetch_archives.py
-  python3 scripts/fetch_archives.py --index-only   # Rebuild shards & spatial overview index only
-  ```
+All photo datasets (`data/photos.json`, `data/opensfhistory.json`, `data/alignments.json`, `data/archives/`), Street View alignment images (`assets/alignments/`), and automated refresh workflows are hosted in [kevinrose42/historic-photo-data](https://github.com/kevinrose42/historic-photo-data) (`https://kevinrose42.github.io/historic-photo-data/`) and shared with [kevinrose42/timemachine](https://github.com/kevinrose42/timemachine).
+
+To point a local copy of this frontend at a custom or local data endpoint, set `window.HISTORIC_PHOTO_DATA_BASE` in `config.js`.

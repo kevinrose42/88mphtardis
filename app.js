@@ -1,9 +1,21 @@
 (async function () {
-  const [data, sfData] = await Promise.all([
-    fetch("data/photos.json").then((r) => r.json()),
-    fetch("data/opensfhistory.json")
+  const DATA_BASE = (window.HISTORIC_PHOTO_DATA_BASE || "https://kevinrose42.github.io/historic-photo-data/").replace(
+    /\/?$/,
+    "/"
+  );
+  const dataUrl = (path) =>
+    /^https?:\/\//i.test(path) ? path : `${DATA_BASE}${String(path).replace(/^\/+/, "")}`;
+
+  const [data, sfData, alignmentsData] = await Promise.all([
+    fetch(dataUrl("data/photos.json")).then((r) => r.json()),
+    fetch(dataUrl("data/opensfhistory.json"))
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null),
+    window.STREETVIEW_ALIGNMENTS
+      ? Promise.resolve(window.STREETVIEW_ALIGNMENTS)
+      : fetch(dataUrl("data/alignments.json"))
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
   ]);
 
   const SF_BASE_URL = "https://www.opensfhistory.org";
@@ -1095,16 +1107,23 @@
     return fallbackCity || "Historical Archive";
   }
 
+  const albumTitleBySlug = new Map(
+    (Array.isArray(data.albums) ? data.albums : []).map((a) => [a.slug, a.title || a.shortTitle || a.slug])
+  );
   const allPhotos = (data.photos || []).slice();
   const seenIds = new Set();
   for (const p of allPhotos) {
     seenIds.add(p.id);
+    if (!p.url && p.baseUrl) p.url = p.baseUrl;
+    if (!p.description && (p.notes || p.title)) p.description = p.notes || p.title;
+    if (!p.date && (p.yearLabel || p.year)) p.date = p.yearLabel || String(p.year);
     const alb = String(p.album || "");
     if (alb.toLowerCase().includes("menlo")) p._col = "menlo-park";
     else p._col = "santa-cruz";
+    if (albumTitleBySlug.has(alb)) p.album = albumTitleBySlug.get(alb);
   }
 
-  let totalCatalogCount = Number(data.total || allPhotos.length);
+  let totalCatalogCount = Number(data.total || data.totalAlbumPhotos || allPhotos.length);
 
   if (sfData && Array.isArray(sfData.locations)) {
     externalArchiveMeta.set("opensfhistory", {
@@ -1166,7 +1185,7 @@
   }
 
   const basePhotos = allPhotos;
-  const ARCHIVE_CACHE_VERSION = "20261221b";
+  let archiveCacheVersion = "20261221c";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
@@ -1299,7 +1318,7 @@
     return photos.length;
   }
 
-  const rawAlignments = (window.STREETVIEW_ALIGNMENTS && window.STREETVIEW_ALIGNMENTS.byPhotoId) || {};
+  const rawAlignments = (alignmentsData && alignmentsData.byPhotoId) || {};
   const alignmentByPhotoId = new Map(Object.entries(rawAlignments));
   const alignmentByCatalogId = new Map(
     Object.values(rawAlignments)
@@ -1593,10 +1612,11 @@
 
     const al = p._alignment;
     if (al) {
-      if (lbSvImg.getAttribute("src") !== al.svImage) {
-        lbSvImg.src = al.svImage;
+      const svSrc = dataUrl(al.svImage);
+      if (lbSvImg.getAttribute("src") !== svSrc) {
+        lbSvImg.src = svSrc;
       }
-      lbInsetImg.src = al.insetImage;
+      lbInsetImg.src = dataUrl(al.insetImage);
       lbPipCanvas.style.setProperty("--inset-left", `${al.rectPct.left}%`);
       lbPipCanvas.style.setProperty("--inset-top", `${al.rectPct.top}%`);
       lbPipCanvas.style.setProperty("--inset-width", `${al.rectPct.width}%`);
@@ -2095,7 +2115,7 @@
       loadingUnits.add(uid);
       updateStats(lastDisplayPhotoCount, lastDisplayLocCount);
 
-      fetch(`${meta.file}?v=${ARCHIVE_CACHE_VERSION}`)
+      fetch(`${dataUrl(meta.file)}?v=${encodeURIComponent(archiveCacheVersion)}`)
         .then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -2310,8 +2330,8 @@
 
     try {
       const [mResp, ovResp] = await Promise.all([
-        fetch(`data/archives/manifest.json?v=${ARCHIVE_CACHE_VERSION}`),
-        fetch(`data/archives/overview.json?v=${ARCHIVE_CACHE_VERSION}`).catch(() => null),
+        fetch(dataUrl("data/archives/manifest.json")),
+        fetch(dataUrl("data/archives/overview.json")).catch(() => null),
       ]);
       if (!mResp.ok) {
         archivesStillLoading = 0;
@@ -2319,6 +2339,9 @@
         return;
       }
       const manifest = await mResp.json();
+      if (manifest && manifest.generatedAt) {
+        archiveCacheVersion = manifest.generatedAt;
+      }
       const entries = Array.isArray(manifest && manifest.archives) ? manifest.archives : [];
 
       manifestTotalPhotos = 0;
