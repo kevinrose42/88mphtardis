@@ -30411,6 +30411,364 @@ def build_dcgisaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 231. Región de Murcia (SitMurcia / Cartomur) — Historic Aerial Orthophotos of Murcia, Spain (1928–2002)
+MURCIA_WMS = "https://ortofotos-gis.carm.es/geoserver/ORTOFOTOS/wms"
+MURCIA_SURVEYS = [
+    ("mr28m", "1928-ruizdealda-murcia", "1928", 1928, "1928 Julio Ruiz de Alda Pioneer B&W Aerial Survey — Murcia", (37.94, 38.04, -1.20, -1.06), 0.22),
+    ("mr28c", "1928-ruizdealda-cartagena", "1928", 1928, "1928 Julio Ruiz de Alda Pioneer B&W Aerial Survey — Cartagena", (37.57, 37.65, -1.04, -0.92), 0.22),
+    ("mr28l", "1928-ruizdealda-lorca", "1928", 1928, "1928 Julio Ruiz de Alda Pioneer B&W Aerial Survey — Lorca", (37.64, 37.71, -1.75, -1.65), 0.22),
+    ("mr29", "1929_RuizdeAlda_CHS", "1929", 1929, "1929 Ruiz de Alda Segura Basin B&W Aerial Survey (CHS)", (37.40, 38.75, -2.35, -0.65), 0.22),
+    ("mr45", "1945-USAF", "1945–1946", 1945, "1945–1946 Vuelo Americano Serie A (USAF B&W)", (37.40, 38.75, -2.35, -0.65), 0.08),
+    ("mr56", "1956-USAF", "1956–1957", 1956, "1956–1957 Vuelo Americano Serie B (USAF B&W)", (37.40, 38.75, -2.35, -0.65), 0.08),
+    ("mr69", "1969_CHS", "1969", 1969, "1969 Confederación Hidrográfica del Segura B&W Aerial Survey", (37.40, 38.75, -2.35, -0.65), 0.08),
+    ("mr81", "1981_CARM", "1981", 1981, "1981 Región de Murcia B&W Orthophoto Survey", (37.40, 38.75, -2.35, -0.65), 0.08),
+    ("mr97", "1997_OLEICOLA", "1997", 1997, "1997 Oleícola Orthophoto Survey", (37.40, 38.75, -2.35, -0.65), 0.08),
+    ("mr99", "1999_IGN", "1999", 1999, "1999 IGN National Orthophoto Survey", (37.40, 38.75, -2.35, -0.65), 0.08),
+    ("mr02", "2002_SIGPAC", "2002", 2002, "2002 SIGPAC Color Orthophoto Survey", (37.40, 38.75, -2.35, -0.65), 0.08),
+]
+_MURCIA_HUBS = [
+    (37.9838, -1.1280, "Murcia", 2),
+    (37.6057, -0.9864, "Cartagena", 2),
+    (37.6712, -1.7017, "Lorca", 2),
+    (38.0545, -1.2134, "Molina de Segura", 1),
+    (37.9693, -1.2116, "Alcantarilla", 1),
+    (38.2400, -1.4190, "Cieza", 1),
+    (38.6137, -1.1147, "Yecla", 1),
+    (38.4792, -1.3251, "Jumilla", 1),
+    (37.4063, -1.5829, "Águilas", 1),
+    (37.7429, -0.9539, "Torre-Pacheco", 1),
+    (37.8065, -0.8373, "San Javier & Mar Menor", 1),
+    (37.5988, -1.3147, "Mazarrón", 1),
+    (38.1056, -1.8601, "Caravaca de la Cruz", 1),
+    (37.7707, -1.5008, "Totana", 1),
+    (37.8506, -1.4254, "Alhama de Murcia", 1),
+    (38.0422, -1.4904, "Mula", 1),
+    (38.1157, -1.2989, "Archena", 1),
+    (37.8357, -0.7912, "San Pedro del Pinatar", 1),
+    (37.6192, -0.8756, "La Unión", 1),
+    (38.0933, -1.7977, "Cehegín", 1),
+    (38.2314, -1.6989, "Calasparra", 1),
+    (38.0758, -1.2537, "Lorquí", 1),
+    (37.9163, -1.1322, "El Palmar & Sierra de Carrascoy", 1),
+    (38.0499, -1.0314, "Santomera", 1),
+]
+
+
+def build_murciaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[231/233] Building Región de Murcia (SitMurcia / Cartomur) — Historic Aerial Orthophotos (1928–2002)...", flush=True)
+    cache_file = (raw_cache / "murciaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_MURCIA_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [Murcia] Built {len(cells):,} candidate EPSG:3857 cells across {len(MURCIA_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc, (lat_min, lat_max, lng_min, lng_max), max_w in MURCIA_SURVEYS:
+            def _chk_mr(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc, _b=(lat_min, lat_max, lng_min, lng_max), _mw=max_w):
+                cid, lat, lng, place, bb = c
+                if not (_b[0] <= lat <= _b[1] and _b[2] <= lng <= _b[3]):
+                    return None
+                u = (
+                    f"{MURCIA_WMS}?service=WMS&version=1.1.1&request=GetMap"
+                    f"&layers={_lyr}&styles=&bbox={bb}&width=96&height=96&srs=EPSG:3857&format=image/jpeg"
+                )
+                if _probe_export_nonblank(u, max_white=_mw, max_black=0.05, min_std=16.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_mr, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Murcia] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Servicio de Cartografía, CARM / SitMurcia (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc, _b, _mw in MURCIA_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{MURCIA_WMS}?service=WMS&version=1.1.1&request=GetMap&layers={lyr}&styles=&bbox={{v0}}&width=256&height=256&srs=EPSG:3857&format=image/jpeg",
+            "preview": f"{MURCIA_WMS}?service=WMS&version=1.1.1&request=GetMap&layers={lyr}&styles=&bbox={{v0}}&width=480&height=480&srs=EPSG:3857&format=image/jpeg",
+            "full": f"{MURCIA_WMS}?service=WMS&version=1.1.1&request=GetMap&layers={lyr}&styles=&bbox={{v0}}&width=640&height=640&srs=EPSG:3857&format=image/jpeg",
+            "page": "https://sitmurcia.carm.es/wms-cartografia-basica",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "murciaaerials",
+        "title": "Región de Murcia (SitMurcia / Cartomur) — Historic Aerial Orthophotos of Murcia, Spain (1928–2002)",
+        "shortTitle": "Murcia Spain Historic Aerials (1928–2002)",
+        "badge": "MURC",
+        "city": "Región de Murcia, Spain — Murcia, Cartagena, Lorca, Molina de Segura, Cieza, Yecla, Jumilla, Águilas, Caravaca de la Cruz, Totana, San Javier & Mar Menor",
+        "sourceUrl": "https://sitmurcia.carm.es/wms-cartografia-basica",
+        "publisher": "Comunidad Autónoma de la Región de Murcia — Servicio de Cartografía (SitMurcia / Cartomur)",
+        "rights": (
+            "Eleven historical aerial orthophoto surveys of the Region of Murcia spanning 1928–2002 — including the pioneering "
+            "1928–1929 Julio Ruiz de Alda flights (Murcia, Cartagena, Lorca & Segura Basin), 1945–1946 and 1956–1957 Vuelo Americano, "
+            "1969 CHS, 1981 CARM, 1997 Oleícola, 1999 IGN & 2002 SIGPAC. Licensed CC BY 4.0 ('CC-BY 4.0 + Servicio de Cartografía. CARM')."
+        ),
+        "center": [37.90, -1.25],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 232. GIS města Brna — Historic Aerial Orthophotos of Brno, Czechia (1953–2003)
+BRNO_BASE = "https://gis.brno.cz/ags2/rest/services/PUBLIC"
+BRNO_SURVEYS = [
+    ("br53", "basemap_ortofoto_1953_tiled", "1953", 1953, "1953 Historic B&W Orthophoto Survey (VGHMÚ / GEODIS Brno)"),
+    ("br76", "basemap_ortofoto_1976", "1976", 1976, "1976 Historic B&W Orthophoto Survey (VGHMÚ / GEODIS Brno)"),
+    ("br90", "basemap_ortofoto_1990", "1990", 1990, "1990 Historic B&W Orthophoto Survey (VGHMÚ / GEODIS Brno)"),
+    ("br97", "basemap_ortofoto_1997_tiled", "1997", 1997, "1997 Color Orthophoto Survey (GEODIS Brno)"),
+    ("br03", "basemap_ortofoto_2003_tiled", "2003", 2003, "2003 Color Orthophoto Survey (GEODIS Brno)"),
+]
+_BRNO_HUBS = [
+    (49.1951, 16.6068, "Brno Historic Center & Špilberk", 2),
+    (49.2248, 16.5975, "Královo Pole", 2),
+    (49.2108, 16.5782, "Žabovřesky & Pisárky", 1),
+    (49.2286, 16.5177, "Bystrc & Brno Reservoir", 2),
+    (49.1924, 16.5396, "Kohoutovice & Nový Lískovec", 1),
+    (49.1670, 16.5820, "Starý Lískovec & Bohunice", 1),
+    (49.1707, 16.6203, "Komárov & Černovice", 1),
+    (49.1801, 16.6780, "Slatina & Tuřany", 1),
+    (49.2051, 16.6908, "Líšeň", 1),
+    (49.2028, 16.6458, "Židenice & Vinohrady", 1),
+    (49.2255, 16.6433, "Maloměřice & Obřany", 1),
+    (49.2512, 16.5882, "Řečkovice & Mokrá Hora", 1),
+    (49.2422, 16.5680, "Medlánky", 1),
+    (49.1319, 16.6122, "Modřice & Chrlice", 1),
+    (49.1920, 16.5670, "Brno Exhibition Centre (BVV)", 1),
+    (49.1680, 16.7240, "Šlapanice", 1),
+    (49.2180, 16.4730, "Žebětín", 1),
+    (49.2775, 16.5750, "Ivanovice & Jehnice", 1),
+    (49.1520, 16.6650, "Tuřany Airport", 1),
+]
+
+
+def build_brnoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[232/233] Building GIS města Brna — Historic Aerial Orthophotos of Brno, Czechia (1953–2003)...", flush=True)
+    cache_file = (raw_cache / "brnoaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_BRNO_HUBS, half_m=420.0, step_mult=2.25)
+        print(f"    [Brno] Built {len(cells):,} candidate EPSG:3857 cells across {len(BRNO_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in BRNO_SURVEYS:
+            def _chk_br(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (49.08 <= lat <= 49.31 and 16.42 <= lng <= 16.77):
+                    return None
+                u = (
+                    f"{BRNO_BASE}/{_svc}/MapServer/export"
+                    f"?bbox={bb}&bboxSR=3857&imageSR=3857&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.05, min_std=16.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_br, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Brno] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Magistrát města Brna (GISMB)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in BRNO_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{BRNO_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{BRNO_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{BRNO_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://gis.brno.cz/mapa/historicka-ortofota/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "brnoaerials",
+        "title": "GIS města Brna — Historic Aerial Orthophotos of Brno, Czechia (1953–2003)",
+        "shortTitle": "Brno Czechia Historic Aerials (1953–2003)",
+        "badge": "BRNO",
+        "city": "Brno, South Moravia, Czechia — Historic Center, Špilberk, Královo Pole, Žabovřesky, Bystrc, Kohoutovice, Líšeň, Židenice, Slatina & Tuřany",
+        "sourceUrl": "https://gis.brno.cz/mapa/historicka-ortofota/",
+        "publisher": "Statutární město Brno — GIS města Brna (VGHMÚ / GEODIS Brno, spol. s r.o.)",
+        "rights": (
+            "Five historical aerial orthophoto surveys of Brno spanning 50 years (1953, 1976, 1990, 1997, and 2003), "
+            "openly published via the City of Brno public ArcGIS REST portal (© Statutární město Brno / VGHMÚ / GEODIS Brno)."
+        ),
+        "center": [49.195, 16.607],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 233. Lancashire County Council — Historic Aerial Photography of Lancashire, UK (1940s–2000)
+LANCS_BASE = "https://gisimage.lancashire.gov.uk/arcgis/rest/services/Aerials"
+LANCS_SURVEYS = [
+    ("lc40", "1940s_Aerial_Photos", "1940s", 1945, "1940s RAF 'Operation Revue' B&W Aerial Survey"),
+    ("lc60", "Aerial_Photography_1960s", "1960s", 1965, "1960s Lancashire Countywide B&W Aerial Survey"),
+    ("lc00", "Aerial_Photography_2000", "2000", 2000, "2000 Lancashire Countywide Color Aerial Survey"),
+]
+_LANCS_HUBS = [
+    (53.7632, -2.7031, "Preston", 2),
+    (54.0466, -2.8007, "Lancaster", 2),
+    (53.8175, -3.0357, "Blackpool", 2),
+    (53.7488, -2.4877, "Blackburn", 2),
+    (53.7890, -2.2405, "Burnley", 2),
+    (53.6535, -2.6326, "Chorley", 1),
+    (54.0706, -2.8668, "Morecambe", 1),
+    (53.7534, -2.3638, "Accrington", 1),
+    (53.8720, -2.3917, "Clitheroe", 1),
+    (53.5668, -2.8856, "Ormskirk", 1),
+    (53.9248, -3.0124, "Fleetwood", 1),
+    (53.7393, -2.9660, "Lytham St Annes", 1),
+    (53.6928, -2.6968, "Leyland", 1),
+    (53.8364, -2.2169, "Nelson", 1),
+    (53.8559, -2.1743, "Colne", 1),
+    (53.7016, -2.2889, "Rawtenstall", 1),
+    (53.5494, -2.7689, "Skelmersdale", 1),
+    (53.6965, -2.4673, "Darwen", 1),
+    (53.8473, -2.9912, "Poulton-le-Fylde", 1),
+    (53.9022, -2.7746, "Garstang", 1),
+    (53.7044, -2.1984, "Bacup", 1),
+    (53.7057, -2.3282, "Haslingden", 1),
+    (53.7819, -2.4046, "Great Harwood", 1),
+    (54.1297, -2.7706, "Carnforth", 1),
+    (53.7824, -2.8744, "Kirkham", 1),
+    (53.8323, -2.6003, "Longridge", 1),
+    (53.7706, -2.3227, "Padiham", 1),
+    (53.8168, -2.4955, "Whalley & Ribble Valley", 1),
+]
+
+
+def build_lancashireaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[233/233] Building Lancashire County Council — Historic Aerial Photography (1940s–2000)...", flush=True)
+    cache_file = (raw_cache / "lancashireaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_LANCS_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [Lancashire] Built {len(cells):,} candidate EPSG:3857 cells across {len(LANCS_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in LANCS_SURVEYS:
+            def _chk_lc(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (53.50 <= lat <= 54.22 and -3.10 <= lng <= -2.05):
+                    return None
+                u = (
+                    f"{LANCS_BASE}/{_svc}/ImageServer/exportImage"
+                    f"?bbox={bb}&bboxSR=3857&imageSR=3857&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.08, min_std=16.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for res in pool.map(_chk_lc, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Lancashire] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Lancashire County Council Heritage Mapping", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in LANCS_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{LANCS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{LANCS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{LANCS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://experience.arcgis.com/experience/fdeebbbd0e124ea89625e71b837140f0",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "lancashireaerials",
+        "title": "Lancashire County Council — Historic Aerial Photography of Lancashire, UK (1940s–2000)",
+        "shortTitle": "Lancashire UK Historic Aerials (1940s–2000)",
+        "badge": "LANC",
+        "city": "Lancashire, North West England, UK — Preston, Lancaster, Blackpool, Blackburn, Burnley, Chorley, Morecambe, Accrington, Clitheroe, Ormskirk & Fleetwood",
+        "sourceUrl": "https://experience.arcgis.com/experience/fdeebbbd0e124ea89625e71b837140f0",
+        "publisher": "Lancashire County Council — Heritage Mapping / Public ArcGIS ImageServer",
+        "rights": (
+            "Three countywide historical aerial photography surveys of Lancashire spanning the 1940s (RAF 'Operation Revue'), "
+            "1960s, and 2000 color survey, publicly served via Lancashire County Council ArcGIS REST ImageServer."
+        ),
+        "center": [53.80, -2.62],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -30642,6 +31000,9 @@ BUILDERS = {
     "cantabriaaerials": build_cantabriaaerials,
     "alsaceaerials": build_alsaceaerials,
     "dcgisaerials": build_dcgisaerials,
+    "murciaaerials": build_murciaaerials,
+    "brnoaerials": build_brnoaerials,
+    "lancashireaerials": build_lancashireaerials,
 }
 
 

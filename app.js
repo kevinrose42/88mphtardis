@@ -249,6 +249,9 @@
     cantabriaaerials: { label: "Gobierno de Cantabria (Mapas Cantabria) — Historic Aerial Orthophotos of Cantabria, Spain (1945–2001)", center: { lat: 43.25, lng: -4.02 }, zoom: 9 },
     alsaceaerials: { label: "DataGrandEst / CIGAL — Historic Aerial Orthophotos of Alsace, France (1950–1998)", center: { lat: 48.28, lng: 7.48 }, zoom: 9 },
     dcgisaerials: { label: "DC GIS (OCTO) — Historic Aerial Orthophotos of Washington, D.C. (1927–2002)", center: { lat: 38.905, lng: -77.02 }, zoom: 12 },
+    murciaaerials: { label: "Región de Murcia (SitMurcia / Cartomur) — Historic Aerial Orthophotos of Murcia, Spain (1928–2002)", center: { lat: 37.90, lng: -1.25 }, zoom: 9 },
+    brnoaerials: { label: "GIS města Brna — Historic Aerial Orthophotos of Brno, Czechia (1953–2003)", center: { lat: 49.195, lng: 16.607 }, zoom: 12 },
+    lancashireaerials: { label: "Lancashire County Council — Historic Aerial Photography of Lancashire, UK (1940s–2000)", center: { lat: 53.80, lng: -2.62 }, zoom: 9 },
   };
 
   const PIN_COLORS = {
@@ -483,6 +486,9 @@
     cantabriaaerials: { background: "#b54217", borderColor: "#782b0e", glyphColor: "#fff" },
     alsaceaerials: { background: "#1f42a6", borderColor: "#142a6b", glyphColor: "#fff" },
     dcgisaerials: { background: "#167a96", borderColor: "#0d5163", glyphColor: "#fff" },
+    murciaaerials: { background: "#b35c12", borderColor: "#753c0b", glyphColor: "#fff" },
+    brnoaerials: { background: "#1f6e52", borderColor: "#134735", glyphColor: "#fff" },
+    lancashireaerials: { background: "#9e1f4d", borderColor: "#681433", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -748,7 +754,10 @@
           this._col === "massgis" ||
           this._col === "cantabriaaerials" ||
           this._col === "alsaceaerials" ||
-          this._col === "dcgisaerials") &&
+          this._col === "dcgisaerials" ||
+          this._col === "murciaaerials" ||
+          this._col === "brnoaerials" ||
+          this._col === "lancashireaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1023,6 +1032,9 @@
       case "cantabriaaerials": return "Mapas Cantabria (INSPIRE)";
       case "alsaceaerials": return "DataGrandEst / CIGAL";
       case "dcgisaerials": return "Open Data DC (DC GIS)";
+      case "murciaaerials": return "SitMurcia / Cartomur (CC BY 4.0)";
+      case "brnoaerials": return "GIS města Brna (Historická ortofota)";
+      case "lancashireaerials": return "Lancashire Heritage Mapping";
       default: return "Library Record";
     }
   }
@@ -1142,7 +1154,7 @@
   }
 
   const basePhotos = allPhotos;
-  const ARCHIVE_CACHE_VERSION = "20261210a";
+  const ARCHIVE_CACHE_VERSION = "20261221a";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 

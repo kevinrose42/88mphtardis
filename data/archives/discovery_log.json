@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T01:03:46Z",
+  "updatedAt": "2026-12-21T20:32:07Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2704,6 +2704,43 @@
       "url": "https://kulturarvsdata.se/ksamsok/api",
       "status": "rejected",
       "reason": "K-samsök non-SMVK geolocated photos are overwhelmingly SHFA modern petroglyph documentation (already rejected); Wien Museum Online API is non-public (HTTP 400 and Terms restrict third-party API reuse); GeoInformation Bremen WMS paths returned HTTP 404; Asturias WMS timed out / failed DNS; Wikimedia Commons Nordiska museet (0/10 pre-2000) consisted of modern 2011–2016 photos of the museum building, while Tropenmuseum (114), KITLV (38), Matson (46), Vancouver (25) & McCord (150 est. pre-2000) fell below the >=250–500 geolocated gate; Curatescape regional sites (Discover Indiana, Rhode Tour, Story of Butte) contained 30%+ modern 2015–2024 street/Google Street View shots."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Región de Murcia (SitMurcia / Cartomur) — Historic Aerial Orthophotos of Murcia, Spain (1928–2002)",
+      "slug": "murciaaerials",
+      "url": "https://sitmurcia.carm.es/wms-cartografia-basica",
+      "status": "added",
+      "geolocatedCount": 1756,
+      "uniqueLocationCount": 261,
+      "notes": "Eleven historical aerial orthophoto surveys spanning 1928–2002 (1928 Julio Ruiz de Alda Murcia/Cartagena/Lorca, 1929 Ruiz de Alda CHS Segura Basin, 1945–46 & 1956–57 Vuelo Americano USAF, 1969 CHS, 1981 CARM, 1997 Oleícola, 1999 IGN, 2002 SIGPAC) via SitMurcia/Cartomur GeoServer WMS (CC BY 4.0). 24/24 Chromium loads verified (480x480, 6.5s)."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "GIS města Brna — Historic Aerial Orthophotos of Brno, Czechia (1953–2003)",
+      "slug": "brnoaerials",
+      "url": "https://gis.brno.cz/mapa/historicka-ortofota/",
+      "status": "added",
+      "geolocatedCount": 992,
+      "uniqueLocationCount": 216,
+      "notes": "Five historical aerial orthophoto surveys spanning 50 years (1953, 1976, 1990, 1997 color, 2003 color) via City of Brno GISMB public ArcGIS REST MapServer (VGHMÚ / GEODIS Brno). Covers Brno Historic Center, Špilberk, Královo Pole, Bystrc, Žabovřesky, Líšeň, Židenice, Slatina & Tuřany. 24/24 Chromium loads verified (480x480, 1.8s)."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Lancashire County Council — Historic Aerial Photography of Lancashire, UK (1940s–2000)",
+      "slug": "lancashireaerials",
+      "url": "https://experience.arcgis.com/experience/fdeebbbd0e124ea89625e71b837140f0",
+      "status": "added",
+      "geolocatedCount": 815,
+      "uniqueLocationCount": 331,
+      "notes": "Three countywide historical aerial surveys spanning 1940s RAF 'Operation Revue', 1960s B&W, and 2000 color via Lancashire County Council public ArcGIS REST ImageServer. Covers Preston, Lancaster, Blackpool, Blackburn, Burnley, Chorley, Morecambe, Accrington, Clitheroe, Ormskirk & Fleetwood. 24/24 Chromium loads verified (480x480, 1.9s)."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Turn 31 Rejected / Deferred Candidates (Taichung City 2002 Taiwan Open Data, SLIP WA Historical Photography Locations LGATE-267, Kartverket Norge i bilder Norway)",
+      "url": "https://data.gov.tw/en/datasets/106666",
+      "status": "rejected",
+      "reason": "Taichung City 2002 dataset download host (newdatacenter.taichung.gov.tw) failed TLS handshake timeout; SLIP WA LGATE-267 contained only 6 point records (far below >=150–250 gate); Kartverket/Norge i bilder opencache.statkart.no is retired and replacement WMS/WMTS endpoints require a GeoID/Norge digitalt token (fails Gate 3). Valid US backups held unadded for a future run: Cabarrus County NC (1938–2001), Henderson County NC (1951–2001), and College Station TX (1940 & 1953)."
     }
   ]
 }
