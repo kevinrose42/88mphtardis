@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T20:32:07Z",
+  "updatedAt": "2026-12-21T21:10:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2741,6 +2741,43 @@
       "url": "https://data.gov.tw/en/datasets/106666",
       "status": "rejected",
       "reason": "Taichung City 2002 dataset download host (newdatacenter.taichung.gov.tw) failed TLS handshake timeout; SLIP WA LGATE-267 contained only 6 point records (far below >=150–250 gate); Kartverket/Norge i bilder opencache.statkart.no is retired and replacement WMS/WMTS endpoints require a GeoID/Norge digitalt token (fails Gate 3). Valid US backups held unadded for a future run: Cabarrus County NC (1938–2001), Henderson County NC (1951–2001), and College Station TX (1940 & 1953)."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Academia Sinica Taiwan — Historic Cities Aerial Archive (1945–1998)",
+      "slug": "taiwanaerials",
+      "url": "https://gis.sinica.edu.tw/tileserver/",
+      "status": "added",
+      "geolocatedCount": 582,
+      "uniqueLocationCount": 240,
+      "notes": "WWII 1945 USAAF reconnaissance and 1947–1998 historical aerial photography across six major Taiwanese cities (Taipei 1945–1967 pre-1973, Taichung 1948–1998, Tainan 1945–1975, Kaohsiung 1945–1984, Hsinchu 1945–1976, and Chiayi 1945) via Academia Sinica RCHSS Taiwan Century Historical Map WMTS (zero overlap with taipeiaerials 1973–2000 or taiwancorona 1966/1969). 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "City of Burnaby GIS — Historic Aerial Orthophotos (1930–1999, Metro Vancouver)",
+      "slug": "burnabyaerials",
+      "url": "https://gis.burnaby.ca/burnabymap/",
+      "status": "added",
+      "geolocatedCount": 1446,
+      "uniqueLocationCount": 220,
+      "notes": "Seven historical municipal aerial orthophoto surveys spanning 1930–1999 (1930, 1954, 1965 SFU Burnaby Mountain construction, 1976, 1985, 1995, and 1999 color) via City of Burnaby public ArcGIS MapServer export. Covers SFU, Metrotown, Brentwood, Lougheed, Edmonds, Deer Lake, Burnaby Heights, Burrard Inlet & Fraser River. 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Regione Puglia (SIT Puglia) — 1997 Historic Aerial Orthophotos of Puglia, Italy",
+      "slug": "puglia1997",
+      "url": "https://sit.puglia.it/",
+      "status": "added",
+      "geolocatedCount": 507,
+      "uniqueLocationCount": 507,
+      "notes": "1997 1-meter B&W statewide regional orthophoto survey (Ortofoto1997) across 34 historic Puglian cities, Adriatic/Ionian ports & UNESCO sites (Bari, Lecce, Taranto, Brindisi, Foggia, Alberobello, Ostuni, Polignano a Mare, Trani, Castel del Monte, Otranto, Gallipoli & Gargano) via SIT Regione Puglia ArcGIS ImageServer exportImage. 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Turn 32 Rejected Candidates (CAGIS Cincinnati OH 1996/2001, Croatia DGU DOF68, Slovakia TUZVO 1950, Brazil Arquivo Nacional Commons, Spokane WA, Lane County OR, Polk County OR / SC Aerials / Annapolis Royal, Burnaby 1948/1950/1959/2002/2004, TLS/Timeout Regional Portals)",
+      "url": "https://cagisonline.hamilton-co.org/arcgis/rest/services/Basemaps",
+      "status": "rejected",
+      "reason": "CAGIS Cincinnati 1996/2001 singleFused caches visually caught with baked-in orange street-centerline overlays and yellow county masks; Croatia DGU DOF68 requires institutional authKey (anonymous WMS serves modern DOF only); Slovakia TUZVO 1950 orthophoto is commercially licensed without open WMS; Brazil Arquivo Nacional Commons yielded 0/50 pre-2005 photos (mostly undated Portuguese document scans collapsing onto 8 coordinates); Spokane WA Imagery (2024–2026) and Lane County OR AirPhotos (2011–2025) are modern only; Burnaby 1948/1950/1959/1960-64/2002/2004 returned blank frames; Espoo/Turku/Waterloo/Surrey/Madrid/Liguria/LOJIC/Omaha/Pittsburgh/Dane WI/Broward FL failed TLS verification or timed out."
     }
   ]
 }

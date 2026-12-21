@@ -30769,6 +30769,386 @@ def build_lancashireaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 234. Academia Sinica Taiwan — Historic Cities Aerial Archive (1944–2002)
+SINICA_CITY_SURVEYS = [
+    # (rkey, city_slug, layer_id, ext, yr_lbl, yr_int, desc)
+    ("tw_tp45", "taipei", "Taipei_aerialphoto_194504", "png", "1945", 1945, "1945 USAAF WWII Aerial Reconnaissance of Taipei"),
+    ("tw_tp56", "taipei", "Taipei_aerialphoto_1956", "png", "1956", 1956, "1956 Postwar Historic Aerial Survey of Taipei"),
+    ("tw_tp63", "taipei", "Taipei_aerialphoto_1963", "png", "1963", 1963, "1963 Historic Aerial Survey of Taipei"),
+    ("tw_tp67", "taipei", "Taipei_aerialphoto_1967", "png", "1967", 1967, "1967 Historic Aerial Survey of Taipei"),
+    ("tw_tc48", "taichung", "Taichung_aerialphoto_1948", "png", "1948", 1948, "1948 Historic Aerial Survey of Taichung"),
+    ("tw_tc59", "taichung", "Taichung_aerialphoto_1959", "png", "1959", 1959, "1959 Historic Aerial Survey of Taichung"),
+    ("tw_tc76", "taichung", "Taichung_aerialphoto_1976", "png", "1976", 1976, "1976 Historic Aerial Survey of Taichung"),
+    ("tw_tc98", "taichung", "Taichung_aerialphoto_1998", "png", "1998", 1998, "1998 Taichung Urban Development Color Orthophoto"),
+    ("tw_tn45", "tainan", "Tainan_1945", "png", "1945", 1945, "1945 USAAF WWII Aerial Reconnaissance of Tainan"),
+    ("tw_tn47", "tainan", "Tainan_aerialphoto_1947", "png", "1947", 1947, "1947 Postwar Historic Aerial Survey of Tainan"),
+    ("tw_tn51", "tainan", "Tainan_aerialphoto_1951", "png", "1951", 1951, "1951 Historic Aerial Survey of Tainan"),
+    ("tw_tn75", "tainan", "Tainan_aerialphoto_1975", "jpg", "1975", 1975, "1975 Historic Aerial Survey of Tainan"),
+    ("tw_kh45", "kaohsiung", "Kaohsiung_aerialphoto_1945", "png", "1945", 1945, "1945 USAAF WWII Aerial Reconnaissance of Kaohsiung"),
+    ("tw_kh56", "kaohsiung", "Kaohsiung_aerialphoto_1956", "png", "1956", 1956, "1956 Historic Aerial Survey of Kaohsiung"),
+    ("tw_kh69", "kaohsiung", "Kaohsiung_aerialphoto_1969", "png", "1969", 1969, "1969 Historic Aerial Survey of Kaohsiung Harbor & City"),
+    ("tw_kh84", "kaohsiung", "Kaohsiung_aerialphoto_1984", "png", "1984", 1984, "1984 Historic Aerial Survey of Kaohsiung"),
+    ("tw_hc45", "hsinchu", "Hsinchu_aerialphoto_1945", "png", "1945", 1945, "1945 USAAF WWII Aerial Reconnaissance of Hsinchu"),
+    ("tw_hc59", "hsinchu", "Hsinchu_aerialphoto_1959", "png", "1959", 1959, "1959 Historic Aerial Survey of Hsinchu"),
+    ("tw_hc76", "hsinchu", "Hsinchu_aerialphoto_1976", "png", "1976", 1976, "1976 Historic Aerial Survey of Hsinchu"),
+    ("tw_cy45", "chiayi", "Chiayi_aerialphoto_1945", "png", "1945", 1945, "1945 USAAF WWII Aerial Reconnaissance of Chiayi"),
+]
+_TAIWAN_CITY_HUBS = {
+    "taipei": [
+        (25.0478, 121.5170, "Taipei Station & Zhongzheng, Taipei", 2),
+        (25.0560, 121.5095, "Dadaocheng & Datong, Taipei", 1),
+        (25.0368, 121.4998, "Wanhua & Longshan, Taipei", 1),
+        (25.0264, 121.5435, "Da'an & NTU Campus, Taipei", 1),
+        (25.0630, 121.5520, "Songshan & Keelung River, Taipei", 1),
+        (25.0928, 121.5250, "Shilin & Yuanshan, Taipei", 1),
+    ],
+    "taichung": [
+        (24.1370, 120.6845, "Central District & Taichung Station, Taichung", 2),
+        (24.1480, 120.6650, "West District & National Taiwan Museum of Fine Arts, Taichung", 1),
+        (24.1650, 120.6400, "Xitun & Fengjia, Taichung", 1),
+        (24.1580, 120.6850, "North District & Taichung Park, Taichung", 1),
+        (24.1220, 120.6750, "South District & Chung Hsing University, Taichung", 1),
+    ],
+    "tainan": [
+        (22.9970, 120.2030, "Chihkan Tower & West Central District, Tainan", 2),
+        (23.0010, 120.1610, "Anping Old Fort & Canal, Tainan", 1),
+        (22.9890, 120.2200, "East District & NCKU Campus, Tainan", 1),
+        (23.0150, 120.2100, "North District & Tainan Park, Tainan", 1),
+        (22.9750, 120.1950, "South District & Tainan Airport Corridor, Tainan", 1),
+    ],
+    "kaohsiung": [
+        (22.6250, 120.2840, "Yancheng, Love River & Kaohsiung Harbor, Kaohsiung", 2),
+        (22.6390, 120.3025, "Kaohsiung Station & Sanmin, Kaohsiung", 1),
+        (22.6270, 120.3120, "Lingya & Cultural Center, Kaohsiung", 1),
+        (22.6850, 120.2920, "Zuoying Old City & Lotus Pond, Kaohsiung", 1),
+        (22.6130, 120.2680, "Qijin Island & Gushan Ferry, Kaohsiung", 1),
+        (22.6250, 120.3560, "Fengshan Historic Town, Kaohsiung", 1),
+    ],
+    "hsinchu": [
+        (24.8050, 120.9710, "East Gate & Historic Center, Hsinchu", 2),
+        (24.7950, 120.9900, "Tsing Hua & East District, Hsinchu", 1),
+        (24.8250, 120.9550, "Nanliao & North District, Hsinchu", 1),
+    ],
+    "chiayi": [
+        (23.4800, 120.4490, "Central Fountain & Chiayi Station, Chiayi", 2),
+        (23.4820, 120.4640, "Chiayi Park & East District, Chiayi", 1),
+    ],
+}
+
+
+def build_taiwanaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[234/236] Building Academia Sinica Taiwan — Historic Cities Aerial Archive (1945–1998)...", flush=True)
+    cache_file = (raw_cache / "taiwanaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        city_cells = {
+            city: _build_wm_tile_cells(hubs, zoom=15, step=2, xy_order=True)
+            for city, hubs in _TAIWAN_CITY_HUBS.items()
+        }
+        tot_cand = sum(len(v) for v in city_cells.values())
+        print(f"    [Taiwan Aerials] Built {tot_cand:,} candidate z15 cells across 6 cities & {len(SINICA_CITY_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, city, lyr, ext, yr_lbl, yr_int, desc in SINICA_CITY_SURVEYS:
+            cells = city_cells[city]
+
+            def _chk_twa(c, _city=city, _lyr=lyr, _ext=ext, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, xy = c
+                col, row = xy.split("/")
+                u = f"https://gis.sinica.edu.tw/{_city}/file-exists.php?img={_lyr}-{_ext}-15-{col}-{row}"
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=16.0, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "cr": f"{col}|{row}"}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                for res in pool.map(_chk_twa, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Taiwan Aerials] {city:9s} {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Academia Sinica RCHSS Taiwan Century Historical Map", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["cr"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, city, lyr, ext, _yrl, _yri, _desc in SINICA_CITY_SURVEYS:
+        tpl = f"https://gis.sinica.edu.tw/{city}/file-exists.php?img={lyr}-{ext}-15-{{v0}}-{{v1}}"
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": f"https://gis.sinica.edu.tw/{city}/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "taiwanaerials",
+        "title": "Academia Sinica Taiwan — Historic Cities Aerial Archive (1945–1998)",
+        "shortTitle": "Taiwan Historic Cities Aerials (1945–1998)",
+        "badge": "TWA",
+        "city": "Taiwan — Taipei, Taichung, Tainan, Kaohsiung, Hsinchu & Chiayi (1945 USAAF–1998)",
+        "sourceUrl": "https://gis.sinica.edu.tw/tileserver/",
+        "publisher": "Center for GIS, Research Center for Humanities and Social Sciences (RCHSS), Academia Sinica",
+        "rights": (
+            "WWII 1945 USAAF reconnaissance and 1947–1998 historical aerial photography surveys across six major Taiwanese cities "
+            "(Taipei, Taichung, Tainan, Kaohsiung, Hsinchu, and Chiayi), openly served via Academia Sinica Taiwan Century Historical Map WMTS."
+        ),
+        "center": [23.85, 120.75],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 235. City of Burnaby GIS — Historic Aerial Orthophotos of Metro Vancouver (1930–1999)
+BURNABY_BASE = "https://gis.burnaby.ca/arcgis/rest/services"
+BURNABY_SURVEYS = [
+    ("bb30", "Burnaby_Ortho_1930", "1930", 1930, "1930 Depression-Era B&W Aerial Survey (City of Burnaby)"),
+    ("bb54", "Burnaby_Ortho_1954", "1954", 1954, "1954 Postwar B&W Aerial Orthophoto Survey (City of Burnaby)"),
+    ("bb65", "Burnaby_Ortho_1965", "1965", 1965, "1965 Burnaby & Simon Fraser University Construction Aerial Survey"),
+    ("bb76", "Burnaby_Ortho_1976", "1976", 1976, "1976 B&W Aerial Orthophoto Survey (City of Burnaby)"),
+    ("bb85", "Burnaby_Ortho_1985", "1985", 1985, "1985 Pre-Expo '86 B&W Aerial Orthophoto Survey (City of Burnaby)"),
+    ("bb95", "Burnaby_Ortho_1995", "1995", 1995, "1995 B&W Aerial Orthophoto Survey (City of Burnaby)"),
+    ("bb99", "Burnaby_Ortho_1999", "1999", 1999, "1999 Full-Color Aerial Orthophoto Survey (City of Burnaby)"),
+]
+_BURNABY_HUBS = [
+    (49.2781, -122.9199, "Burnaby Mountain & Simon Fraser University, Burnaby, BC", 2),
+    (49.2276, -123.0005, "Metrotown & Central Park, Burnaby, BC", 2),
+    (49.2665, -123.0018, "Brentwood Town Centre, Burnaby, BC", 2),
+    (49.2485, -122.8970, "Lougheed Town Centre & Cameron, Burnaby, BC", 2),
+    (49.2160, -122.9560, "Edmonds & HighGate, Burnaby, BC", 2),
+    (49.2385, -122.9715, "Deer Lake & Burnaby Village Museum, Burnaby, BC", 2),
+    (49.2465, -122.9460, "Burnaby Lake Regional Park, Burnaby, BC", 1),
+    (49.2815, -123.0030, "Burnaby Heights & Capitol Hill, Burnaby, BC", 2),
+    (49.2895, -122.9535, "Barnet Marine Park & Burrard Inlet, Burnaby, BC", 1),
+    (49.2005, -122.9870, "Big Bend & Fraser River Foreshore, Burnaby, BC", 2),
+    (49.2590, -122.9610, "Sperling & Kensington, Burnaby, BC", 1),
+    (49.2190, -123.0145, "South Slope & Boundary Road, Burnaby, BC", 1),
+]
+
+
+def build_burnabyaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[235/236] Building City of Burnaby GIS — Historic Aerial Orthophotos (1930–1999)...", flush=True)
+    cache_file = (raw_cache / "burnabyaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_BURNABY_HUBS, half_m=320.0, step_mult=2.2)
+        print(f"    [Burnaby BC] Built {len(cells):,} candidate EPSG:3857 cells across {len(BURNABY_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in BURNABY_SURVEYS:
+            def _chk_bb(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (49.180 <= lat <= 49.305 and -123.035 <= lng <= -122.885):
+                    return None
+                u = (
+                    f"{BURNABY_BASE}/{_svc}/MapServer/export"
+                    f"?bbox={bb}&bboxSR=3857&imageSR=3857&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.06, max_black=0.08, min_std=15.0, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_bb, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Burnaby BC] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · City of Burnaby Open Data GIS", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in BURNABY_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{BURNABY_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{BURNABY_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{BURNABY_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://gis.burnaby.ca/burnabymap/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "burnabyaerials",
+        "title": "City of Burnaby GIS — Historic Aerial Orthophotos (1930–1999, Metro Vancouver)",
+        "shortTitle": "Burnaby / Metro Vancouver Aerials (1930–1999)",
+        "badge": "BBY",
+        "city": "Burnaby, Metro Vancouver, British Columbia, Canada — SFU Burnaby Mountain, Metrotown, Brentwood, Lougheed, Edmonds, Deer Lake, Burnaby Heights & Fraser River",
+        "sourceUrl": "https://gis.burnaby.ca/burnabymap/",
+        "publisher": "City of Burnaby GIS — Open Data ArcGIS REST Portal",
+        "rights": (
+            "Seven historical municipal aerial orthophoto surveys of Burnaby, British Columbia spanning 1930, 1954, 1965, "
+            "1976, 1985, 1995, and 1999, openly served via City of Burnaby public ArcGIS MapServer."
+        ),
+        "center": [49.2488, -122.9700],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 236. Regione Puglia (SIT Puglia) — 1997 Historic Aerial Orthophotos of Puglia, Southern Italy
+PUGLIA_IMG_BASE = "https://webapps.sit.puglia.it/arcgis/rest/services/BaseMaps/Ortofoto1997/ImageServer"
+_PUGLIA_HUBS = [
+    (41.1258, 16.8667, "Bari Vecchia, Port & Murat, Puglia, Italy", 2),
+    (40.3529, 18.1743, "Lecce Baroque Historic Center, Puglia, Italy", 2),
+    (40.4757, 17.2297, "Taranto Città Vecchia & Mar Piccolo, Puglia, Italy", 2),
+    (40.6380, 17.9450, "Brindisi Historic Port & Harbor, Puglia, Italy", 2),
+    (41.4622, 15.5446, "Foggia Historic Center & Tavoliere, Puglia, Italy", 2),
+    (40.7864, 17.2409, "Alberobello Trulli UNESCO Quarter, Puglia, Italy", 2),
+    (40.7318, 17.5778, "Ostuni White City Hilltop, Puglia, Italy", 2),
+    (40.9960, 17.2190, "Polignano a Mare Sea Cliffs, Puglia, Italy", 1),
+    (40.9510, 17.3020, "Monopoli Old Port & Coast, Puglia, Italy", 2),
+    (41.2775, 16.4180, "Trani Cathedral & Harbor, Puglia, Italy", 2),
+    (41.3207, 16.2830, "Barletta Castle & Adriatic Coast, Puglia, Italy", 2),
+    (41.0848, 16.2709, "Castel del Monte UNESCO Fortress, Puglia, Italy", 1),
+    (40.1456, 18.4910, "Otranto Citadel & Adriatic Harbor, Puglia, Italy", 2),
+    (40.0558, 17.9926, "Gallipoli Island Old Town, Puglia, Italy", 2),
+    (41.8825, 16.1806, "Vieste & Gargano Promontory, Puglia, Italy", 2),
+    (41.6290, 15.9150, "Manfredonia Gulf & Castle, Puglia, Italy", 2),
+    (40.8270, 16.5500, "Altamura Cathedral & Murgia, Puglia, Italy", 2),
+    (40.7060, 17.3380, "Martina Franca & Valle d'Itria, Puglia, Italy", 2),
+    (41.2270, 16.2950, "Andria Historic Center, Puglia, Italy", 2),
+    (41.2010, 16.5990, "Molfetta Old Harbor & Duomo, Puglia, Italy", 1),
+    (41.2420, 16.5050, "Bisceglie Marina & Old Town, Puglia, Italy", 1),
+    (40.1790, 18.0330, "Nardò Baroque Center, Salento, Italy", 1),
+    (39.7980, 18.3590, "Santa Maria di Leuca Cape, Salento, Italy", 1),
+    (40.5380, 17.4360, "Grottaglie Ceramics Quarter, Puglia, Italy", 1),
+    (40.8200, 16.4180, "Gravina in Puglia Ravine & Bridge, Puglia, Italy", 1),
+    (41.5080, 15.3350, "Lucera Fortress & Roman Amphitheatre, Puglia, Italy", 1),
+    (41.6850, 15.3800, "San Severo Historic Center, Puglia, Italy", 1),
+    (41.2640, 15.9000, "Cerignola Historic Center, Puglia, Italy", 1),
+    (40.8350, 17.3600, "Fasano & Selva di Fasano, Puglia, Italy", 1),
+    (40.4020, 17.6340, "Manduria Messapian Walls, Puglia, Italy", 1),
+    (40.9680, 17.1150, "Conversano Castle & Old Town, Puglia, Italy", 1),
+    (40.8490, 17.1220, "Putignano Historic Center, Puglia, Italy", 1),
+    (41.1880, 16.6700, "Giovinazzo Adriatic Promontory, Puglia, Italy", 1),
+    (41.7070, 15.9550, "Monte Sant'Angelo Sanctuary, Gargano, Italy", 1),
+]
+
+
+def build_puglia1997(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[236/236] Building Regione Puglia (SIT Puglia) — 1997 Historic Aerial Orthophotos...", flush=True)
+    cache_file = (raw_cache / "puglia1997_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_PUGLIA_HUBS, half_m=480.0, step_mult=2.25)
+        print(f"    [Puglia 1997] Built {len(cells):,} candidate EPSG:3857 cells across {len(_PUGLIA_HUBS)} Puglian cities & landmarks...", flush=True)
+        rows = []
+
+        def _chk_pug(c):
+            cid, lat, lng, place, bb = c
+            if not (39.75 <= lat <= 41.96 and 14.95 <= lng <= 18.55):
+                return None
+            u = (
+                f"{PUGLIA_IMG_BASE}/exportImage"
+                f"?bbox={bb}&bboxSR=3857&imageSR=3857&size=96,96&format=jpg&f=image"
+            )
+            if _probe_export_nonblank(u, max_white=0.05, max_black=0.08, min_std=15.0, timeout=18, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        ok = 0
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for res in pool.map(_chk_pug, cells):
+                if res is not None:
+                    rows.append(res)
+                    ok += 1
+        print(f"    [Puglia 1997] Ortofoto1997: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"pg97_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 1997 Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · 1997 1m B&W Regional Orthophoto Survey · SIT Regione Puglia", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1997", 1997, notes, 480, 480, r["bb"], "pg97", None])
+
+    url_rules = {
+        "pg97": {
+            "thumb": f"{PUGLIA_IMG_BASE}/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{PUGLIA_IMG_BASE}/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{PUGLIA_IMG_BASE}/exportImage?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://sit.puglia.it/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "puglia1997",
+        "title": "Regione Puglia (SIT Puglia) — 1997 Historic Aerial Orthophotos of Puglia, Italy",
+        "shortTitle": "Puglia Italy 1997 Historic Aerials",
+        "badge": "PUG",
+        "city": "Puglia, Southern Italy — Bari, Lecce, Taranto, Brindisi, Foggia, Alberobello, Ostuni, Polignano a Mare, Trani, Castel del Monte, Otranto, Gallipoli & Gargano",
+        "sourceUrl": "https://sit.puglia.it/",
+        "publisher": "Regione Puglia — Sistema Informativo Territoriale (SIT Puglia)",
+        "rights": (
+            "1997 1-meter black-and-white statewide historical aerial orthophoto survey of Puglia (Ortofoto 1997), "
+            "openly served via the Regione Puglia SIT public ArcGIS REST ImageServer."
+        ),
+        "center": [40.95, 16.85],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -31003,6 +31383,9 @@ BUILDERS = {
     "murciaaerials": build_murciaaerials,
     "brnoaerials": build_brnoaerials,
     "lancashireaerials": build_lancashireaerials,
+    "taiwanaerials": build_taiwanaerials,
+    "burnabyaerials": build_burnabyaerials,
+    "puglia1997": build_puglia1997,
 }
 
 

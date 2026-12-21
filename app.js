@@ -252,6 +252,9 @@
     murciaaerials: { label: "Región de Murcia (SitMurcia / Cartomur) — Historic Aerial Orthophotos of Murcia, Spain (1928–2002)", center: { lat: 37.90, lng: -1.25 }, zoom: 9 },
     brnoaerials: { label: "GIS města Brna — Historic Aerial Orthophotos of Brno, Czechia (1953–2003)", center: { lat: 49.195, lng: 16.607 }, zoom: 12 },
     lancashireaerials: { label: "Lancashire County Council — Historic Aerial Photography of Lancashire, UK (1940s–2000)", center: { lat: 53.80, lng: -2.62 }, zoom: 9 },
+    taiwanaerials: { label: "Academia Sinica Taiwan — Historic Cities Aerial Archive (1945–1998)", center: { lat: 23.85, lng: 120.75 }, zoom: 8 },
+    burnabyaerials: { label: "City of Burnaby GIS — Historic Aerial Orthophotos (1930–1999, Metro Vancouver)", center: { lat: 49.2488, lng: -122.97 }, zoom: 12 },
+    puglia1997: { label: "Regione Puglia (SIT Puglia) — 1997 Historic Aerial Orthophotos of Puglia, Italy", center: { lat: 40.95, lng: 16.85 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -489,6 +492,9 @@
     murciaaerials: { background: "#b35c12", borderColor: "#753c0b", glyphColor: "#fff" },
     brnoaerials: { background: "#1f6e52", borderColor: "#134735", glyphColor: "#fff" },
     lancashireaerials: { background: "#9e1f4d", borderColor: "#681433", glyphColor: "#fff" },
+    taiwanaerials: { background: "#18806d", borderColor: "#0f5448", glyphColor: "#fff" },
+    burnabyaerials: { background: "#207948", borderColor: "#144f2f", glyphColor: "#fff" },
+    puglia1997: { background: "#195fa8", borderColor: "#103f70", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -757,7 +763,10 @@
           this._col === "dcgisaerials" ||
           this._col === "murciaaerials" ||
           this._col === "brnoaerials" ||
-          this._col === "lancashireaerials") &&
+          this._col === "lancashireaerials" ||
+          this._col === "taiwanaerials" ||
+          this._col === "burnabyaerials" ||
+          this._col === "puglia1997") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1035,6 +1044,9 @@
       case "murciaaerials": return "SitMurcia / Cartomur (CC BY 4.0)";
       case "brnoaerials": return "GIS města Brna (Historická ortofota)";
       case "lancashireaerials": return "Lancashire Heritage Mapping";
+      case "taiwanaerials": return "Academia Sinica Taiwan GIS";
+      case "burnabyaerials": return "City of Burnaby GIS (BurnabyMap)";
+      case "puglia1997": return "SIT Regione Puglia";
       default: return "Library Record";
     }
   }
@@ -1154,7 +1166,7 @@
   }
 
   const basePhotos = allPhotos;
-  const ARCHIVE_CACHE_VERSION = "20261221a";
+  const ARCHIVE_CACHE_VERSION = "20261221b";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
