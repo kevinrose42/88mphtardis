@@ -267,6 +267,9 @@
     taiwanaerials: { label: "Academia Sinica Taiwan — Historic Cities Aerial Archive (1945–1998)", center: { lat: 23.85, lng: 120.75 }, zoom: 8 },
     burnabyaerials: { label: "City of Burnaby GIS — Historic Aerial Orthophotos (1930–1999, Metro Vancouver)", center: { lat: 49.2488, lng: -122.97 }, zoom: 12 },
     puglia1997: { label: "Regione Puglia (SIT Puglia) — 1997 Historic Aerial Orthophotos of Puglia, Italy", center: { lat: 40.95, lng: 16.85 }, zoom: 8 },
+    uruguay1966: { label: "IDE Uruguay (IGM) — 1966 Nationwide Historical Aerial Survey of Uruguay", center: { lat: -33.25, lng: -56.0 }, zoom: 7 },
+    bwaerials: { label: "LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999, Germany)", center: { lat: 48.62, lng: 8.95 }, zoom: 8 },
+    cuzkczechia: { label: "ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)", center: { lat: 49.82, lng: 15.47 }, zoom: 7 },
   };
 
   const PIN_COLORS = {
@@ -507,6 +510,9 @@
     taiwanaerials: { background: "#18806d", borderColor: "#0f5448", glyphColor: "#fff" },
     burnabyaerials: { background: "#207948", borderColor: "#144f2f", glyphColor: "#fff" },
     puglia1997: { background: "#195fa8", borderColor: "#103f70", glyphColor: "#fff" },
+    uruguay1966: { background: "#1472a3", borderColor: "#0d4c6e", glyphColor: "#fff" },
+    bwaerials: { background: "#a16c16", borderColor: "#6b470d", glyphColor: "#fff" },
+    cuzkczechia: { background: "#a31f30", borderColor: "#6b131f", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -778,7 +784,10 @@
           this._col === "lancashireaerials" ||
           this._col === "taiwanaerials" ||
           this._col === "burnabyaerials" ||
-          this._col === "puglia1997") &&
+          this._col === "puglia1997" ||
+          this._col === "uruguay1966" ||
+          this._col === "bwaerials" ||
+          this._col === "cuzkczechia") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1059,6 +1068,9 @@
       case "taiwanaerials": return "Academia Sinica Taiwan GIS";
       case "burnabyaerials": return "City of Burnaby GIS (BurnabyMap)";
       case "puglia1997": return "SIT Regione Puglia";
+      case "uruguay1966": return "IDE Uruguay (Visualizador IGM)";
+      case "bwaerials": return "LGL Baden-Württemberg Open Data";
+      case "cuzkczechia": return "ČÚZK Geoportal Czechia (CC BY 4.0)";
       default: return "Library Record";
     }
   }
@@ -1185,7 +1197,7 @@
   }
 
   const basePhotos = allPhotos;
-  let archiveCacheVersion = "20261221c";
+  let archiveCacheVersion = "20261221d";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
