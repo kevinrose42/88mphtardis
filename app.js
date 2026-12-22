@@ -274,6 +274,9 @@
     aucklandaerials: { label: "Auckland Council (GeoMaps) — Historic Aerial Photography of Auckland (1940s–1990s, New Zealand)", center: { lat: -36.85, lng: 174.76 }, zoom: 11 },
     estoniaaerials: { label: "Estonian Land Board (Maa-amet) — Historic Nationwide Orthophotos of Estonia (1994–2003)", center: { lat: 58.75, lng: 25.0 }, zoom: 7 },
     maricopaaerials: { label: "Maricopa County GIS — Phoenix & Valley of the Sun Historic Aerials (1930–1997, Arizona)", center: { lat: 33.46, lng: -112.01 }, zoom: 10 },
+    durbanaerials: { label: "eThekwini Municipality — Historic Aerial Photography of Durban (1994–1999, South Africa)", center: { lat: -29.858, lng: 30.97 }, zoom: 11 },
+    adelaidearchives: { label: "City of Adelaide Archives — Historic Photos of Adelaide (1837–1980s, South Australia)", center: { lat: -34.9285, lng: 138.6007 }, zoom: 14 },
+    craigaura: { label: "CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos (1948–1999, France)", center: { lat: 45.65, lng: 4.45 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -521,6 +524,9 @@
     aucklandaerials: { background: "#0e7490", borderColor: "#155e75", glyphColor: "#fff" },
     estoniaaerials: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
     maricopaaerials: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
+    durbanaerials: { background: "#178c6d", borderColor: "#0e5945", glyphColor: "#fff" },
+    adelaidearchives: { background: "#b21a58", borderColor: "#741039", glyphColor: "#fff" },
+    craigaura: { background: "#2c46b5", borderColor: "#1c2d75", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -799,7 +805,10 @@
           this._col === "sandiegoaerials" ||
           this._col === "aucklandaerials" ||
           this._col === "estoniaaerials" ||
-          this._col === "maricopaaerials") &&
+          this._col === "maricopaaerials" ||
+          this._col === "durbanaerials" ||
+          this._col === "adelaidearchives" ||
+          this._col === "craigaura") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1087,6 +1096,9 @@
       case "aucklandaerials": return "Auckland Council GeoMaps (CC BY 4.0)";
       case "estoniaaerials": return "Estonian Land Board (Maa-amet)";
       case "maricopaaerials": return "Maricopa County GIS Historical Aerials";
+      case "durbanaerials": return "eThekwini Corporate GIS ImageServer";
+      case "adelaidearchives": return "City of Adelaide Open Data (CC BY)";
+      case "craigaura": return "CRAIG Open Data (Licence Ouverte)";
       default: return "Library Record";
     }
   }
@@ -1213,7 +1225,7 @@
   }
 
   const basePhotos = allPhotos;
-  let archiveCacheVersion = "20261222b";
+  let archiveCacheVersion = "20261222c";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
