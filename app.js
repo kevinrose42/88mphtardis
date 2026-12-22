@@ -271,6 +271,9 @@
     bwaerials: { label: "LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999, Germany)", center: { lat: 48.62, lng: 8.95 }, zoom: 8 },
     cuzkczechia: { label: "ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)", center: { lat: 49.82, lng: 15.47 }, zoom: 7 },
     sandiegoaerials: { label: "County of San Diego GIS — La Mesa, Lemon Grove & East County Historic Aerials (1995–1997)", center: { lat: 32.756, lng: -117.024 }, zoom: 13 },
+    aucklandaerials: { label: "Auckland Council (GeoMaps) — Historic Aerial Photography of Auckland (1940s–1990s, New Zealand)", center: { lat: -36.85, lng: 174.76 }, zoom: 11 },
+    estoniaaerials: { label: "Estonian Land Board (Maa-amet) — Historic Nationwide Orthophotos of Estonia (1994–2003)", center: { lat: 58.75, lng: 25.0 }, zoom: 7 },
+    maricopaaerials: { label: "Maricopa County GIS — Phoenix & Valley of the Sun Historic Aerials (1930–1997, Arizona)", center: { lat: 33.46, lng: -112.01 }, zoom: 10 },
   };
 
   const PIN_COLORS = {
@@ -515,6 +518,9 @@
     bwaerials: { background: "#a16c16", borderColor: "#6b470d", glyphColor: "#fff" },
     cuzkczechia: { background: "#a31f30", borderColor: "#6b131f", glyphColor: "#fff" },
     sandiegoaerials: { background: "#4d7c0f", borderColor: "#365314", glyphColor: "#fff" },
+    aucklandaerials: { background: "#0e7490", borderColor: "#155e75", glyphColor: "#fff" },
+    estoniaaerials: { background: "#0284c7", borderColor: "#075985", glyphColor: "#fff" },
+    maricopaaerials: { background: "#c2410c", borderColor: "#9a3412", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -790,7 +796,10 @@
           this._col === "uruguay1966" ||
           this._col === "bwaerials" ||
           this._col === "cuzkczechia" ||
-          this._col === "sandiegoaerials") &&
+          this._col === "sandiegoaerials" ||
+          this._col === "aucklandaerials" ||
+          this._col === "estoniaaerials" ||
+          this._col === "maricopaaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1075,6 +1084,9 @@
       case "bwaerials": return "LGL Baden-Württemberg Open Data";
       case "cuzkczechia": return "ČÚZK Geoportal Czechia (CC BY 4.0)";
       case "sandiegoaerials": return "County of San Diego GIS (LUEG)";
+      case "aucklandaerials": return "Auckland Council GeoMaps (CC BY 4.0)";
+      case "estoniaaerials": return "Estonian Land Board (Maa-amet)";
+      case "maricopaaerials": return "Maricopa County GIS Historical Aerials";
       default: return "Library Record";
     }
   }
@@ -1201,7 +1213,7 @@
   }
 
   const basePhotos = allPhotos;
-  let archiveCacheVersion = "20261222a";
+  let archiveCacheVersion = "20261222b";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
