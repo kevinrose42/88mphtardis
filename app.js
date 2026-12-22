@@ -277,6 +277,8 @@
     durbanaerials: { label: "eThekwini Municipality — Historic Aerial Photography of Durban (1994–1999, South Africa)", center: { lat: -29.858, lng: 30.97 }, zoom: 11 },
     adelaidearchives: { label: "City of Adelaide Archives — Historic Photos of Adelaide (1837–1980s, South Australia)", center: { lat: -34.9285, lng: 138.6007 }, zoom: 14 },
     craigaura: { label: "CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos (1948–1999, France)", center: { lat: 45.65, lng: 4.45 }, zoom: 8 },
+    frenchantilles: { label: "IGN France Géoplateforme — French Caribbean Islands Historic Orthophotos (1950–1965)", center: { lat: 16.15, lng: -61.55 }, zoom: 8 },
+    bermudaaerials: { label: "Government of Bermuda GIS — Historic Aerial Photography of Bermuda (1941–1997)", center: { lat: 32.315, lng: -64.77 }, zoom: 12 },
   };
 
   const PIN_COLORS = {
@@ -527,6 +529,8 @@
     durbanaerials: { background: "#178c6d", borderColor: "#0e5945", glyphColor: "#fff" },
     adelaidearchives: { background: "#b21a58", borderColor: "#741039", glyphColor: "#fff" },
     craigaura: { background: "#2c46b5", borderColor: "#1c2d75", glyphColor: "#fff" },
+    frenchantilles: { background: "#167f8c", borderColor: "#0d525b", glyphColor: "#fff" },
+    bermudaaerials: { background: "#b42240", borderColor: "#761529", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -808,7 +812,9 @@
           this._col === "maricopaaerials" ||
           this._col === "durbanaerials" ||
           this._col === "adelaidearchives" ||
-          this._col === "craigaura") &&
+          this._col === "craigaura" ||
+          this._col === "frenchantilles" ||
+          this._col === "bermudaaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1099,6 +1105,8 @@
       case "durbanaerials": return "eThekwini Corporate GIS ImageServer";
       case "adelaidearchives": return "City of Adelaide Open Data (CC BY)";
       case "craigaura": return "CRAIG Open Data (Licence Ouverte)";
+      case "frenchantilles": return "IGN France Remonter le Temps (Licence Ouverte)";
+      case "bermudaaerials": return "Government of Bermuda GIS Portal";
       default: return "Library Record";
     }
   }
