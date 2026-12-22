@@ -270,6 +270,7 @@
     uruguay1966: { label: "IDE Uruguay (IGM) — 1966 Nationwide Historical Aerial Survey of Uruguay", center: { lat: -33.25, lng: -56.0 }, zoom: 7 },
     bwaerials: { label: "LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999, Germany)", center: { lat: 48.62, lng: 8.95 }, zoom: 8 },
     cuzkczechia: { label: "ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)", center: { lat: 49.82, lng: 15.47 }, zoom: 7 },
+    sandiegoaerials: { label: "County of San Diego GIS — La Mesa, Lemon Grove & East County Historic Aerials (1995–1997)", center: { lat: 32.756, lng: -117.024 }, zoom: 13 },
   };
 
   const PIN_COLORS = {
@@ -513,6 +514,7 @@
     uruguay1966: { background: "#1472a3", borderColor: "#0d4c6e", glyphColor: "#fff" },
     bwaerials: { background: "#a16c16", borderColor: "#6b470d", glyphColor: "#fff" },
     cuzkczechia: { background: "#a31f30", borderColor: "#6b131f", glyphColor: "#fff" },
+    sandiegoaerials: { background: "#4d7c0f", borderColor: "#365314", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -787,7 +789,8 @@
           this._col === "puglia1997" ||
           this._col === "uruguay1966" ||
           this._col === "bwaerials" ||
-          this._col === "cuzkczechia") &&
+          this._col === "cuzkczechia" ||
+          this._col === "sandiegoaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1071,6 +1074,7 @@
       case "uruguay1966": return "IDE Uruguay (Visualizador IGM)";
       case "bwaerials": return "LGL Baden-Württemberg Open Data";
       case "cuzkczechia": return "ČÚZK Geoportal Czechia (CC BY 4.0)";
+      case "sandiegoaerials": return "County of San Diego GIS (LUEG)";
       default: return "Library Record";
     }
   }
@@ -1197,7 +1201,7 @@
   }
 
   const basePhotos = allPhotos;
-  let archiveCacheVersion = "20261221d";
+  let archiveCacheVersion = "20261222a";
   const MAX_LOADED_EXTERNAL_PHOTOS = 260000;
   const LAZY_LOAD_MIN_ZOOM = 8;
 
