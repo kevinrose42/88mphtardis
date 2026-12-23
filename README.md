@@ -1,6 +1,6 @@
 # 88mphtardis – Historical Photo Map
 
-A static Google Maps explorer uniting **2,241,018 geolocated historical photographs across 1,352,190 locations in 258 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
+A static Google Maps explorer uniting **2,257,985 geolocated historical photographs across 1,355,894 locations in 260 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
 
 - **OldPhilly (Philadelphia City Archives / PhillyHistory.org)** ([oldphilly.org](https://oldphilly.org/)) — 128,812 Philadelphia photos
 - **PastVu (World Historical Cities)** ([pastvu.com](https://pastvu.com/)) — 125,029 photos across 27 iconic world cities (London, Paris, Berlin, Prague, Rome, Vienna, Venice, Madrid, Barcelona, Dublin, Edinburgh, Athens, Istanbul, Jerusalem, Cairo, Chicago, Los Angeles, Boston, Seattle, Montreal, Mexico City, Buenos Aires, Tokyo, Kyoto, Hong Kong, Sydney & Melbourne)
@@ -257,6 +257,8 @@ A static Google Maps explorer uniting **2,241,018 geolocated historical photogra
 - **UC Berkeley Bancroft Library (1906 Earthquake & Fire Photographs)** ([Bancroft EQF](https://digicoll.lib.berkeley.edu/collection/EQF)) — 2,822 Public Domain photographs & stereographs across 243 locations in San Francisco, the Bay Area & Northern California
 - **UC Berkeley Bancroft Library (Edward H. Mitchell Postcards, 1898–1919)** ([Bancroft Postcards](https://digicoll.lib.berkeley.edu/collection/BancPostcards)) — 8,506 pre-1920 Public Domain postcards across 578 locations in California & the American West
 - **California Historical Society Collection — USC Libraries (1860–1930, Public Domain)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:California_Historical_Society_Collection,_1860-1960)) — 2,508 Public Domain & open-licensed historical photographs (1850–1925) across 301 locations in Los Angeles, California missions, the Southwest & Mexico
+- **ETH-Bibliothek Zürich — Leo Wehrli Expeditions (1890s–1940s)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:ETH-BIB_Leo_Wehrli)) — 3,146 open-licensed (CC BY-SA 4.0 / Public Domain) hand-colored glass lantern slides & expedition photographs (1894–1952) across 443 locations in Tunisia, Algeria, Egypt, Libya, Morocco, Senegal, Argentina, Chile, Brazil, Uruguay, Turkey, Israel, Palestine & Europe
+- **EPFL TimeAtlas — AI-Geolocated Historical Postcards (1890s–1970s)** ([Zenodo 21918274](https://zenodo.org/records/21918274)) — 13,821 front-facing, open-licensed (PDM/CC0/CC-BY/CC-BY-SA) landmark-level historical postcards across 3,261 locations in 35+ countries including Germany, Austria, Sweden, Hungary, Italy, Estonia, Greece, Czechia, Romania, Spain, Belgium, Finland, Egypt, Turkey & more
 
 Use the archive dropdown in the header to filter and fly to any city, click any cluster to zoom in, or click any pin to view archival metadata, attribution, Prev/Next navigation, and full-size scans. Archives load lazily on demand from a compact spatial index (`manifest.json` + `overview.json`, ~320 KB gzipped) with large collections (≥ 8 MB) spatially sharded under `data/archives/shards/` and bounded by an LRU in-memory cache.
 

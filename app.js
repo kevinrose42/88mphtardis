@@ -284,6 +284,8 @@
     bancrofteqf1906: { label: "UC Berkeley Bancroft Library — 1906 Earthquake & Fire Photographs", center: { lat: 37.7830, lng: -122.4150 }, zoom: 13 },
     bancroftpostcards: { label: "UC Berkeley Bancroft Library — Edward H. Mitchell Postcards (1898–1919)", center: { lat: 37.7749, lng: -122.4194 }, zoom: 7 },
     uscchs: { label: "California Historical Society Collection — USC Libraries (1860–1930, Public Domain)", center: { lat: 34.0522, lng: -118.2437 }, zoom: 6 },
+    leowehrli: { label: "ETH-Bibliothek Zürich — Leo Wehrli Expeditions (Africa, South America, Middle East & Europe, 1890s–1940s)", center: { lat: 24.0, lng: 5.0 }, zoom: 3 },
+    timeatlaspostcards: { label: "EPFL TimeAtlas — AI-Geolocated Historical Postcards (Europe, Egypt & Turkey, 1890s–1970s)", center: { lat: 47.5, lng: 14.0 }, zoom: 4 },
   };
 
   const PIN_COLORS = {
@@ -541,6 +543,8 @@
     bancrofteqf1906: { background: "#b34419", borderColor: "#782b0f", glyphColor: "#fff" },
     bancroftpostcards: { background: "#187195", borderColor: "#0e4a63", glyphColor: "#fff" },
     uscchs: { background: "#991b22", borderColor: "#631015", glyphColor: "#fff" },
+    leowehrli: { background: "#904b14", borderColor: "#5e300b", glyphColor: "#fff" },
+    timeatlaspostcards: { background: "#60259d", borderColor: "#3d1765", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -829,7 +833,9 @@
           this._col === "sjplpostcards" ||
           this._col === "bancrofteqf1906" ||
           this._col === "bancroftpostcards" ||
-          this._col === "uscchs") &&
+          this._col === "uscchs" ||
+          this._col === "leowehrli" ||
+          this._col === "timeatlaspostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1127,6 +1133,8 @@
       case "bancrofteqf1906":
       case "bancroftpostcards": return "Bancroft Record";
       case "uscchs": return "USC CHS (Commons)";
+      case "leowehrli": return "ETH-Bibliothek (Commons)";
+      case "timeatlaspostcards": return "Europeana / TimeAtlas";
       default: return "Library Record";
     }
   }
