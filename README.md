@@ -1,6 +1,6 @@
 # 88mphtardis – Historical Photo Map
 
-A static Google Maps explorer uniting **2,227,182 geolocated historical photographs across 1,351,068 locations in 255 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
+A static Google Maps explorer uniting **2,238,510 geolocated historical photographs across 1,351,889 locations in 257 open archives on all 6 inhabited continents**, plus 116 Past-in-Present Google Street View alignments:
 
 - **OldPhilly (Philadelphia City Archives / PhillyHistory.org)** ([oldphilly.org](https://oldphilly.org/)) — 128,812 Philadelphia photos
 - **PastVu (World Historical Cities)** ([pastvu.com](https://pastvu.com/)) — 125,029 photos across 27 iconic world cities (London, Paris, Berlin, Prague, Rome, Vienna, Venice, Madrid, Barcelona, Dublin, Edinburgh, Athens, Istanbul, Jerusalem, Cairo, Chicago, Los Angeles, Boston, Seattle, Montreal, Mexico City, Buenos Aires, Tokyo, Kyoto, Hong Kong, Sydney & Melbourne)
@@ -254,6 +254,8 @@ A static Google Maps explorer uniting **2,227,182 geolocated historical photogra
 - **Bibliothèque nationale de France (BnF / Gallica — Historic Photography Archive, 1850s–1950s)** ([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Images_from_Biblioth%C3%A8que_nationale_de_France)) — 260 Public Domain archival photographs and glass-plate press negatives (1853–1945) from BnF / Gallica, Agence Rol, Agence Meurisse, Eugène Atget & Charles Marville covering Paris, France & international expeditions
 - **GeoSampa Prefeitura de São Paulo (2004 Historic Orthophoto — MDC 2004)** ([GeoSampa](https://geosampa.prefeitura.sp.gov.br/)) — 259 open municipal GIS 2004 true-color orthophoto frames covering Centro Histórico, Avenida Paulista, Parque Ibirapuera, Pinheiros, Ipiranga & Interlagos, São Paulo, Brazil
 - **San José Public Library (Historic Postcard Collection, Public Domain, 1880s–1920s)** ([SJPL California Room](https://digitalcollections.sjlibrary.org/digital/collection/sjplpc)) — 92 Public Domain vintage postcards (incl. Edward H. Mitchell & Charles Weidner views of Market Street, Plaza Park & Alum Rock Park) across San Jose & Santa Clara Valley, California
+- **UC Berkeley Bancroft Library (1906 Earthquake & Fire Photographs)** ([Bancroft EQF](https://digicoll.lib.berkeley.edu/collection/EQF)) — 2,822 Public Domain photographs & stereographs across 243 locations in San Francisco, the Bay Area & Northern California
+- **UC Berkeley Bancroft Library (Edward H. Mitchell Postcards, 1898–1919)** ([Bancroft Postcards](https://digicoll.lib.berkeley.edu/collection/BancPostcards)) — 8,506 pre-1920 Public Domain postcards across 578 locations in California & the American West
 
 Use the archive dropdown in the header to filter and fly to any city, click any cluster to zoom in, or click any pin to view archival metadata, attribution, Prev/Next navigation, and full-size scans. Archives load lazily on demand from a compact spatial index (`manifest.json` + `overview.json`, ~320 KB gzipped) with large collections (≥ 8 MB) spatially sharded under `data/archives/shards/` and bounded by an LRU in-memory cache.
 
