@@ -279,6 +279,8 @@
     craigaura: { label: "CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos (1948–1999, France)", center: { lat: 45.65, lng: 4.45 }, zoom: 8 },
     frenchantilles: { label: "IGN France Géoplateforme — French Caribbean Islands Historic Orthophotos (1950–1965)", center: { lat: 16.15, lng: -61.55 }, zoom: 8 },
     bermudaaerials: { label: "Government of Bermuda GIS — Historic Aerial Photography of Bermuda (1941–1997)", center: { lat: 32.315, lng: -64.77 }, zoom: 12 },
+    sjplarbuckle: { label: "San José Public Library — Historic Photograph Collection (Public Domain, 1849–1970)", center: { lat: 37.3352, lng: -121.8910 }, zoom: 13 },
+    sjplpostcards: { label: "San José Public Library — Historic Postcard Collection (Public Domain, 1880s–1920s)", center: { lat: 37.3352, lng: -121.8910 }, zoom: 13 },
   };
 
   const PIN_COLORS = {
@@ -531,6 +533,8 @@
     craigaura: { background: "#2c46b5", borderColor: "#1c2d75", glyphColor: "#fff" },
     frenchantilles: { background: "#167f8c", borderColor: "#0d525b", glyphColor: "#fff" },
     bermudaaerials: { background: "#b42240", borderColor: "#761529", glyphColor: "#fff" },
+    sjplarbuckle: { background: "#25489d", borderColor: "#183069", glyphColor: "#fff" },
+    sjplpostcards: { background: "#926916", borderColor: "#61450e", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -814,7 +818,9 @@
           this._col === "adelaidearchives" ||
           this._col === "craigaura" ||
           this._col === "frenchantilles" ||
-          this._col === "bermudaaerials") &&
+          this._col === "bermudaaerials" ||
+          this._col === "sjplarbuckle" ||
+          this._col === "sjplpostcards") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1107,6 +1113,8 @@
       case "craigaura": return "CRAIG Open Data (Licence Ouverte)";
       case "frenchantilles": return "IGN France Remonter le Temps (Licence Ouverte)";
       case "bermudaaerials": return "Government of Bermuda GIS Portal";
+      case "sjplarbuckle":
+      case "sjplpostcards": return "SJPL Record";
       default: return "Library Record";
     }
   }
