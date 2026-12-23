@@ -283,6 +283,7 @@
     sjplpostcards: { label: "San José Public Library — Historic Postcard Collection (Public Domain, 1880s–1920s)", center: { lat: 37.3352, lng: -121.8910 }, zoom: 13 },
     bancrofteqf1906: { label: "UC Berkeley Bancroft Library — 1906 Earthquake & Fire Photographs", center: { lat: 37.7830, lng: -122.4150 }, zoom: 13 },
     bancroftpostcards: { label: "UC Berkeley Bancroft Library — Edward H. Mitchell Postcards (1898–1919)", center: { lat: 37.7749, lng: -122.4194 }, zoom: 7 },
+    uscchs: { label: "California Historical Society Collection — USC Libraries (1860–1930, Public Domain)", center: { lat: 34.0522, lng: -118.2437 }, zoom: 6 },
   };
 
   const PIN_COLORS = {
@@ -539,6 +540,7 @@
     sjplpostcards: { background: "#926916", borderColor: "#61450e", glyphColor: "#fff" },
     bancrofteqf1906: { background: "#b34419", borderColor: "#782b0f", glyphColor: "#fff" },
     bancroftpostcards: { background: "#187195", borderColor: "#0e4a63", glyphColor: "#fff" },
+    uscchs: { background: "#991b22", borderColor: "#631015", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -826,7 +828,8 @@
           this._col === "sjplarbuckle" ||
           this._col === "sjplpostcards" ||
           this._col === "bancrofteqf1906" ||
-          this._col === "bancroftpostcards") &&
+          this._col === "bancroftpostcards" ||
+          this._col === "uscchs") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1123,6 +1126,7 @@
       case "sjplpostcards": return "SJPL Record";
       case "bancrofteqf1906":
       case "bancroftpostcards": return "Bancroft Record";
+      case "uscchs": return "USC CHS (Commons)";
       default: return "Library Record";
     }
   }
