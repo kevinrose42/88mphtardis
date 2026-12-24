@@ -286,6 +286,9 @@
     uscchs: { label: "California Historical Society Collection — USC Libraries (1860–1930, Public Domain)", center: { lat: 34.0522, lng: -118.2437 }, zoom: 6 },
     leowehrli: { label: "ETH-Bibliothek Zürich — Leo Wehrli Expeditions (Africa, South America, Middle East & Europe, 1890s–1940s)", center: { lat: 24.0, lng: 5.0 }, zoom: 3 },
     timeatlaspostcards: { label: "EPFL TimeAtlas — AI-Geolocated Historical Postcards (Europe, Egypt & Turkey, 1890s–1970s)", center: { lat: 47.5, lng: 14.0 }, zoom: 4 },
+    lyongadagne: { label: "Musée Gadagne (Ville de Lyon) — Vintage Postcards of Lyon (1900s–1930s)", center: { lat: 45.7640, lng: 4.8357 }, zoom: 13 },
+    schwarzenbach: { label: "Swiss National Library (CH-NB) — Annemarie Schwarzenbach Global Archive (1933–1942)", center: { lat: 30.0, lng: 26.0 }, zoom: 3 },
+    mittelholzer: { label: "ETH-Bibliothek Zürich — Walter Mittelholzer Expeditions & Flights (1923–1934)", center: { lat: 24.0, lng: 14.0 }, zoom: 3 },
   };
 
   const PIN_COLORS = {
@@ -545,6 +548,9 @@
     uscchs: { background: "#991b22", borderColor: "#631015", glyphColor: "#fff" },
     leowehrli: { background: "#904b14", borderColor: "#5e300b", glyphColor: "#fff" },
     timeatlaspostcards: { background: "#60259d", borderColor: "#3d1765", glyphColor: "#fff" },
+    lyongadagne: { background: "#972040", borderColor: "#631328", glyphColor: "#fff" },
+    schwarzenbach: { background: "#1b6774", borderColor: "#10434c", glyphColor: "#fff" },
+    mittelholzer: { background: "#264987", borderColor: "#172d57", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -835,7 +841,10 @@
           this._col === "bancroftpostcards" ||
           this._col === "uscchs" ||
           this._col === "leowehrli" ||
-          this._col === "timeatlaspostcards") &&
+          this._col === "timeatlaspostcards" ||
+          this._col === "lyongadagne" ||
+          this._col === "schwarzenbach" ||
+          this._col === "mittelholzer") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1135,6 +1144,9 @@
       case "uscchs": return "USC CHS (Commons)";
       case "leowehrli": return "ETH-Bibliothek (Commons)";
       case "timeatlaspostcards": return "Europeana / TimeAtlas";
+      case "lyongadagne": return "Musée Gadagne / GrandLyon";
+      case "schwarzenbach": return "Swiss National Library (Commons)";
+      case "mittelholzer": return "ETH-Bibliothek (Commons)";
       default: return "Library Record";
     }
   }
