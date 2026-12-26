@@ -289,6 +289,9 @@
     lyongadagne: { label: "Musée Gadagne (Ville de Lyon) — Vintage Postcards of Lyon (1900s–1930s)", center: { lat: 45.7640, lng: 4.8357 }, zoom: 13 },
     schwarzenbach: { label: "Swiss National Library (CH-NB) — Annemarie Schwarzenbach Global Archive (1933–1942)", center: { lat: 30.0, lng: 26.0 }, zoom: 3 },
     mittelholzer: { label: "ETH-Bibliothek Zürich — Walter Mittelholzer Expeditions & Flights (1923–1934)", center: { lat: 24.0, lng: 14.0 }, zoom: 3 },
+    kitlv: { label: "KITLV / Leiden University Libraries — Southeast Asia, India & Caribbean (1860s–1940s)", center: { lat: 2.0, lng: 108.0 }, zoom: 4 },
+    matson: { label: "Library of Congress — G. Eric & Edith Matson Collection (Middle East & East Africa, 1898–1946)", center: { lat: 31.5, lng: 36.5 }, zoom: 5 },
+    nacpoland: { label: "Narodowe Archiwum Cyfrowe — National Digital Archives of Poland (1910–1989)", center: { lat: 52.0, lng: 20.5 }, zoom: 5 },
   };
 
   const PIN_COLORS = {
@@ -551,6 +554,9 @@
     lyongadagne: { background: "#972040", borderColor: "#631328", glyphColor: "#fff" },
     schwarzenbach: { background: "#1b6774", borderColor: "#10434c", glyphColor: "#fff" },
     mittelholzer: { background: "#264987", borderColor: "#172d57", glyphColor: "#fff" },
+    kitlv: { background: "#1b745a", borderColor: "#114b3a", glyphColor: "#fff" },
+    matson: { background: "#a7591b", borderColor: "#6f3a10", glyphColor: "#fff" },
+    nacpoland: { background: "#9d2535", borderColor: "#681722", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -844,7 +850,10 @@
           this._col === "timeatlaspostcards" ||
           this._col === "lyongadagne" ||
           this._col === "schwarzenbach" ||
-          this._col === "mittelholzer") &&
+          this._col === "mittelholzer" ||
+          this._col === "kitlv" ||
+          this._col === "matson" ||
+          this._col === "nacpoland") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1147,6 +1156,9 @@
       case "lyongadagne": return "Musée Gadagne / GrandLyon";
       case "schwarzenbach": return "Swiss National Library (Commons)";
       case "mittelholzer": return "ETH-Bibliothek (Commons)";
+      case "kitlv": return "KITLV / Leiden (Commons)";
+      case "matson": return "LOC Matson (Commons)";
+      case "nacpoland": return "NAC Poland (Commons)";
       default: return "Library Record";
     }
   }
