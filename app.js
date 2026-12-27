@@ -292,6 +292,9 @@
     kitlv: { label: "KITLV / Leiden University Libraries — Southeast Asia, India & Caribbean (1860s–1940s)", center: { lat: 2.0, lng: 108.0 }, zoom: 4 },
     matson: { label: "Library of Congress — G. Eric & Edith Matson Collection (Middle East & East Africa, 1898–1946)", center: { lat: 31.5, lng: 36.5 }, zoom: 5 },
     nacpoland: { label: "Narodowe Archiwum Cyfrowe — National Digital Archives of Poland (1910–1989)", center: { lat: 52.0, lng: 20.5 }, zoom: 5 },
+    tropenmuseum: { label: "Wereldmuseum Amsterdam (Tropenmuseum) — Indonesia, SE Asia, Africa & Caribbean (1860s–1980s)", center: { lat: -2.5, lng: 110.0 }, zoom: 4 },
+    margolies: { label: "Library of Congress — John Margolies Roadside America Archive (1972–1998)", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
+    utrechtsarchief: { label: "Het Utrechts Archief — Utrecht & Dutch Railways Historic Archive (1860s–1993)", center: { lat: 52.0907, lng: 5.1214 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -557,6 +560,9 @@
     kitlv: { background: "#1b745a", borderColor: "#114b3a", glyphColor: "#fff" },
     matson: { background: "#a7591b", borderColor: "#6f3a10", glyphColor: "#fff" },
     nacpoland: { background: "#9d2535", borderColor: "#681722", glyphColor: "#fff" },
+    tropenmuseum: { background: "#166874", borderColor: "#0d424a", glyphColor: "#fff" },
+    margolies: { background: "#9d2468", borderColor: "#681644", glyphColor: "#fff" },
+    utrechtsarchief: { background: "#845e0e", borderColor: "#543b08", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -853,7 +859,10 @@
           this._col === "mittelholzer" ||
           this._col === "kitlv" ||
           this._col === "matson" ||
-          this._col === "nacpoland") &&
+          this._col === "nacpoland" ||
+          this._col === "tropenmuseum" ||
+          this._col === "margolies" ||
+          this._col === "utrechtsarchief") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1159,6 +1168,9 @@
       case "kitlv": return "KITLV / Leiden (Commons)";
       case "matson": return "LOC Matson (Commons)";
       case "nacpoland": return "NAC Poland (Commons)";
+      case "tropenmuseum": return "Tropenmuseum (Commons)";
+      case "margolies": return "LOC Margolies (Commons)";
+      case "utrechtsarchief": return "Het Utrechts Archief (Commons)";
       default: return "Library Record";
     }
   }
