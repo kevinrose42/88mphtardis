@@ -295,6 +295,9 @@
     tropenmuseum: { label: "Wereldmuseum Amsterdam (Tropenmuseum) — Indonesia, SE Asia, Africa & Caribbean (1860s–1980s)", center: { lat: -2.5, lng: 110.0 }, zoom: 4 },
     margolies: { label: "Library of Congress — John Margolies Roadside America Archive (1972–1998)", center: { lat: 39.5, lng: -98.35 }, zoom: 4 },
     utrechtsarchief: { label: "Het Utrechts Archief — Utrecht & Dutch Railways Historic Archive (1860s–1993)", center: { lat: 52.0907, lng: 5.1214 }, zoom: 8 },
+    mppfrance: { label: "Médiathèque du patrimoine et de la photographie — France, Morocco, Cameroon & Greece (1851–1994)", center: { lat: 39.5, lng: 6.5 }, zoom: 4 },
+    bundesarchiv: { label: "Bundesarchiv — German Federal Archive Cities, Architecture & Views (1867–1991)", center: { lat: 51.8, lng: 11.9 }, zoom: 6 },
+    ethfriedli: { label: "ETH-Bibliothek Zürich — Werner Friedli Swissair Aerials (1939–1975)", center: { lat: 46.82, lng: 8.23 }, zoom: 8 },
   };
 
   const PIN_COLORS = {
@@ -563,6 +566,9 @@
     tropenmuseum: { background: "#166874", borderColor: "#0d424a", glyphColor: "#fff" },
     margolies: { background: "#9d2468", borderColor: "#681644", glyphColor: "#fff" },
     utrechtsarchief: { background: "#845e0e", borderColor: "#543b08", glyphColor: "#fff" },
+    mppfrance: { background: "#1f5a8a", borderColor: "#133a59", glyphColor: "#fff" },
+    bundesarchiv: { background: "#4a5568", borderColor: "#2d3748", glyphColor: "#fff" },
+    ethfriedli: { background: "#1e6f5c", borderColor: "#124539", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -862,7 +868,10 @@
           this._col === "nacpoland" ||
           this._col === "tropenmuseum" ||
           this._col === "margolies" ||
-          this._col === "utrechtsarchief") &&
+          this._col === "utrechtsarchief" ||
+          this._col === "mppfrance" ||
+          this._col === "bundesarchiv" ||
+          this._col === "ethfriedli") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1171,6 +1180,9 @@
       case "tropenmuseum": return "Tropenmuseum (Commons)";
       case "margolies": return "LOC Margolies (Commons)";
       case "utrechtsarchief": return "Het Utrechts Archief (Commons)";
+      case "mppfrance": return "MPP French Heritage (Commons)";
+      case "bundesarchiv": return "Bundesarchiv (Commons)";
+      case "ethfriedli": return "ETH-Bibliothek Friedli (Commons)";
       default: return "Library Record";
     }
   }
