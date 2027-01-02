@@ -298,6 +298,9 @@
     mppfrance: { label: "Médiathèque du patrimoine et de la photographie — France, Morocco, Cameroon & Greece (1851–1994)", center: { lat: 39.5, lng: 6.5 }, zoom: 4 },
     bundesarchiv: { label: "Bundesarchiv — German Federal Archive Cities, Architecture & Views (1867–1991)", center: { lat: 51.8, lng: 11.9 }, zoom: 6 },
     ethfriedli: { label: "ETH-Bibliothek Zürich — Werner Friedli Swissair Aerials (1939–1975)", center: { lat: 46.82, lng: 8.23 }, zoom: 8 },
+    kingstonaerials: { label: "City of Kingston GIS — Historic Aerial Photography of Kingston, Ontario (1953–1998)", center: { lat: 44.238, lng: -76.505 }, zoom: 12 },
+    nswhape: { label: "NSW Spatial Services — Historic Aerial Photography Archive (HAPE, 1947–1998, Australia)", center: { lat: -33.86, lng: 151.08 }, zoom: 9 },
+    canterburyaerials: { label: "Environment Canterbury (Canterbury Maps) — Historic Decadal Aerial Mosaics (1940–1999, NZ)", center: { lat: -43.55, lng: 172.58 }, zoom: 9 },
   };
 
   const PIN_COLORS = {
@@ -569,6 +572,9 @@
     mppfrance: { background: "#1f5a8a", borderColor: "#133a59", glyphColor: "#fff" },
     bundesarchiv: { background: "#4a5568", borderColor: "#2d3748", glyphColor: "#fff" },
     ethfriedli: { background: "#1e6f5c", borderColor: "#124539", glyphColor: "#fff" },
+    kingstonaerials: { background: "#1c57a6", borderColor: "#113769", glyphColor: "#fff" },
+    nswhape: { background: "#1c7d4d", borderColor: "#115030", glyphColor: "#fff" },
+    canterburyaerials: { background: "#167c96", borderColor: "#0d5061", glyphColor: "#fff" },
   };
 
   function fillArchiveTemplate(tpl, imgKey, pid) {
@@ -871,7 +877,10 @@
           this._col === "utrechtsarchief" ||
           this._col === "mppfrance" ||
           this._col === "bundesarchiv" ||
-          this._col === "ethfriedli") &&
+          this._col === "ethfriedli" ||
+          this._col === "kingstonaerials" ||
+          this._col === "nswhape" ||
+          this._col === "canterburyaerials") &&
         this.description
       ) {
         const place = this.description.split(" · ")[0].trim();
@@ -1183,6 +1192,9 @@
       case "mppfrance": return "MPP French Heritage (Commons)";
       case "bundesarchiv": return "Bundesarchiv (Commons)";
       case "ethfriedli": return "ETH-Bibliothek Friedli (Commons)";
+      case "kingstonaerials": return "City of Kingston GIS Open Data";
+      case "nswhape": return "NSW Spatial Services (CC BY 4.0)";
+      case "canterburyaerials": return "Canterbury Maps Open Data (CC BY 4.0)";
       default: return "Library Record";
     }
   }
